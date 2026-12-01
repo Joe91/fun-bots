@@ -53,6 +53,7 @@ function FunBotClient:OnExtensionLoaded()
 	self._ReadyToUpdate = true
 	self:RegisterEvents()
 	self:RegisterHooks()
+	m_ClientBotManager:OnExtensionLoaded()
 
 	-- Announce the version in the client's console if enabled in the registry.
 	if Registry.VERSION.CLIENT_SHOW_VERSION_ON_JOIN then

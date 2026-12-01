@@ -458,12 +458,11 @@ Registry = {
 			VersionType.Release then
 			return "V" .. Registry.VERSION.VERSION_MAJ .. "." .. Registry.VERSION.VERSION_MIN .. "." .. Registry.VERSION.VERSION_PATCH;
 		else
-			MAJ_MIN_PATCH_LABEL = Registry.VERSION.VERSION_MAJ .. "." .. Registry.VERSION.VERSION_MIN .. "." .. Registry.VERSION.VERSION_PATCH .. "-" .. Registry.VERSION.VERSION_LABEL
+			local s_MajMinPatchLabel = Registry.VERSION.VERSION_MAJ .. "." .. Registry.VERSION.VERSION_MIN .. "." .. Registry.VERSION.VERSION_PATCH .. "-" .. Registry.VERSION.VERSION_LABEL
 			if Registry.VERSION.VERSION_TYPE == VersionType.DevBuild then
-				return "v" .. MAJ_MIN_PATCH_LABEL
-			elseif Registry.VERSION.VERSION_TYPE == VersionType.Stable then
-				return "V" .. MAJ_MIN_PATCH_LABEL
+				return "v" .. s_MajMinPatchLabel
 			end
+			return "V" .. s_MajMinPatchLabel
 		end
 	end
 }

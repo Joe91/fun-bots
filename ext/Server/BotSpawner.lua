@@ -412,12 +412,14 @@ function BotSpawner:OnPlayerAuthenticated(p_Player)
 			end
 		end
 
-		-- Move player to other team to balance.
-		if s_CountPlayers[1] > s_CountPlayers[2] then
-			p_Player.teamId = 2
-		else
-			p_Player.teamId = 1
+		-- Into the team with the fewest players (squad deathmatch has four).
+		local s_Team = 1
+		for i = 2, Globals.NrOfTeams do
+			if s_CountPlayers[i] < s_CountPlayers[s_Team] then
+				s_Team = i
+			end
 		end
+		p_Player.teamId = s_Team
 	end
 end
 
@@ -430,6 +432,8 @@ function BotSpawner:OnTeamChange(p_Player, p_TeamId, p_SquadId)
 	if s_Bot ~= nil then
 		s_Bot:KillSoldier('team_change')
 		s_Bot.m_Player.teamId = p_TeamId --not needed, but does not hurt as well.
+		-- The lists per team (the manual spawn mode never rebuilds them, DestroyBot looks in the list of the new team).
+		m_BotManager:RefreshTables()
 	end
 
 	if Config.BotTeam ~= TeamId.TeamNeutral then
@@ -605,7 +609,7 @@ function BotSpawner:UpdateBotAmountAndTeam()
 				if s_PlayerTeam == i then
 					s_TargetTeamCount[i] = 0
 				else
-					s_TargetTeamCount[i] = Config.InitNumberOfBots / (Globals.NrOfTeams - 1)
+					s_TargetTeamCount[i] = math.floor(Config.InitNumberOfBots / (Globals.NrOfTeams - 1))
 				end
 			end
 		end
@@ -674,7 +678,7 @@ function BotSpawner:UpdateBotAmountAndTeam()
 			math.floor(((s_maxPlayersInOneTeam - 1) * Config.NewBotsPerNewPlayer) + 0.5)
 
 		for i = 1, Globals.NrOfTeams do
-			s_TargetTeamCount[i] = targetCount / (Globals.NrOfTeams / 2)
+			s_TargetTeamCount[i] = math.floor(targetCount / (Globals.NrOfTeams / 2))
 
 			if s_TargetTeamCount[i] > Globals.MaxBotsPerTeam then
 				s_TargetTeamCount[i] = Globals.MaxBotsPerTeam
@@ -741,7 +745,7 @@ function BotSpawner:UpdateBotAmountAndTeam()
 
 			local s_TargetBotCount = Config.InitNumberOfBots +
 				math.floor(((s_PlayerCount - 1) * Config.NewBotsPerNewPlayer) + 0.5)
-			local s_TargetBotCountPerEnemyTeam = s_TargetBotCount / (Globals.NrOfTeams - 1)
+			local s_TargetBotCountPerEnemyTeam = math.floor(s_TargetBotCount / (Globals.NrOfTeams - 1))
 
 			if s_TargetBotCountPerEnemyTeam > Globals.MaxBotsPerTeam then
 				s_TargetBotCountPerEnemyTeam = Globals.MaxBotsPerTeam
@@ -792,7 +796,7 @@ function BotSpawner:UpdateBotAmountAndTeam()
 			end
 
 			local s_TargetBotCount = Config.InitNumberOfBots
-			local s_TargetBotCountPerEnemyTeam = s_TargetBotCount / (Globals.NrOfTeams - 1)
+			local s_TargetBotCountPerEnemyTeam = math.floor(s_TargetBotCount / (Globals.NrOfTeams - 1))
 
 			if s_TargetBotCountPerEnemyTeam > Globals.MaxBotsPerTeam then
 				s_TargetBotCountPerEnemyTeam = Globals.MaxBotsPerTeam

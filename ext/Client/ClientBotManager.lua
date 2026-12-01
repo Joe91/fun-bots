@@ -121,6 +121,15 @@ function ClientBotManager:OnInputPreUpdate(p_HookCtx, p_Cache, p_DeltaTime)
 	end
 end
 
+---Extension:Loaded while a level is loaded (modList.reloadExtensions): the server knows no clients after a reload and
+---the game sends no ClientStateEnteredIngameMessage again, so ask for the settings now.
+function ClientBotManager:OnExtensionLoaded()
+	if SharedUtils:GetLevelName() ~= nil and PlayerManager:GetLocalPlayer() ~= nil then
+		NetEvents:SendLocal('Client:RequestSettings')
+		self:RegisterVars()
+	end
+end
+
 ---VEXT Shared Engine:Message Event
 ---@param p_Message Message
 function ClientBotManager:OnEngineMessage(p_Message)
@@ -132,7 +141,6 @@ function ClientBotManager:OnEngineMessage(p_Message)
 
 	if p_Message.type == MessageType.ClientConnectionUnloadLevelMessage or
 		p_Message.type == MessageType.UIRequestEndOfRoundMessage then
-		print("End: " .. tostring(p_Message.type))
 		self.m_ReadyToUpdate = false
 	end
 end
@@ -285,6 +293,11 @@ function ClientBotManager:SendRaycastResults(p_RaycastResultsToSend)
 		return
 	end
 
+	if Registry.DEBUG.ROUND_STATS_INTERVAL <= 0 then
+		NetEvents:SendLocal("Botmanager:RaycastResults", p_RaycastResultsToSend)
+		return
+	end
+
 	local s_StartNs = SharedUtils:GetTimeNS()
 	NetEvents:SendLocal("Botmanager:RaycastResults", p_RaycastResultsToSend)
 	local s_Ms = (SharedUtils:GetTimeNS() - s_StartNs) / 1000000
@@ -362,10 +375,11 @@ function ClientBotManager:_UpdateRaycasts(p_DeltaTime)
 		end
 
 		local s_Queue = self.m_BotBotRaycastsToDo
+		local s_TimePairs = Registry.DEBUG.ROUND_STATS_INTERVAL > 0
 		for _ = 1, math.min(s_MaxRaycastsBotBot, #s_Queue) do
 			---@type RaycastRequests
 			local s_RaycastCheckEntry = table.remove(s_Queue, 1)
-			local s_PairNs = SharedUtils:GetTimeNS()
+			local s_PairNs = s_TimePairs and SharedUtils:GetTimeNS() or 0
 			-- The request is some frames old, the bots might have left their vehicles in the meantime.
 			local s_StartPos, s_Bot1InVehicle = _GetSightPosition(PlayerManager:GetPlayerById(s_RaycastCheckEntry.Bot1),
 				s_RaycastCheckEntry.Bot1InVehicle)
@@ -375,7 +389,9 @@ function ClientBotManager:_UpdateRaycasts(p_DeltaTime)
 					s_RaycastCheckEntry.Bot2InVehicle)
 			end
 
-			self._RayStats.PairMaxMs = math.max(self._RayStats.PairMaxMs, (SharedUtils:GetTimeNS() - s_PairNs) / 1000000)
+			if s_TimePairs then
+				self._RayStats.PairMaxMs = math.max(self._RayStats.PairMaxMs, (SharedUtils:GetTimeNS() - s_PairNs) / 1000000)
+			end
 			if s_EndPos ~= nil then
 				self._RayStats.BotBotDone = self._RayStats.BotBotDone + 1
 				if self:DoRaycast(s_StartPos, s_EndPos, s_Bot1InVehicle, s_Bot2InVehicle) then

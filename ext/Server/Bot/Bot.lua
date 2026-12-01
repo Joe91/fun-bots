@@ -503,9 +503,12 @@ function Bot:_CheckForVehicleActions(p_DeltaTime, p_AttackActive)
 		end
 
 		if s_CurrentVehicleHealth <= self._ExitVehicleHealth then
-			if math.random(0, 100) <= Registry.VEHICLES.VEHICLE_PROBABILITY_EXIT_LOW_HEALTH then
+			if math.random(1, 100) <= Registry.VEHICLES.VEHICLE_PROBABILITY_EXIT_LOW_HEALTH then
 				self:AbortAttack()
 				self:ExitVehicle()
+			else
+				-- Rolled once: stays in it (the limit is set again when it enters a vehicle).
+				self._ExitVehicleHealth = -1.0
 			end
 		end
 	end

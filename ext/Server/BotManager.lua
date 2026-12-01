@@ -375,7 +375,7 @@ end
 ---@param p_Soldier SoldierEntity
 ---@param p_Action HealthStateAction|integer
 function BotManager:OnSoldierHealthAction(p_Soldier, p_Action)
-	if p_Action == HealthStateAction.OnRevive then
+	if p_Action == HealthStateAction.OnRevive and p_Soldier.player ~= nil then
 		local s_Bot = self:GetBotById(p_Soldier.player.id)
 		if not s_Bot then return end
 		-- Randomize a delay of 50 to 300ms. So the Bot won't accept the revive immediately.
