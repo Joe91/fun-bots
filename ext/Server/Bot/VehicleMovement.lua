@@ -1024,9 +1024,9 @@ end
 
 ---@param p_Bot Bot
 ---@param p_Attacking boolean
----@param p_IsStationaryLauncher boolean
+---@param p_IsStationary boolean a stationary weapon (AA): the driver seat doesn't drive
 ---@param p_DeltaTime number
-function VehicleMovement:UpdateYawVehicle(p_Bot, p_Attacking, p_IsStationaryLauncher, p_DeltaTime)
+function VehicleMovement:UpdateYawVehicle(p_Bot, p_Attacking, p_IsStationary, p_DeltaTime)
 	local s_DeltaYaw = 0
 	local s_DeltaPitch = 0
 	local s_CorrectGunYaw = false
@@ -1075,7 +1075,7 @@ function VehicleMovement:UpdateYawVehicle(p_Bot, p_Attacking, p_IsStationaryLaun
 		p_Bot._TargetPitch = 0.0
 	else
 		if not p_Attacking then
-			if s_EntryId == 0 and not p_IsStationaryLauncher then
+			if s_EntryId == 0 and not p_IsStationary then
 				local s_Euler = s_Vehicle.transform:ToQuatTransform(false).rotation:ToEuler()
 				local s_Yaw = -s_Euler.x
 				local s_Pitch = m_Utilities:GetPitchFromEuler(s_Euler)
@@ -1168,7 +1168,7 @@ function VehicleMovement:UpdateYawVehicle(p_Bot, p_Attacking, p_IsStationaryLaun
 	end
 
 	if not p_Attacking then
-		if s_EntryId == 0 and not p_IsStationaryLauncher then -- Driver.
+		if s_EntryId == 0 and not p_IsStationary then -- Driver.
 			local s_Output = p_Bot._Pid_Drv_Yaw:Update(s_DeltaYaw, p_DeltaTime)
 
 			if p_Bot.m_ActiveSpeedValue == BotMoveSpeeds.Backwards then
@@ -1199,7 +1199,7 @@ function VehicleMovement:UpdateYawVehicle(p_Bot, p_Attacking, p_IsStationaryLaun
 		-- Yaw
 		local s_Output = p_Bot._Pid_Att_Yaw:Update(s_DeltaYaw, p_DeltaTime)
 
-		if p_Bot._VehicleMoveWhileShooting and s_EntryId == 0 and not p_IsStationaryLauncher then -- Driver
+		if p_Bot._VehicleMoveWhileShooting and s_EntryId == 0 and not p_IsStationary then -- Driver
 			s_Pos = s_Vehicle.transform.forward
 			local s_AtanDzDx = math.atan(s_Pos.z, s_Pos.x)
 			local s_Yaw = (s_AtanDzDx > math.pi / 2) and (s_AtanDzDx - math.pi / 2) or (s_AtanDzDx + 3 * math.pi / 2)

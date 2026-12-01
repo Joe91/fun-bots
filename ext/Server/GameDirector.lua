@@ -1524,12 +1524,8 @@ function GameDirector:_CheckVehicleProgress(p_Bot)
 		and (not m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle) or (s_Vehicle ~= nil and _OnTheGround(s_Vehicle)))
 		and not m_Vehicles:IsVehicleType(p_Bot.m_ActiveVehicle, VehicleTypes.StationaryAA)
 		and not m_Vehicles:IsVehicleType(p_Bot.m_ActiveVehicle, VehicleTypes.Gadgets)
-	-- A launcher (TOW, Kornet) never moves: it is of use while it has a target, without one for VEHICLE_PROGRESS_TIME
-	-- the bot gets out, also next to its objective.
-	local s_Launcher = s_Driver and m_Vehicles:IsVehicleType(p_Bot.m_ActiveVehicle, VehicleTypes.StationaryLauncher)
 	if p_Bot.m_Player.soldier == nil or not (s_Passenger or (s_Driver and s_Vehicle ~= nil)) or p_Bot._RemoteWalk ~= nil
-		or (s_Driver and p_Bot._VehicleWaitTimer > 0.0) or (s_Passenger and p_Bot._ShootPlayer ~= nil)
-		or (s_Launcher and p_Bot._ShootPlayer ~= nil) then
+		or (s_Driver and p_Bot._VehicleWaitTimer > 0.0) or (s_Passenger and p_Bot._ShootPlayer ~= nil) then
 		p_Bot._VehicleAnchor = nil
 		return
 	end
@@ -1543,7 +1539,7 @@ function GameDirector:_CheckVehicleProgress(p_Bot)
 	-- with a weapon (a tank, a jeep with a gun; on a dirt bike it is no use there for minutes, XP5_003). Not in an
 	-- aircraft standing on the ground (XP5_003: a Mi28 parked on B with its pilot for 18 minutes): out, on foot.
 	local s_Objective = p_Bot:GetObjective()
-	if not s_Launcher and not s_Flipped and s_Objective ~= nil and s_Objective ~= ''
+	if not s_Flipped and s_Objective ~= nil and s_Objective ~= ''
 		and (p_Bot.m_ActiveVehicle == nil or not m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle))
 		and self:_GetDistanceFromObjective(s_Objective, s_Position) < s_Registry.OBJECTIVE_PROGRESS_NEAR then
 		local s_Target = self:_GetObjectiveObject(s_Objective)
@@ -1557,7 +1553,7 @@ function GameDirector:_CheckVehicleProgress(p_Bot)
 	-- objective: VEHICLE_GOAL_TIME without VEHICLE_GOAL_PROGRESS metres closer counts as stuck as well. Not while it
 	-- fights.
 	local s_Wandering = false
-	if s_Driver and not s_Launcher and p_Bot.m_ActiveVehicle ~= nil and not m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle)
+	if s_Driver and p_Bot.m_ActiveVehicle ~= nil and not m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle)
 		and s_Objective ~= nil and s_Objective ~= '' and p_Bot._ShootPlayer == nil then
 		local s_Distance = self:_GetDistanceFromObjective(s_Objective, s_Position)
 		if s_Distance ~= math.huge then

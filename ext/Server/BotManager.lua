@@ -769,7 +769,7 @@ function BotManager:GetBotTeam()
 		return Config.BotTeam
 	end
 
-	--- Count bot players for each team.
+	--- Count the real players of each team: the bots go into the team with the fewest.
 	---@type table<TeamId, integer>
 	local s_CountPlayers = {}
 
@@ -785,7 +785,7 @@ function BotManager:GetBotTeam()
 		end
 	end
 
-	-- Get the team with the lowest bot-player count.
+	-- The team with the fewest real players.
 	---@type TeamId
 	local s_BotTeam = TeamId.Team1
 

@@ -12,7 +12,6 @@ StateInVehicleMoving = class('StateInVehicleMoving')
 -- - idle (on death)
 
 -- bot-methods
-local m_Vehicles = require('Vehicles')
 local m_VehicleMovement = require('Bot/VehicleMovement')
 local m_VehicleWeaponHandling = require('Bot/VehicleWeaponHandling')
 
@@ -39,11 +38,9 @@ function StateInVehicleMoving:Update(p_Bot, p_DeltaTime)
 	p_Bot.m_StateTimer = p_Bot.m_StateTimer + p_DeltaTime
 
 
-	local s_IsStationaryLauncher = m_Vehicles:IsVehicleType(p_Bot.m_ActiveVehicle, VehicleTypes.StationaryLauncher)
-
 	-- Common part.
 	m_VehicleWeaponHandling:UpdateWeaponSelectionVehicle(p_Bot)
-	if p_Bot.m_Player.controlledEntryId == 0 and not s_IsStationaryLauncher then -- Only if driver.
+	if p_Bot.m_Player.controlledEntryId == 0 then -- Only if driver.
 		m_VehicleMovement:UpdateNormalMovementVehicle(p_DeltaTime, p_Bot)
 		m_VehicleMovement:UpdateTraffic(p_DeltaTime, p_Bot)
 	end
@@ -71,16 +68,14 @@ function StateInVehicleMoving:UpdateFast(p_Bot, p_DeltaTime)
 		return
 	end
 
-	local s_IsStationaryLauncher = m_Vehicles:IsVehicleType(p_Bot.m_ActiveVehicle, VehicleTypes.StationaryLauncher)
-
 	-- Fast code.
-	if p_Bot.m_Player.controlledEntryId == 0 and not s_IsStationaryLauncher then -- Only if driver.
+	if p_Bot.m_Player.controlledEntryId == 0 then -- Only if driver.
 		m_VehicleMovement:UpdateTargetMovementVehicle(p_Bot, p_DeltaTime)
 	else
 		m_VehicleMovement:UpdateVehicleLookAround(p_Bot, p_DeltaTime)
 	end
 
-	m_VehicleMovement:UpdateYawVehicle(p_Bot, false, s_IsStationaryLauncher, p_DeltaTime)
+	m_VehicleMovement:UpdateYawVehicle(p_Bot, false, false, p_DeltaTime)
 end
 
 ---update in every frame

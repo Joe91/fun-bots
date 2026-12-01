@@ -1799,34 +1799,6 @@ function NodeCollection:GetDistance(p_Waypoint, p_Vec3Position)
 	end
 end
 
--- Find the closest waypoint at position `p_Vec3Position` with a search radius of `p_Tolerance`.
-function NodeCollection:Find(p_Vec3Position, p_Tolerance)
-	if p_Tolerance == nil then
-		p_Tolerance = 0.2
-	end
-
-	local s_ClosestWaypoint = nil
-	local s_ClosestWaypointDist = p_Tolerance
-
-	for _, l_Waypoint in pairs(self._WaypointsByID) do
-		if l_Waypoint ~= nil and l_Waypoint.Position ~= nil then
-			if self:InRange(l_Waypoint, p_Vec3Position, p_Tolerance) then -- Faster check.
-				local s_Distance = l_Waypoint.Position:Distance(p_Vec3Position) -- Then do slower maths.
-
-				if s_ClosestWaypoint == nil then
-					s_ClosestWaypoint = l_Waypoint
-					s_ClosestWaypointDist = s_Distance
-				elseif (s_Distance < s_ClosestWaypointDist) then
-					s_ClosestWaypoint = l_Waypoint
-					s_ClosestWaypointDist = s_Distance
-				end
-			end
-		end
-	end
-
-	return s_ClosestWaypoint
-end
-
 -- Find all waypoints within `p_Tolerance` range of the position `p_Vec3Position`.
 function NodeCollection:FindAll(p_Vec3Position, p_Tolerance)
 	if p_Tolerance == nil then

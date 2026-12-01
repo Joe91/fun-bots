@@ -54,14 +54,12 @@ function StateInVehicleAttacking:Update(p_Bot, p_DeltaTime)
 	-- update state-timer
 	p_Bot.m_StateTimer = p_Bot.m_StateTimer - p_DeltaTime
 
-	local s_IsStationaryLauncher = m_Vehicles:IsVehicleType(p_Bot.m_ActiveVehicle, VehicleTypes.StationaryLauncher)
-
 	-- Common part.
 	m_VehicleWeaponHandling:UpdateWeaponSelectionVehicle(p_Bot)
 
 	m_VehicleAttacking:UpdateAttackingVehicle(p_DeltaTime, p_Bot)
 	if p_Bot._VehicleMoveWhileShooting and m_Vehicles:IsNotVehicleTerrain(p_Bot.m_ActiveVehicle, VehicleTerrains.Air) then
-		if p_Bot.m_Player.controlledEntryId == 0 and not s_IsStationaryLauncher then -- Only if driver.
+		if p_Bot.m_Player.controlledEntryId == 0 then -- Only if driver.
 			m_VehicleMovement:UpdateNormalMovementVehicle(p_DeltaTime, p_Bot)
 		else
 			m_VehicleMovement:UpdateShootMovementVehicle(p_Bot)
@@ -83,14 +81,12 @@ function StateInVehicleAttacking:UpdateFast(p_Bot, p_DeltaTime)
 		return
 	end
 
-	local s_IsStationaryLauncher = m_Vehicles:IsVehicleType(p_Bot.m_ActiveVehicle, VehicleTypes.StationaryLauncher)
-
 	-- Fast code.
 	if m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle) then -- TODO: simplyfy once Gunship has own state and handling
 		m_VehicleAiming:UpdateAimingVehicle(p_Bot, true, p_DeltaTime)
 	else
 		if p_Bot._VehicleMoveWhileShooting and m_Vehicles:IsNotVehicleTerrain(p_Bot.m_ActiveVehicle, VehicleTerrains.Air) then
-			if p_Bot.m_Player.controlledEntryId == 0 and not s_IsStationaryLauncher then -- Only if driver.
+			if p_Bot.m_Player.controlledEntryId == 0 then -- Only if driver.
 				-- also update movement
 				m_VehicleMovement:UpdateTargetMovementVehicle(p_Bot, p_DeltaTime)
 			end
@@ -98,7 +94,7 @@ function StateInVehicleAttacking:UpdateFast(p_Bot, p_DeltaTime)
 		m_VehicleAiming:UpdateAimingVehicle(p_Bot, false, p_DeltaTime)
 	end
 
-	m_VehicleMovement:UpdateYawVehicle(p_Bot, true, s_IsStationaryLauncher, p_DeltaTime)
+	m_VehicleMovement:UpdateYawVehicle(p_Bot, true, false, p_DeltaTime)
 end
 
 ---update in every frame
