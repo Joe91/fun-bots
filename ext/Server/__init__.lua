@@ -784,6 +784,7 @@ function FunBotServer:OnPlayerKilled(p_Player, p_Inflictor, p_Position, p_Weapon
 	local s_Victim = m_BotManager:GetBotById(p_Player.id)
 	if s_Victim ~= nil then
 		s_Victim:NoteDeath()
+		m_BotSpawner:SettleLastTicket(s_Victim)
 	end
 	-- Killed for leaving the combat area (rush: the defenders in the area of the stage that fell) is no hazard.
 	if p_Weapon == 'DamageArea' and not self.m_OutsideCombatArea[p_Player.id] then

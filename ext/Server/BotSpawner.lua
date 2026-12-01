@@ -1817,6 +1817,22 @@ function BotSpawner:_SettleDeathTicket(p_Bot)
 	end
 end
 
+---Killed on the last ticket of its team (conquest, domination, air and tank superiority): the ticket goes now, so the
+---round ends like on the death of a player. Bots don't spawn on the last ticket (TriggerRespawnBot), so it wouldn't be
+---settled on a spawn and without a player the round never ended. A kill of the mod costs nothing, as on a spawn.
+---@param p_Bot Bot
+function BotSpawner:SettleLastTicket(p_Bot)
+	local s_Death = p_Bot._DeathTicket
+	if s_Death == nil or s_Death.ByMod or not Globals.IsConquest or Globals.IsCtf then
+		return
+	end
+	if TicketManager:GetTicketCount(s_Death.Team) ~= 1 then
+		return
+	end
+	p_Bot._DeathTicket = nil
+	TicketManager:SetTicketCount(s_Death.Team, 0)
+end
+
 ---Kills the soldier but keeps the bot active, so it respawns normally.
 ---Bot:Kill() would also reset the bot to NoRespawn and so disable it.
 ---@param p_Bot Bot
