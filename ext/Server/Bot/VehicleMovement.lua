@@ -12,6 +12,8 @@ local m_Vehicles = require('Vehicles')
 local m_PathSwitcher = require('PathSwitcher')
 ---@type NodeCollection
 local m_NodeCollection = require('NodeCollection')
+---@type DebugBridge
+local m_DebugBridge = require('Debug/DebugBridge')
 
 -- Obstacle detection of ground vehicles.
 local VEHICLE_OBSTACLE_STANDSTILL_SPEED = 0.8     -- Horizontal m/s below which the vehicle counts as standing.
@@ -26,8 +28,326 @@ local VEHICLE_ZONE_STUCK_TIME = 3.0    -- Seconds without progress before the ve
 local VEHICLE_ZONE_REVERSE_TIME = 2.0
 local VEHICLE_ZONE_REVERSES = 3        -- Reverses before the connection is given up.
 
+-- Other ground vehicles in the way (UpdateTraffic). XP3_Alborz tank superiority: all tanks of a team on one path from
+-- the base and over the same points at the flag, nothing looked at other vehicles: 880 seconds of teammates touching
+-- each other in a 10-minute round, the obstacle-sequence then gave full throttle into the one ahead.
+local TRAFFIC_REFRESH = 0.2        -- Seconds between two snapshots of the vehicles.
+local TRAFFIC_LANE = 4.0           -- Metres beside the line ahead (middle to middle; a tank is about 3.6 m wide).
+local TRAFFIC_LOOK = 9.0           -- Metres ahead (middle to middle) a vehicle is in the way...
+local TRAFFIC_LOOK_PER_SPEED = 1.2 -- ...plus this many per m/s of the own speed...
+local TRAFFIC_LOOK_MAX = 22.0      -- ...at most.
+local TRAFFIC_HEIGHT = 4.0         -- Metres up or down: on another level (a bridge), not in the way.
+local TRAFFIC_STOP = 8.5           -- Behind a vehicle that drives the same way: closer than this the driver stops...
+local TRAFFIC_SLOW = 14.0          -- ...closer than this it drives slowly.
+local TRAFFIC_MOVING = 2.0         -- Metres per second: a vehicle this fast drives.
+local TRAFFIC_SAME_WAY = 1.0       -- Its speed along the own direction: it drives the same way.
+local TRAFFIC_WAIT = 4.0           -- Seconds the driver lets one of higher priority cross,...
+local TRAFFIC_WAIT_STANDING = 2.0  -- ...waits behind a standing one of higher priority (a queue), then it drives round
+local TRAFFIC_DETOUR_SIDE = 7.0    -- it: to this many metres beside its middle...
+local TRAFFIC_DETOUR_AHEAD = 2.0   -- ...and this many beyond it...
+local TRAFFIC_DETOUR_TIME = 4.0    -- ...for at most this many seconds (or until it passed it).
+local TRAFFIC_DETOUR_REACH = 3.0
+local TRAFFIC_DETOUR_FREE = 6.0    -- No other vehicle this close to the detour point, else the other side, else none.
+local TRAFFIC_OWN_SLOW = 3.0       -- Metres per second: slower, the driver only follows (see UpdateTraffic).
+
+---@class TrafficVehicle
+---@field Id integer
+---@field X number
+---@field Y number
+---@field Z number
+---@field VelocityX number
+---@field VelocityZ number
+---@field Speed number
+---@field Driven boolean
+
+---@type TrafficVehicle[]
+local m_Traffic = {}
+local m_TrafficTime = -math.huge
+-- instanceId -> whether the vehicle drives on the ground (not air, not stationary): the name lookup only once.
+---@type table<integer, boolean>
+local m_TrafficGround = {}
+local m_TrafficGroundCount = 0
+
 function VehicleMovement:__init()
 	-- Nothing to do.
+end
+
+---All vehicles on the ground (also empty ones), at most TRAFFIC_REFRESH seconds old.
+---@return TrafficVehicle[]
+function VehicleMovement:_GetTraffic()
+	local s_Now = SharedUtils:GetTime()
+	if s_Now - m_TrafficTime < TRAFFIC_REFRESH then
+		return m_Traffic
+	end
+	m_TrafficTime = s_Now
+	if m_TrafficGroundCount > 1000 then
+		m_TrafficGround = {}
+		m_TrafficGroundCount = 0
+	end
+	local s_List = {}
+	local s_Iterator = EntityManager:GetIterator('ServerVehicleEntity')
+	local s_Entity = s_Iterator:Next()
+	while s_Entity ~= nil do
+		local s_Vehicle = ControllableEntity(s_Entity)
+		local s_Id = s_Vehicle.instanceId
+		local s_Ground = m_TrafficGround[s_Id]
+		if s_Ground == nil then
+			local s_Data = m_Vehicles:GetVehicleByEntity(s_Vehicle)
+			s_Ground = s_Data ~= nil and not m_Vehicles:IsAirVehicle(s_Data)
+				and not m_Vehicles:IsVehicleType(s_Data, VehicleTypes.StationaryAA)
+				and not m_Vehicles:IsVehicleType(s_Data, VehicleTypes.StationaryLauncher)
+				and not m_Vehicles:IsVehicleType(s_Data, VehicleTypes.MavBot)
+				and not m_Vehicles:IsVehicleType(s_Data, VehicleTypes.Gadgets)
+			m_TrafficGround[s_Id] = s_Ground
+			m_TrafficGroundCount = m_TrafficGroundCount + 1
+		end
+		if s_Ground then
+			local s_Position = s_Vehicle.transform.trans
+			local s_Velocity = PhysicsEntity(s_Vehicle).velocity
+			s_List[#s_List + 1] = {
+				Id = s_Id,
+				X = s_Position.x,
+				Y = s_Position.y,
+				Z = s_Position.z,
+				VelocityX = s_Velocity.x,
+				VelocityZ = s_Velocity.z,
+				Speed = math.sqrt(s_Velocity.x * s_Velocity.x + s_Velocity.z * s_Velocity.z),
+				Driven = s_Vehicle:GetPlayerInEntry(0) ~= nil,
+			}
+		end
+		s_Entity = s_Iterator:Next()
+	end
+	m_Traffic = s_List
+	return s_List
+end
+
+---Other ground vehicles in the way of the driver: behind one that drives the same way it follows (slower, stops close
+---behind it), an oncoming one it passes on the side away from it (the other driver sees it on the same side and goes
+---the other way). One that crosses or stands: only a driver of lower priority (higher instance id) waits for it (a
+---queue moves on), then or else it drives round it where there is room. An empty one: round it at once. A driver that
+---is slow itself only follows.
+---Called after the movement decided speed and target.
+---@param p_DeltaTime number
+---@param p_Bot Bot
+function VehicleMovement:UpdateTraffic(p_DeltaTime, p_Bot)
+	p_Bot._TrafficBraking = false
+	-- What it does about other vehicles (debug-bridge: "traffic" of the bot).
+	p_Bot._TrafficState = nil
+	local s_Vehicle = p_Bot.m_Player.controlledControllable
+	if s_Vehicle == nil or p_Bot.m_ActiveVehicle == nil
+		or m_Vehicles:IsNotVehicleTerrain(p_Bot.m_ActiveVehicle, VehicleTerrains.Land)
+		and m_Vehicles:IsNotVehicleTerrain(p_Bot.m_ActiveVehicle, VehicleTerrains.Amphibious) then
+		p_Bot._TrafficDetour = nil
+		return
+	end
+	local s_Speed = p_Bot.m_ActiveSpeedValue
+	local s_Detour = p_Bot._TrafficDetour
+	if s_Speed == BotMoveSpeeds.NoMovement then
+		-- Stands anyway (waits at a point of a zone, for passengers).
+		p_Bot._TrafficDetour = nil
+		p_Bot._TrafficWait = 0.0
+		return
+	end
+	if s_Speed == BotMoveSpeeds.Backwards or p_Bot._ObstacleSequenceTimer ~= 0 then
+		p_Bot._TrafficWait = 0.0
+		return
+	end
+
+	local s_Transform = s_Vehicle.transform
+	local s_Position = s_Transform.trans
+	local s_Forward = s_Transform.forward
+	local s_ForwardLength = math.sqrt(s_Forward.x * s_Forward.x + s_Forward.z * s_Forward.z)
+	if s_ForwardLength < 0.1 then
+		return
+	end
+	local s_ForwardX = s_Forward.x / s_ForwardLength
+	local s_ForwardZ = s_Forward.z / s_ForwardLength
+	local s_Own = PhysicsEntity(s_Vehicle).velocity
+	local s_OwnSpeed = math.sqrt(s_Own.x * s_Own.x + s_Own.z * s_Own.z)
+	local s_Look = math.min(TRAFFIC_LOOK + TRAFFIC_LOOK_PER_SPEED * s_OwnSpeed, TRAFFIC_LOOK_MAX)
+	local s_Id = s_Vehicle.instanceId
+
+	-- The closest one in the lane ahead.
+	local s_Other = nil
+	local s_OtherAlong = 0.0
+	local s_OtherSide = 0.0
+	-- The one it drives round: how far ahead it still is.
+	local s_DetourAlong = nil
+	local s_Traffic = self:_GetTraffic()
+	for l_Index = 1, #s_Traffic do
+		local l_Other = s_Traffic[l_Index]
+		if l_Other.Id ~= s_Id and math.abs(l_Other.Y - s_Position.y) < TRAFFIC_HEIGHT then
+			local s_DeltaX = l_Other.X - s_Position.x
+			local s_DeltaZ = l_Other.Z - s_Position.z
+			local s_Along = s_DeltaX * s_ForwardX + s_DeltaZ * s_ForwardZ
+			if s_Detour ~= nil and l_Other.Id == s_Detour.Other then
+				s_DetourAlong = s_Along
+			end
+			if s_Along > 0.0 and s_Along < s_Look and (s_Other == nil or s_Along < s_OtherAlong) then
+				-- Perpendicular to the forward direction, the same for every driver.
+				local s_Side = s_DeltaX * s_ForwardZ - s_DeltaZ * s_ForwardX
+				if math.abs(s_Side) < TRAFFIC_LANE then
+					s_Other = l_Other
+					s_OtherAlong = s_Along
+					s_OtherSide = s_Side
+				end
+			end
+		end
+	end
+
+	-- Driving round one: until it is passed (beside or behind the vehicle, or gone), the detour point reached or the
+	-- time is up. Not as soon as it is out of the lane: turned towards the detour point, it is out of the lane at once.
+	if s_Detour ~= nil then
+		local s_DeltaX = s_Detour.Position.x - s_Position.x
+		local s_DeltaZ = s_Detour.Position.z - s_Position.z
+		if SharedUtils:GetTime() > s_Detour.Until or s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ < TRAFFIC_DETOUR_REACH ^ 2
+			or s_DetourAlong == nil or s_DetourAlong < 0.0 then
+			p_Bot._TrafficDetour = nil
+		else
+			p_Bot._TrafficState = 'detour'
+			if p_Bot.m_ActiveSpeedValue > BotMoveSpeeds.Normal then
+				p_Bot.m_ActiveSpeedValue = BotMoveSpeeds.Normal
+			end
+			return
+		end
+	end
+
+	if s_Other == nil then
+		p_Bot._TrafficWait = 0.0
+		return
+	end
+
+	local s_OtherAlongSpeed = s_Other.VelocityX * s_ForwardX + s_Other.VelocityZ * s_ForwardZ
+	local s_Moving = s_Other.Speed >= TRAFFIC_MOVING
+	if s_Moving and s_OtherAlongSpeed > TRAFFIC_SAME_WAY then
+		-- Drives the same way: follow it.
+		p_Bot._TrafficState = 'follow'
+		p_Bot._TrafficWait = 0.0
+		if s_OtherAlong < TRAFFIC_STOP then
+			self:_TrafficBrake(p_Bot)
+		elseif s_OtherAlong < TRAFFIC_SLOW and p_Bot.m_ActiveSpeedValue > BotMoveSpeeds.SlowCrouch then
+			p_Bot.m_ActiveSpeedValue = BotMoveSpeeds.SlowCrouch
+		elseif p_Bot.m_ActiveSpeedValue > BotMoveSpeeds.Normal then
+			p_Bot.m_ActiveSpeedValue = BotMoveSpeeds.Normal
+		end
+		return
+	end
+	if s_OwnSpeed < TRAFFIC_OWN_SLOW and p_Bot._TrafficWait == 0.0 then
+		-- Slow itself, not waiting for one yet: drives on as without others. A crowd at the exit of a base (all tanks of
+		-- the team at once, after the wait for passengers) pushes through; waiting and steering round each other there
+		-- left them standing until the crews got out (XP3_Alborz: the tanks of US in their base for minutes).
+		return
+	end
+	if s_Moving and s_OtherAlongSpeed < -TRAFFIC_SAME_WAY then
+		-- Oncoming: pass it.
+		self:_TrafficStartDetour(p_Bot, s_Other, s_OtherSide, s_ForwardX, s_ForwardZ)
+		return
+	end
+	-- Crossing or standing: only the one of higher priority (the lower instance id) waits for the other, else both
+	-- waited for each other (XP3_Alborz: ten tanks spawned around the same exit of the base, stuck in a knot until the
+	-- crews got out).
+	local s_Yields = s_Other.Driven and s_Other.Id < s_Id
+	if s_Moving then
+		-- Crosses the way: let it pass.
+		if s_Yields and p_Bot._TrafficWait < TRAFFIC_WAIT then
+			p_Bot._TrafficState = 'yield'
+			self:_TrafficBrake(p_Bot)
+			p_Bot._TrafficWait = p_Bot._TrafficWait + p_DeltaTime
+		elseif s_Yields or s_OtherAlong < TRAFFIC_STOP then
+			-- Waited long enough, or it doesn't wait (it has to yield) and is close already.
+			self:_TrafficStartDetour(p_Bot, s_Other, s_OtherSide, s_ForwardX, s_ForwardZ)
+		end
+		return
+	end
+	-- Stands: one with a driver of higher priority may drive on (a queue), a moment; else round it where there is room,
+	-- else on as without others (the obstacle-sequence pushes).
+	if s_Yields and p_Bot._TrafficWait < TRAFFIC_WAIT_STANDING then
+		p_Bot._TrafficState = 'wait'
+		p_Bot._TrafficWait = p_Bot._TrafficWait + p_DeltaTime
+		if s_OtherAlong < TRAFFIC_STOP + 2.0 then
+			self:_TrafficBrake(p_Bot)
+		elseif p_Bot.m_ActiveSpeedValue > BotMoveSpeeds.SlowCrouch then
+			p_Bot.m_ActiveSpeedValue = BotMoveSpeeds.SlowCrouch
+		end
+		return
+	end
+	self:_TrafficStartDetour(p_Bot, s_Other, s_OtherSide, s_ForwardX, s_ForwardZ)
+end
+
+---@param p_Bot Bot
+function VehicleMovement:_TrafficBrake(p_Bot)
+	p_Bot.m_ActiveSpeedValue = BotMoveSpeeds.NoMovement
+	p_Bot._TrafficBraking = true
+	-- Waiting for another vehicle is no obstacle (the obstacle-sequence gives full throttle into it).
+	p_Bot._LowSpeedTimer = 0.0
+end
+
+---Round the other vehicle: to the side away from its middle (straight ahead: the same side for every driver, an
+---oncoming driver sees this one on the same side and goes the other way).
+---@param p_Bot Bot
+---@param p_Other TrafficVehicle
+---@param p_Side number its distance beside the line ahead
+---@param p_ForwardX number
+---@param p_ForwardZ number
+---@return boolean true if it drives round it, false if both sides are taken by other vehicles (a knot: it drives on
+---as without other vehicles, the obstacle-sequence pushes through)
+function VehicleMovement:_TrafficStartDetour(p_Bot, p_Other, p_Side, p_ForwardX, p_ForwardZ)
+	local s_Sign = p_Side > 0.0 and -1.0 or 1.0
+	-- (p_ForwardZ, -p_ForwardX) is the direction p_Side is measured along.
+	local s_X, s_Z = nil, nil
+	for _ = 1, 2 do
+		local s_TryX = p_Other.X + s_Sign * p_ForwardZ * TRAFFIC_DETOUR_SIDE + p_ForwardX * TRAFFIC_DETOUR_AHEAD
+		local s_TryZ = p_Other.Z - s_Sign * p_ForwardX * TRAFFIC_DETOUR_SIDE + p_ForwardZ * TRAFFIC_DETOUR_AHEAD
+		if self:_TrafficFree(s_TryX, p_Other.Y, s_TryZ, p_Bot.m_Player.controlledControllable.instanceId, p_Other.Id) then
+			s_X, s_Z = s_TryX, s_TryZ
+			break
+		end
+		s_Sign = -s_Sign
+	end
+	if s_X == nil or s_Z == nil then
+		p_Bot._TrafficState = 'push'
+		return false
+	end
+	local s_Now = SharedUtils:GetTime()
+	p_Bot._TrafficDetour = { Position = Vec3(s_X, p_Other.Y, s_Z), Other = p_Other.Id, Until = s_Now + TRAFFIC_DETOUR_TIME }
+	p_Bot._TrafficWait = 0.0
+	p_Bot._TrafficState = 'detour'
+	if p_Bot.m_ActiveSpeedValue > BotMoveSpeeds.Normal then
+		p_Bot.m_ActiveSpeedValue = BotMoveSpeeds.Normal
+	end
+	if m_DebugBridge.m_Enabled then
+		m_DebugBridge:Event('vehicle_detour', { bot = p_Bot.m_Player.name, other = p_Other.Id,
+			pos = { s_X, p_Other.Y, s_Z } })
+	end
+	return true
+end
+
+---Whether no other ground vehicle (but the two given) stands at this position.
+---@param p_X number
+---@param p_Y number
+---@param p_Z number
+---@param p_Own integer
+---@param p_Other integer
+---@return boolean
+function VehicleMovement:_TrafficFree(p_X, p_Y, p_Z, p_Own, p_Other)
+	for _, l_Vehicle in ipairs(m_Traffic) do
+		if l_Vehicle.Id ~= p_Own and l_Vehicle.Id ~= p_Other and math.abs(l_Vehicle.Y - p_Y) < TRAFFIC_HEIGHT
+			and (l_Vehicle.X - p_X) ^ 2 + (l_Vehicle.Z - p_Z) ^ 2 < TRAFFIC_DETOUR_FREE ^ 2 then
+			return false
+		end
+	end
+	return true
+end
+
+-- A point the vehicle drives away from counts as passed only this close (horizontal metres) and at this speed (m/s).
+local VEHICLE_PASSED_RANGE = 12.0
+local VEHICLE_PASSED_SPEED = 1.0
+
+---@param p_Vehicle ControllableEntity
+---@return number metres per second, horizontal
+function VehicleMovement:_HorizontalSpeed(p_Vehicle)
+	local s_Velocity = PhysicsEntity(p_Vehicle).velocity
+	return math.sqrt(s_Velocity.x * s_Velocity.x + s_Velocity.z * s_Velocity.z)
 end
 
 ---Detects a standing ground vehicle. A short standstill (starting, turning on the spot) is no obstacle.
@@ -208,7 +528,13 @@ function VehicleMovement:UpdateNormalMovementVehicle(p_DeltaTime, p_Bot)
 			-- Detect obstacle and move over or around.
 			local s_CurrentWayPointDistance = s_VehiclePos:Distance(s_Point.Position)
 
-			if s_CurrentWayPointDistance > p_Bot._LastWayDistance + 0.02 and p_Bot._ObstacleSequenceTimer == 0 then
+			-- Driving away from the point: passed it (a curve cut short). Only close to it and while the vehicle drives: a
+			-- standing one (waiting behind another, turning on the spot) jitters a few centimetres, it skipped a point at
+			-- every update and steered at a point 100 m on across the terrain (XP3_Alborz: tanks in the base on point 60 to
+			-- 100 of their path).
+			if s_CurrentWayPointDistance > p_Bot._LastWayDistance + 0.02 and p_Bot._ObstacleSequenceTimer == 0
+				and s_CurrentWayPointDistance < VEHICLE_PASSED_RANGE and not p_Bot._TrafficBraking
+				and p_Bot._TrafficDetour == nil and self:_HorizontalSpeed(s_Vehicle) > VEHICLE_PASSED_SPEED then
 				-- Skip one point.
 				s_DistanceFromTarget = 0
 				s_HeightDistance = 0
@@ -525,6 +851,10 @@ function VehicleMovement:_UpdateZoneMovementVehicle(p_DeltaTime, p_Bot)
 	if s_Distance < s_State.Progress - VEHICLE_ZONE_MIN_PROGRESS then
 		s_State.Progress = s_Distance
 		s_State.Stuck = 0.0
+	elseif p_Bot._TrafficBraking or p_Bot._TrafficDetour ~= nil then
+		-- Waits for another vehicle or drives round it (UpdateTraffic): not stuck.
+		s_State.Stuck = 0.0
+		s_State.Progress = math.huge
 	else
 		s_State.Stuck = s_State.Stuck + p_DeltaTime
 	end
@@ -627,6 +957,10 @@ function VehicleMovement:UpdateTargetMovementVehicle(p_Bot, p_DeltaTime)
 		end
 
 		local s_TargetPos = p_Bot._TargetPoint.Position
+		-- Round another vehicle (UpdateTraffic).
+		if p_Bot._TrafficDetour ~= nil then
+			s_TargetPos = p_Bot._TrafficDetour.Position
+		end
 		local s_DifferenceY = s_TargetPos.z - s_VehiclePos.z
 		local s_DifferenceX = s_TargetPos.x - s_VehiclePos.x
 		if p_Bot._VehicleWaitTimer > 0.0 or s_DifferenceX ^ 2 + s_DifferenceY ^ 2 < VEHICLE_STEER_MIN_DISTANCE ^ 2 then

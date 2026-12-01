@@ -727,6 +727,43 @@ function Bot:_ZoneDefendScore(p_State)
 	end
 end
 
+-- Vehicles in a zone: a point another vehicle goes to, or one that stands this close (horizontal metres) to it, is
+-- taken. XP3_Alborz tank superiority: all tanks of both teams on the 13 points of the flag, over the same few.
+local ZONE_VEHICLE_TAKEN_RANGE = 12.0
+
+---Vehicles in a zone: points no other vehicle goes to or stands at score higher (NavZones:RandomPoint).
+---@param p_State BotZoneState
+---@return fun(p_Point: integer): number
+function Bot:_ZoneVehicleGoalScore(p_State)
+	local s_Taken = {}
+	local s_Vehicles = {}
+	local s_Bots = g_BotManager:GetBots() or {}
+	for l_Index = 1, #s_Bots do
+		local l_Bot = s_Bots[l_Index]
+		local l_Zone = l_Bot ~= self and l_Bot.m_Zone or nil
+		if l_Zone ~= nil and l_Zone.Vehicle and l_Zone.Zone == p_State.Zone then
+			if l_Zone.Goal ~= nil then
+				s_Taken[l_Zone.Goal] = (s_Taken[l_Zone.Goal] or 0) + 1
+			end
+			local l_Vehicle = l_Bot.m_Player.controlledControllable
+			if l_Vehicle ~= nil then
+				s_Vehicles[#s_Vehicles + 1] = l_Vehicle.transform.trans:Clone()
+			end
+		end
+	end
+	return function(p_Point)
+		local s_Position = p_State.Zone.Points[p_Point].Position
+		local s_Count = s_Taken[p_Point] or 0
+		for l_Index = 1, #s_Vehicles do
+			local l_Position = s_Vehicles[l_Index]
+			if (l_Position.x - s_Position.x) ^ 2 + (l_Position.z - s_Position.z) ^ 2 < ZONE_VEHICLE_TAKEN_RANGE ^ 2 then
+				s_Count = s_Count + 1
+			end
+		end
+		return -s_Count
+	end
+end
+
 ---Walks to the next point of the zone (not the one the bot is at).
 function Bot:_ZoneNewGoal()
 	local s_State = self.m_Zone
@@ -752,7 +789,12 @@ function Bot:_ZoneNewGoal()
 	local s_Far = nil
 	local s_FarRoute = nil
 	local s_FarCost = math.huge
-	local s_Score = s_Defend and not s_State.Vehicle and self:_ZoneDefendScore(s_State) or nil
+	local s_Score = nil
+	if s_State.Vehicle then
+		s_Score = self:_ZoneVehicleGoalScore(s_State)
+	elseif s_Defend then
+		s_Score = self:_ZoneDefendScore(s_State)
+	end
 	for _ = 1, ZONE_GOAL_TRIES do
 		local l_Goal = m_NavZones:RandomPoint(s_State.Zone, s_State.Point, s_Defend and not s_State.Vehicle, s_Score)
 		if l_Goal == nil or s_From == nil then

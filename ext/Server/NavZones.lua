@@ -713,6 +713,33 @@ function NavZones:PointsAround(p_Zone, p_Position, p_Range)
 	return _PointsAround(p_Zone.Grid, p_Position, p_Range)
 end
 
+---Whether the mesh (a part of it with MIN_PART points at least) has a point up to p_Range metres around the position
+---(horizontally), from p_Below metres below it up to its floor.
+---@param p_Position Vec3
+---@param p_Range number
+---@param p_Below number
+---@return boolean
+function NavZones:HasPointBelow(p_Position, p_Range, p_Below)
+	local s_Mesh = self._Mesh
+	if s_Mesh == nil then
+		return false
+	end
+	local s_X, s_Y, s_Z = p_Position.x, p_Position.y, p_Position.z
+	local s_Around = _PointsAround(s_Mesh.Grid, p_Position, p_Range)
+	for l_Entry = 1, #s_Around do
+		local l_Index = s_Around[l_Entry]
+		local s_Point = s_Mesh.Points[l_Index]
+		local s_DeltaX = s_Point.X - s_X
+		local s_DeltaZ = s_Point.Z - s_Z
+		if s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ <= p_Range * p_Range
+			and s_Point.Y <= s_Y + FLOOR_HEIGHT and s_Point.Y >= s_Y - p_Below
+			and (s_Mesh.PartSize[s_Mesh.Part[l_Index]] or 0) >= MIN_PART then
+			return true
+		end
+	end
+	return false
+end
+
 ---@return table<string, NavZone>
 function NavZones:GetZones()
 	return self._Zones
@@ -1281,9 +1308,10 @@ function NavZones:RandomPoint(p_Zone, p_From, p_Cover, p_Score)
 
 	local s_Best = nil
 	local s_BestScore = -1
-	-- Best of a few random tries: cover wins when defending.
+	-- Best of a few random tries: cover wins when defending, the score where there is one (vehicles: points no other
+	-- vehicle goes to).
 	local s_Fallback = nil
-	for _ = 1, p_Cover and 6 or 1 do
+	for _ = 1, (p_Cover or p_Score ~= nil) and 6 or 1 do
 		local s_Index = s_Candidates[MathUtils:GetRandomInt(1, #s_Candidates)]
 		---@type number|nil
 		local s_Extra = 0.0

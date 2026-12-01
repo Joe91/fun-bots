@@ -264,6 +264,10 @@ function Bot:ResetSpawnVars()
 	self._VehicleAnchor = nil
 	self._VehicleGoal = nil
 	self._VehicleStart = nil
+	self._TrafficDetour = nil
+	self._TrafficWait = 0.0
+	self._TrafficBraking = false
+	self._TrafficState = nil
 	self._VehicleGoalBest = 0.0
 	self._VehicleGoalTime = 0.0
 	self._LowSpeedTimer = 0.0

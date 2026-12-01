@@ -2853,6 +2853,8 @@ end
 -- A spawn of the game with no point of the mesh this close and no path either leads nowhere (the hangar of a carrier).
 local DEAD_END_MESH_RANGE = 30.0
 local DEAD_END_PATH_RANGE = 50.0
+-- A spawn this many metres above the mesh around it leads on there (IsDeadEndSpawn).
+local DEAD_END_BELOW = 20.0
 
 ---No way leads on from here on foot: stranded (IsStranded), or neither the mesh nor a path close by (the hangar of the
 ---carrier of XP1_004 conquest assault, the closest path 400 m away over the water; IsStranded needs a point of the mesh).
@@ -2883,6 +2885,12 @@ end
 ---@return boolean
 function GameDirector:IsDeadEndSpawn(p_Position, p_TeamId, p_SquadId)
 	if not self:LeadsNowhere(p_Position, p_TeamId) then
+		return false
+	end
+	-- The spawn of the game can be high above where the soldiers appear (XP4_FD conquest: the HQ of RU 14 m above the
+	-- square, they appear on the ground up to 45 m around it): the mesh below it leads on. Else the team waited at the
+	-- start of every round (DEAD_END_WAIT_TIME, 180 s) with 6 of its 20 bots. Not the hangar of a carrier: no mesh near.
+	if m_NavZones:HasPointBelow(p_Position, DEAD_END_MESH_RANGE, DEAD_END_BELOW) then
 		return false
 	end
 	local s_Mates = PlayerManager:GetPlayersBySquad(p_TeamId, p_SquadId)

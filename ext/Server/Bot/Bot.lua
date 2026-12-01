@@ -278,6 +278,12 @@ function Bot:__init(p_Player)
 	self._VehicleAnchor = nil
 	self._VehicleGoal = nil
 	self._VehicleStart = nil
+	-- Other vehicles in the way of the driver (VehicleMovement:UpdateTraffic): where it drives round one, how long it
+	-- waited, whether it brakes for one (no obstacle, not stuck).
+	self._TrafficDetour = nil
+	self._TrafficWait = 0.0
+	self._TrafficBraking = false
+	self._TrafficState = nil
 	self._VehicleGoalBest = 0.0
 	self._VehicleGoalTime = 0.0
 	self._VehicleStuckTime = 0.0
