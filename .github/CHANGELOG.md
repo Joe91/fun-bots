@@ -23,6 +23,14 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
   name (BFLAG); bots record longer ways between far-apart bases and a second way between them
 
 ### Bug fixes
+* Conquest, Domination, Air and Tank Superiority: a round without players ends again when a team gets to its last
+  ticket (the bot killed on it takes it, bots don't spawn on it; the round stuck at 1 ticket)
+* Bots in a badly damaged vehicle no longer get out almost surely: the chance (60 %) is rolled once, not every 0.7 s
+* The update check no longer raises an error when GitHub answers with an error (rate limit)
+* After a reload of the mod the clients register again (the bots didn't see the players until the next level)
+* Squad Deathmatch and modes with four teams: whole numbers of bots per team, "balance players ignoring bots" knows all
+  teams
+* Bots moved to another team in the manual spawn mode left a destroyed bot in the list of their old team
 * Capture the Flag: bots respawn again after their first death (the mode has no tickets, the rule for the last
   conquest ticket blocked every respawn)
 * Vehicles on a path of other objectives switch to another one by chance again
