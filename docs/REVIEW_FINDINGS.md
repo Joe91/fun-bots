@@ -1,8 +1,9 @@
 # Review Findings (branch `dev`, v3.7.0-dev1)
 
 Open items of `ext/`, `WebUI/`, the tools and the level data. Fixed items are removed; their write-ups are in the git
-history of this file. Rewritten on 2026-11-15 at `c52f9b0b`: every item was checked against the code again and rated,
-new items from this review are marked **(new)**, and the tasks at the end are in the order to do them.
+history of this file. Updated on 2026-12-01 (branch `review-fixes`): S1, S3-S5, C1-C4, the launcher code and the checks
+edited by hand are fixed and removed. Rewritten on 2026-11-15 at `c52f9b0b`: every item was checked against the code
+again and rated, new items from this review are marked **(new)**, and the tasks at the end are in the order to do them.
 
 ## How this was checked
 
@@ -35,16 +36,6 @@ setups, **Low** = rare, cosmetic or cleanup. Effort: S = up to an hour, M = a se
 
 ## Stability and security
 
-**S1. Conquest and Domination stop at one ticket (new in this file). High, S.** A bot does not spawn while its team has
-fewer than 2 tickets (`BotSpawner:TriggerRespawnBot`, `DONT_SPAWN_BOTS_ON_LAST_CONQUEST_TICKET`), and the ticket of a
-bot's death is only taken while the team has more than 1 (`BotSpawner:_SettleDeathTicket`). At 1 ticket no bot of that
-team spawns again and nothing takes the last ticket: without a player the round never ends (2026-11-08: conquest, and
-Domination on XP2_Office at 1:8). With players the team at 1 ticket has no bots left until the bleed or a player's
-death ends the round. Decide what ends the round (take the last ticket when the last living bot of the team dies, or
-let the bleed do it and keep spawning), then test the end of a round: the rule was added because the round end crashed.
-*2026-11-15:* not reached, no conquest round of 15 min got below 360 tickets; Rush is not affected (XP4_FD and
-XP4_Quake ended when the attackers ran out of tickets). Test it with a low `vars.gameModeCounter`.
-
 **P7. Server crashes. High, not fixable in the mod so far.** The most frequent one is `vu.com+0xab404a/d/f`: 24 dumps
 from 2026-09-24 to 2026-11-12, all with the same call chain in a worker thread of the engine, no Lua frame, the read
 addresses are freed memory (use-after-free). It also happens without a client. The recordings before five of them show
@@ -73,21 +64,9 @@ handler or in wasted time, none in a crash, but any client can send them:
 an admin has their permissions. New detail: `PermissionManager:AddPermission` stores the name as typed, the lookup uses
 the name of the player: `funbots.Permissions joe91 ...` does nothing for the player `Joe91` until the next start.
 
-**S2. After `modList.reloadExtensions` the server knows no clients (new). Low, S.** The clients send
-`Client:RequestSettings` only when they enter the game (`ClientBotManager:OnEngineMessage`), so
-`BotManager._ActivePlayers` stays empty after a reload: with client raycasts the bots don't see each other or the
-players until the round restarts. Let the client ask again on `Extension:Loaded` while a level is loaded.
-
-**S3. The update check errors when GitHub answers with an error (new). Low, S.** `UpdateCheck.lua` indexes
-`s_EndpointJSON[1]` and compares the version without looking at the status: a rate-limit answer (60 requests an hour
-per address, several servers on one host) raises a Lua error at the start of each server while it lasts.
-
-**S4. The team lists of the bots can hold a destroyed bot (new). Low, S.** `BotSpawner:OnTeamChange` changes the team
-of a bot without `BotManager:RefreshTables`; `DestroyBot` then removes it from the list of its new team and leaves it
-in the old one with `m_Player = nil`. The automatic spawn modes rebuild the lists every 2 s, the manual mode never:
-there the loops over a team (`Deploy`, `ExitVehicle`, `ServerRaycasts:_CheckReviveBots`) error.
-
-**S5. `BotManager:OnSoldierHealthAction` reads `p_Soldier.player.id` without a check (new). Low, S.**
+**S2. After `modList.reloadExtensions` the server knew no clients. Low, S.** Fixed on 2026-12-01
+(`ClientBotManager:OnExtensionLoaded` asks for the settings again while a level is loaded), not tested with a client
+yet: reload the mod with a client in the game and check that the bots see the player.
 
 ## Gameplay
 
@@ -119,6 +98,11 @@ the ship (spawn us 6), its boats lie 3.7-5.5 m below the deck, 120 `zone_stuck` 
 
 **P11. Bots repair only on request. Medium, M.** `Bot:Repair` has one caller, the commo rose of a player
 (`BotManager:RepairVehicle`): engineers never repair the vehicles of bots (0 repairs in 8 rounds with vehicles).
+*2026-12-01:* tried an engineer on foot without a target that repairs a damaged (< 80 % of its highest health), slow (<
+2 m/s) ground vehicle of its team with a driver within 15 m: in a round of XP3_Alborz conquest small there were 943
+vehicle-frames below 80 % (560 occupied), but never an engineer on foot within 15 m of one that stood, and 10-14 frames
+(3 s) within 50 m. Removed again. What would work: the engineer in the vehicle gets out when it is damaged and no target
+is near, repairs it (by the entity, the vehicle is empty then) and gets back in.
 
 **P4. Connections with a single way. Low, S each (in game).** MP_007 Rush spawn 6 ↔ spawn us 3 (paths 39/5),
 mcom 2 ↔ spawn us 3, mcom 1 ↔ spawn 5; XP3_Valley Rush mcom 2 ↔ spawn ru 8 (path 38). Record another path there.
@@ -134,11 +118,6 @@ of sight for 1.2 s, and only with a free arc (`_IsGrenadeArcFree`). The throws t
 
 **P8. Rush: a defender stuck on the way to the arm spot interacts from where it is. Low, S.** MP_Subway MCOM 2: 4.7 m
 away (`_ZoneAction` stall).
-
-**C1. The chance to leave a damaged vehicle is rolled again on every update (new). Low, S.**
-`Bot:_CheckForVehicleActions` rolls `VEHICLE_PROBABILITY_EXIT_LOW_HEALTH` (60 %) on every slow update (0.66 s) while
-the health is below the limit: 97 % of the bots are out after three rolls, the value hardly matters. Roll once when the
-health falls below the limit.
 
 **Capture the flag (XP5_001-004, 2026-11-11). Low, M.** 0-1 captures per round of 15 min (the attackers die
 mid-field). A flag carried or dropped off the mesh isn't chased, the bots wait in a base. XP5_001 and XP5_004 have no
@@ -157,14 +136,10 @@ level combined.
 ## Navigation
 
 **Z6. The parts of the mesh ignore one-way connections. Medium, M.** `NavZones._ComputeParts` follows every connection
-and puts both ends into one part, so a goal on a deck only a jump leads down from can be picked from below (`Route`
-nil, the bot waits a cycle). 107 such connections on 34 levels. The lint could flag areas only a drop leads into.
-
-**Checks edited by hand are not in git. Medium, S.** `tools/debug-server/census/<map>.checks.json` of MP_001 Squad
-Rush (junction of path 1 to waypoint 1 unblocked: without it no MCOM falls) and XP2_Office (point (26, 1.3, -41.5) and
-the connection (-78.5, 3.8, -28.5)-(-78, 4.4, -34.5) blocked: Domination 74 → 3 bots put across a round) were edited on
-2026-10-30. A new check of these levels writes them anew and the fixes are gone. Keep such overrides in a tracked file
-that `census check` applies after its own run.
+and puts both ends into one part, so a goal on a deck only a jump leads down from can be picked from below (`Route` nil,
+the bot waits a cycle). 107 such connections on 34 levels. The lint could flag areas only a drop leads into.
+*2026-12-01:* not done. Parts per direction (strongly connected) would stop a bot on such a deck from picking a goal
+below it; it needs the order of the parts (which part leads into which) as well, for a bot that only waits a cycle.
 
 **P17. XP4_FD Rush stage 3: the routes lead the attackers out of the combat area. Medium, M.** Up the staircases at
 (40, 68, -20) and (40, 68, -40) onto the floor above (y 70): they turn back, wait at the border and take the same way
@@ -174,12 +149,15 @@ attackers lost the round in stage 1 after 9 min; even there 8 border waits of de
 (40, 68, -40).
 
 **M0. Domination (XP2). Medium, M.** The zone of Factory's C has a single mesh point (capture radius 4 m, points 5 m
-apart): the census needs a point at the flag for small zones. Each level has two HQs per team of the same name
-(NavZones warns and drops the second). Many spawns land next to enemies (XP2_Office 49 %, XP2_Factory 35 %).
-XP2_Office (also Gun Master and TDM): bots get stuck on (-82.5, 3.8, -61.5)-(-78.5, 3.8, -65.5) between desks (6-12 a
-round), the only way into 23 points of the mesh. *2026-11-15:* spawns next to enemies XP2_Office 34 %, XP2_Factory
-31 %. The desks: none. New spots: XP2_Office (-78, 4, -45) 31 `zone_stuck` + 11 `zone_force`, 15 bots (south of the
-connection blocked by hand on 2026-10-30); XP2_Factory (-22, 14, 4) 98 `zone_stuck`, 17 bots, and (-12, 14, -25) 33.
+apart): the census needs a point at the flag for small zones. Each level has two HQs per team of the same name (NavZones
+warns and drops the second). Many spawns land next to enemies (XP2_Office 49 %, XP2_Factory 35 %). XP2_Office (also Gun
+Master and TDM): bots get stuck on (-82.5, 3.8, -61.5)-(-78.5, 3.8, -65.5) between desks (6-12 a round), the only way
+into 23 points of the mesh. *2026-11-15:* spawns next to enemies XP2_Office 34 %, XP2_Factory 31 %. The desks: none. New
+spots: XP2_Office (-78, 4, -45) 31 `zone_stuck` + 11 `zone_force`, 15 bots (south of the connection blocked by hand on
+2026-10-30); XP2_Factory (-22, 14, 4) 98 `zone_stuck`, 17 bots, and (-12, 14, -25) 33. *2026-12-01:* the two HQs of a
+team: on XP2_Factory and XP2_Palace the first in the mesh file is on the ground (99-107 points), the second high above
+the middle of the level (y 111 / 28); on XP2_Office and XP2_Skybar it is the other way round, so NavZones keeps the one
+in the air there. Which one the game uses in Domination is open.
 
 **P16. MP_013 Rush: bots slide down the slope off paths 8 and 9. Low, M.** Stage 3, MCOMs 5/6: they walk straight back
 to their waypoint 30 m away at the same height, traps of 30-55 s at (-10..15, 215, 0) and (-112, 225, -14). 0-6 a
@@ -204,6 +182,10 @@ stand at (-663, 68, 59) for 50-70 s (5 a round) and skip through the waypoints w
 a target more than 1.5 m higher or lower sets the retry counter to its end at once). `SPAWN_PATH_RANGE` should put them
 onto the path but doesn't there, cause unknown. *2026-11-15:* two traps of 32 and 49 s at (-663, 68, 60), 6
 `vehicle_stuck` at (-667, 67, 67). New on that layout: 44 `zone_stuck` + 6 `zone_force` at (-508, 68, 143), 11 bots.
+*2026-12-01:* the closest waypoint (path 12, point 79) is 27.6 m away and 2.6 m higher, so a spawn there would be put
+onto it (`SPAWN_PATH_RANGE` 25 m). Likely the bots get out of the vehicles stuck at their spawn at (-667, 67, 67) and
+stand there on foot: the spawn rule doesn't apply to them. In a round of 10 min on 2026-12-01 none stood there over 30
+s.
 
 ## Code
 
@@ -211,26 +193,9 @@ onto the path but doesn't there, cause unknown. *2026-11-15:* two traps of 32 an
 is loaded, before `SettingsManager:OnExtensionLoaded` reads the saved settings: only the value in `Config.lua` counts.
 The same for `DisableUserInterface = false` saved over a `true` in `Config.lua` (the events are not subscribed).
 
-**C2. Saved settings are not validated on load (new). Low, M.** `SettingsManager:OnExtensionLoaded` copies every row of
-`FB_Settings` into `Config`: no range or type check (`ParseValue` is only used for new values), every numeric string
-becomes a number, and keys that no longer exist stay and are sent to the clients. It also runs one query, each with its
-own open and close of the database, per key of `Config.lua` at every start.
-
-**C3. Bot targets per team can be fractions (new). Low, S.** `Config.InitNumberOfBots / (NrOfTeams - 1)` in
-`BotSpawner:UpdateBotAmountAndTeam` (squad deathmatch: divided by 3): spawns and kills are asked for with 0.67 or 0.33
-bots. It settles one bot short; round the targets down. `OnPlayerAuthenticated` with `BalancePlayersIgnoringBots` only
-knows teams 1 and 2.
-
-**C4. Debug leftovers on the client (new). Low, S.** `ClientBotManager` reads the clock for the ray statistics on every
-send and every bot pair also with the stats off, and prints `End: ...` on every round end.
-
 **C6. `FunBotServer:OnBulletEntityCollision` looks the game settings up for every bullet of a bot (new). Low, S.**
 `ResourceManager:GetSettings`, a cast and `MakeWritable` per collision: keep the instance. Measure it first
 (`profile_functions`), it is not among the profiled functions.
-
-**Launchers (TOW, Kornet) are not used by the bots anymore: dead code. Low, S.** `StateInVehicleMoving`,
-`StateInVehicleAttacking`, `VehicleMovement:UpdateYawVehicle` (`p_IsStationaryLauncher`),
-`GameDirector:_CheckVehicleProgress` and `HasVehicleWay` still handle them.
 
 **I3. Long `if/elseif` chains. Low, M.** `ChatCommands:Execute` (661 lines), `FunBotUIServer:_onBotEditorEvent` (320)
 and `FunBotUIPathMenu:_OnPathMenuRequest` (779): a table of `{permission, handler}`; debug-only commands (`!car`,
@@ -255,9 +220,7 @@ the server can't prove non-nil. Annotate or guard the real ones (`BotZoneMovemen
 - **T7.** `BotSpawner:_ConquestSpawn` has its own spawn path ("unify it?").
 - **T10.** Projectile speed of the IFV TOW missile is unknown (`VehicleData.lua`).
 - `waypoints_show_spawns/lines/labels` change `Config` for everybody but only tell the player who asked.
-- `BotManager:GetBotTeam` counts players, its comments say bots. `Registry.GetVersion` sets a global
-  (`MAJ_MIN_PATCH_LABEL`) and returns nothing for a label with another version type.
-- `NodeCollection:Find` and the getters of `Range` have no caller.
+- The getters of `Range` have no caller.
 
 ## Repository
 
@@ -273,12 +236,12 @@ pack of 631 MB: `git gc` gets most of it back.
 
 | # | Task | Items | Why now | Effort |
 | --- | --- | --- | --- | --- |
-| 1 | End conquest and Domination rounds at the last ticket | S1 | rounds hang, test time is lost every night | S + round-end test |
+| 1 | End conquest and Domination rounds at the last ticket | S1 | rounds hang, test time is lost every night | done 2026-12-01 |
 | 2 | Own permission and a secret for the debug-bridge | X1 | RCON without a login | S |
-| 3 | Small fixes in one session: check NetEvent data, `DisableRCONCommands`, vehicle exit roll, update check, client re-registration, team lists, fractions, client leftovers | X2, C5, C1, S3, S2, S4, S5, C3, C4 | cheap, each one tested by a round or a command | M |
+| 3 | Small fixes: check NetEvent data, `DisableRCONCommands` (C1, S2-S5, C3, C4 done 2026-12-01) | X2, C5 | cheap, each one tested by a round or a command | S |
 | 4 | Send the `0xab404x` dumps to the VU developers | P7 | the most frequent crash, nothing more to find from the mod side | S |
 | 5 | Rush: the same 13 layouts with factor 0.9, two rounds each, then a factor or fixes per level | P0 | 1.15 MCOMs per 10 min with 1.0 (was 1.7), 3 layouts at 0 | M, then L |
-| 6 | Tracked overrides for the checks | Checks edited by hand | two level fixes are lost by the next check | S |
+| 6 | Tracked overrides for the checks | Checks edited by hand | two level fixes are lost by the next check | done 2026-12-01 (`census/check_overrides.json`) |
 | 7 | One-way connections in the parts of the mesh, lint for drop-only areas | Z6 | 107 connections on 34 levels | M |
 | 8 | XP4_FD stage 3: the routes and the combat area | P17 | 20-25 wasted ways a minute in that stage | M |
 | 9 | The ships of MP_017 and MP_018 (AAV landing, boats, deck) | P10 | the two levels with the weakest attack | M |
@@ -287,8 +250,8 @@ pack of 631 MB: `git gc` gets most of it back.
 | 12 | `mod.db` out of the daily diff, `git gc` | R1 | every level commit costs up to 57 MB | M |
 | 13 | Engineers repair the vehicles of bots | P11 | the one kit ability the bots never use on their own | M |
 | 14 | Record the missing paths in game | P4, P5 | needs a player, 10 minutes per spot | S each |
-| 15 | Validate saved settings on load | C2 | wrong values survive in the database | M |
-| 16 | Remove the launcher code, tidy the small ones | Launchers, T2-T10 | cleanup | S |
+| 15 | Validate saved settings on load | C2 | done 2026-12-01 | - |
+| 16 | Tidy the small ones (launcher code removed 2026-12-01) | T2-T10 | cleanup | S |
 | 17 | The rest of the navigation leftovers as they show up in playtests | P9, P13, P15, P16, P18, P8 | each a few bots a round | S-M each |
 | 18 | Split `GameDirector`, command tables, language server in CI | T11, I3, T12 | maintenance, no change for players | L |
 | 19 | Features: grenades, capture the flag, Scavenger, TDM on the mesh | P12, CTF, M1 | after the above | L |
