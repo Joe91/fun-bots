@@ -516,7 +516,7 @@ def command_check(options) -> int:
                 print(f"  second pass: {dropped} finding(s) of the first one gone")
                 found = held
             print(check.summary(networks, found) + (" (junctions only)" if options.junctions else ""))
-            merged = check.merge(check.load_checks(census_file), found)
+            merged = check.apply_overrides(name, check.merge(check.load_checks(census_file), found))
             target = check.checks_file(census_file)
             backup(name, "check", [target])
             target.write_text(json.dumps(merged, separators=(",", ":")), encoding="utf-8")

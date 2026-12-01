@@ -68,13 +68,44 @@ def checks_file(census_file: Path) -> Path:
 
 
 def load_checks(census_file: Path) -> dict | None:
+    """The checks of the level with the overrides set by hand (check_overrides.json)."""
     file = checks_file(census_file)
-    if not file.is_file():
-        return None
-    try:
-        return json.loads(file.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
+    checks = None
+    if file.is_file():
+        try:
+            checks = json.loads(file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            checks = None
+    return apply_overrides(census_file.name.split(".")[0], checks)
+
+
+OVERRIDES = Path(__file__).with_name("check_overrides.json")
+FINDINGS = ("blockedEdges", "blockedCentered", "blockedTraces", "blockedJunctions", "lowPoints", "insidePoints")
+
+
+def apply_overrides(name: str, checks: dict | None, overrides: dict | None = None) -> dict | None:
+    """The findings set by hand for the level (check_overrides.json): 'add' entries are blocked, 'remove' entries are
+    not, whatever the rays found. A new check of the level writes its file anew, these stay."""
+    if overrides is None:
+        try:
+            overrides = json.loads(OVERRIDES.read_text(encoding="utf-8")).get("maps") or {}
+        except (OSError, ValueError):
+            overrides = {}
+    entry = overrides.get(name)
+    if not entry:
+        return checks
+    result = dict(checks or {"version": VERSION})
+    for key in FINDINGS:
+        current = list(result.get(key) or [])
+        for removed in (entry.get("remove") or {}).get(key) or []:
+            current = [found for found in current if len(found) != len(removed)
+                       or any(abs(a - b) > MATCH for a, b in zip(found, removed))]
+        for added in (entry.get("add") or {}).get(key) or []:
+            if not any(len(found) == len(added) and all(abs(a - b) <= MATCH for a, b in zip(found, added))
+                       for found in current):
+                current.append(added)
+        result[key] = current
+    return result
 
 
 def _across_corners(way: list[list[float]]) -> list[tuple[list[float], list[float]]]:
