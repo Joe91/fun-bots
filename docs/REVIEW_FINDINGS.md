@@ -39,11 +39,14 @@ setups, **Low** = rare, cosmetic or cleanup. Effort: S = up to an hour, M = a se
 **P7. Server crashes. High, not fixable in the mod so far.** The most frequent one is `vu.com+0xab404a/d/f`: 24 dumps
 from 2026-09-24 to 2026-11-12, all with the same call chain in a worker thread of the engine, no Lua frame, the read
 addresses are freed memory (use-after-free). It also happens without a client. The recordings before five of them show
-no common trigger. `vu.com` is encrypted on disk, the dumps hold no code: no disassembly. Open: send the dumps to the
-VU developers. None in the 25 rounds of 2026-11-15 (five servers). Under load the crashes get more frequent (2026-10-29/30: three in 1¾ h with 8 game-servers on the host,
-none in the 1¾ h after with 7): no more than 7 servers. Other crashes seen once each: MP_017 Rush 94 s into the round
-right after two `stranded` respawns into a mate's vehicle (four reruns with ~120 such respawns didn't crash), loading
-XP5_003 CQL and MP_003 Rush, XP1_003 CAL (2026-11-08), `modList.reloadExtensions` on several instances at once.
+no common trigger. `vu.com` is encrypted on disk, the dumps hold no code: no disassembly. Open: send the dumps to the VU
+developers. None in the 25 rounds of 2026-11-15 (five servers). Under load the crashes get more frequent (2026-10-29/30:
+three in 1¾ h with 8 game-servers on the host, none in the 1¾ h after with 7): no more than 7 servers. Other crashes
+seen once each: MP_017 Rush 94 s into the round right after two `stranded` respawns into a mate's vehicle (four reruns
+with ~120 such respawns didn't crash), loading XP5_003 CQL and MP_003 Rush, XP1_003 CAL (2026-11-08),
+`modList.reloadExtensions` on several instances at once. *2026-12-01/02* (seven servers, 5.9 GB swapped): server 7
+crashed with `0xab404a` at 00:59 on MP_012 conquest small (log kept, no dump written), server 2 hung at 22:48 on MP_017
+conquest large (idle, no dump, RCON dead), server 6 lost the bridge at 02:09 on MP_018 Rush.
 
 **X1. The debug-bridge hands out RCON without a login (new). Medium, S.** The bridge executes the commands the
 debug-server returns, among them `rcon` and `chat` (`Debug/DebugCommands.lua`). It talks plain HTTP to
@@ -86,6 +89,23 @@ One round per layout is noisy, but the trend is clear: on half of the layouts th
 Next: the same 13 layouts with factor 0.9 (and two rounds each), or a factor per level for the weakest. MP_017 is not a
 balance question, see P10.
 
+*2026-12-01/02* (branch `review-fixes`, the same 13 layouts, one round of 15 min each per factor, five servers at
+once): **factor 1.0: 31 MCOMs, 1.59 per 10 min; factor 0.9: 38, 1.95 per 10 min** (2026-11-15 with 1.0: 1.15).
+
+| Layout | 1.0 | 0.9 | Layout | 1.0 | 0.9 |
+| --- | --- | --- | --- | --- | --- |
+| XP4_Parl | 6 | 5 | XP4_FD | 1 | 5 |
+| MP_001 | 4 | 5 | XP4_Quake | 1 | 3 |
+| XP1_003 | 5 | 1 | MP_017 | 0 | 4 |
+| XP5_001 | 5 | 1 | MP_007 | 2 | 2 |
+| MP_013 | 3 | 3 | XP3_Valley | 1 | 2 |
+| MP_Subway | 2 | 5 | MP_018 | 1 | 1 |
+| | | | XP5_003 | 0 | 1 |
+
+The same layout differs by up to 4 MCOMs between two rounds (XP1_003, XP5_001, MP_017), more than the factor moves the
+sum: 0.9 helps a little overall, the numbers don't support a factor per level. The weak ones stay MP_018, XP5_003,
+XP3_Valley and MP_007 with either factor.
+
 **P10. MP_017 and MP_018 Rush: the ships. Medium, M.** MP_017: the helicopters on the top deck (y 88) have no mesh
 around them, bots only get in by spawning into them. Boats wedge in the well deck at (-212, 66, 578). The AAV stops at
 the lip of the quay ramp at (-151.5, 69, 220) on path 75, points 20-23, then skips ten points and turns into the edge
@@ -94,7 +114,10 @@ the ship (spawn us 6), its boats lie 3.7-5.5 m below the deck, 120 `zone_stuck` 
 *2026-11-15:* MP_017 Rush 0 MCOMs, 34 `stranded` kills, all at spawn us 2 in the well deck (-210, 69, 590), 168
 `stranded_vehicles`; `vehicle_stuck` 21 at the beach end of path 74 (-331, 68, 320, 14 bots) and 14 at the quay ramp
 (-142, 67, 222, 10 bots): all three spots as described, nothing better. MP_018: 6 stranded kills (fewer), 64
-`zone_stuck` at (-239..-244, 88, -842..-859), the same spot.
+`zone_stuck` at (-239..-244, 88, -842..-859), the same spot. *2026-12-01:* MP_017 Rush again 0 MCOMs in 15 min (factor
+1.0), 4 with 0.9; the stranded bots in the well deck are those that spawn after all boats left (every boat seats 0, the
+helicopters on the top deck have no mesh), they respawn at a mate as meant. 22 `vehicle_stuck` at the beach end of path
+74 are the boats unloading there.
 
 **P11. Bots repair only on request. Medium, M.** `Bot:Repair` has one caller, the commo rose of a player
 (`BotManager:RepairVehicle`): engineers never repair the vehicles of bots (0 repairs in 8 rounds with vehicles).
@@ -127,7 +150,9 @@ ended 0:0); XP5_004 not a single flag event in 15 min. Hotspot XP5_001: 37 `zone
 
 **Mobile artillery and light AA: test in game. Low, S.** Their drivers attack from the gunner seat
 (`Bot:_CheckForVehicleActions`) and drive on after it (`_DriveOnAfterSeatChange`). Check on an Armored Kill level that
-they switch, score and drive on.
+they switch, score and drive on. *2026-12-01:* two rounds of XP3_Alborz conquest small: the BM-23 (STAR 1466) spawns at
+B, which RU held nearly all of both rounds; no bot ever got into it (only bots without an objective take vehicles), the
+HIMARS didn't spawn. Still untested; a level where the team holds the flag of its artillery is needed.
 
 **M1. Scavenger has no objectives. Low, L (feature).** No mesh, no labels: a mesh per layout and the mode in
 `SetGameMode`, like Domination. Ideas from `TODO.txt` of the same kind: TDM on the mesh, the paths of all layouts of a
@@ -141,12 +166,16 @@ the bot waits a cycle). 107 such connections on 34 levels. The lint could flag a
 *2026-12-01:* not done. Parts per direction (strongly connected) would stop a bot on such a deck from picking a goal
 below it; it needs the order of the parts (which part leads into which) as well, for a bot that only waits a cycle.
 
-**P17. XP4_FD Rush stage 3: the routes lead the attackers out of the combat area. Medium, M.** Up the staircases at
-(40, 68, -20) and (40, 68, -40) onto the floor above (y 70): they turn back, wait at the border and take the same way
-again (2026-10-29: 130-190 border waits a round, 7-10 `no_progress` respawns). The routes don't know the combat area.
-Tried and removed: the spot where a bot leaves the area as team danger (no change). *2026-11-15:* not reached, the
-attackers lost the round in stage 1 after 9 min; even there 8 border waits of defenders at the same staircase
-(40, 68, -40).
+**P17. XP4_FD Rush stage 3: the routes lead the attackers out of the combat area. Medium, M.** Up the staircases at (40,
+68, -20) and (40, 68, -40) onto the floor above (y 70): they turn back, wait at the border and take the same way again
+(2026-10-29: 130-190 border waits a round, 7-10 `no_progress` respawns). The routes don't know the combat area. Tried
+and removed: the spot where a bot leaves the area as team danger (no change). *2026-11-15:* not reached, the attackers
+lost the round in stage 1 after 9 min; even there 8 border waits of defenders at the same staircase (40, 68, -40).
+*2026-12-01:* the combat areas of XP4_FD are per team: in five recordings the floor above the staircases (y 70) is used
+by the defenders in stage 2 (2128 bot-frames) and 3 (374), but outside the area of the attackers in stage 3 (488
+bot-frames at the border, 86 inside). So the stairs can't be left out of the mesh; it needs a cost per team and stage
+where its soldiers leave the area (the team danger only weighs for 75 % of the lives and fades in a minute, that's why
+it changed nothing). The census holds no shapes of the combat areas of this level.
 
 **M0. Domination (XP2). Medium, M.** The zone of Factory's C has a single mesh point (capture radius 4 m, points 5 m
 apart): the census needs a point at the flag for small zones. Each level has two HQs per team of the same name (NavZones
@@ -240,7 +269,7 @@ pack of 631 MB: `git gc` gets most of it back.
 | 2 | Own permission and a secret for the debug-bridge | X1 | RCON without a login | S |
 | 3 | Small fixes: check NetEvent data, `DisableRCONCommands` (C1, S2-S5, C3, C4 done 2026-12-01) | X2, C5 | cheap, each one tested by a round or a command | S |
 | 4 | Send the `0xab404x` dumps to the VU developers | P7 | the most frequent crash, nothing more to find from the mod side | S |
-| 5 | Rush: the same 13 layouts with factor 0.9, two rounds each, then a factor or fixes per level | P0 | 1.15 MCOMs per 10 min with 1.0 (was 1.7), 3 layouts at 0 | M, then L |
+| 5 | Rush: decide the factor (1.0: 1.59, 0.9: 1.95 MCOMs per 10 min on 2026-12-01), then the weak layouts (MP_018, XP5_003, XP3_Valley, MP_007) | P0 | rounds differ more than the factors | S, then L |
 | 6 | Tracked overrides for the checks | Checks edited by hand | two level fixes are lost by the next check | done 2026-12-01 (`census/check_overrides.json`) |
 | 7 | One-way connections in the parts of the mesh, lint for drop-only areas | Z6 | 107 connections on 34 levels | M |
 | 8 | XP4_FD stage 3: the routes and the combat area | P17 | 20-25 wasted ways a minute in that stage | M |
