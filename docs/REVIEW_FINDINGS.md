@@ -142,11 +142,15 @@ of sight for 1.2 s, and only with a free arc (`_IsGrenadeArcFree`). The throws t
 **P8. Rush: a defender stuck on the way to the arm spot interacts from where it is. Low, S.** MP_Subway MCOM 2: 4.7 m
 away (`_ZoneAction` stall).
 
-**Capture the flag (XP5_001-004, 2026-11-11). Low, M.** 0-1 captures per round of 15 min (the attackers die
-mid-field). A flag carried or dropped off the mesh isn't chased, the bots wait in a base. XP5_001 and XP5_004 have no
-second way between the bases. *2026-11-15:* XP5_001 11 pickups, 9 drops, 3 returns, 0 captures in 20 min (the round
-ended 0:0); XP5_004 not a single flag event in 15 min. Hotspot XP5_001: 37 `zone_stuck` + 17 `zone_force` at
-(364, 107, -7), 10 bots.
+**Capture the flag (XP5_001-004, 2026-11-11). Low, M.** 0-1 captures per round of 15 min (the attackers die mid-field).
+A flag carried or dropped off the mesh isn't chased, the bots wait in a base. XP5_001 and XP5_004 have no second way
+between the bases. *2026-11-15:* XP5_001 11 pickups, 9 drops, 3 returns, 0 captures in 20 min (the round ended 0:0);
+XP5_004 not a single flag event in 15 min. Hotspot XP5_001: 37 `zone_stuck` + 17 `zone_force` at (364, 107, -7), 10
+bots. *2026-12-02:* the CTF layouts have no vehicle path, so every vehicle there is inactive. Tried on branch
+`ctf-roads`: roads from conquest for XP5_001 and XP5_004 (`census roads`, objectives "flag us,flag ru") and bots that
+get out within 30 m of the flag. Bots ride vehicles 16-17 % of the time (3 % before), but XP5_001 had 4, 2 and 9 pickups
+in three rounds of 15 min (2026-11-15: 11 in 20 min) and XP5_004 none (the attackers reach the stand on foot now and die
+there); no capture in any round. Not merged.
 
 **Mobile artillery and light AA: test in game. Low, S.** Their drivers attack from the gunner seat
 (`Bot:_CheckForVehicleActions`) and drive on after it (`_DriveOnAfterSeatChange`). Check on an Armored Kill level that
