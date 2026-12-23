@@ -9,7 +9,7 @@ MapCensus = class('MapCensus')
 --   census_entities  { census, data }  capture points, spawns, vehicle spawns, combat areas, mcoms, entity types
 --   census_nodes     { census, path, first, last, loops, points, inputs, ground, normal, water, ceiling, left, right,
 --                      next, nextHit, links, actions, objectives, vehicles }  one part of a path, see CensusTask:_ProbeNode
---   census_area      { census, area, name, kind, center, radius, x0, z0, step, columns, rows, layers, spawns, discs }
+--   census_area      { census, area, name, kind, center, radius, x0, z0, step, columns, rows, layers, spawns, discs, polygon }
 --   census_area_row  { census, area, row, cells }  see CensusTask:_ProbeCell
 --   census_done      { census, raycasts, seconds, nodes, cells }
 -- All raycasts ignore soldiers, every other material (also glass and fences) ends them. Vehicles standing around
@@ -56,6 +56,9 @@ local AREA_HUB_MARGIN = 8.0       -- Hubs (ends of foot paths outside of the zon
 local AREA_HUB_MERGE = 30.0       -- group, one group for ends this close to each other...
 local AREA_HUB_COVERED = 5.0      -- ...an end at least this far inside of another area is covered.
 local AREA_SPAWN_GROUND = 200.0   -- The ground below a spawn is searched this far down.
+local MAX_CANDIDATES = 40          -- Shapes of a layer listed for a combat area without a linked one (more: the whole level).
+local ARENA_BORDER = 2.0          -- Deathmatch: the mesh ends this far inside of the combat area.
+local ARENA_SPAWNS = 0.7          -- The combat area must hold this share of the spawns, else it's another shape.
 local AREA_CORRIDOR_RADIUS = 5.0  -- Corridors along the foot paths outside of the other areas: discs of this radius...
 local AREA_CORRIDOR_STEP = 6.0    -- ...this far apart along the path...
 local AREA_CORRIDOR_DISCS = 8     -- ...at most this many per area (a long path gets several)...
@@ -384,7 +387,8 @@ end
 ---The shapes (VolumeVectorShapeData) linked to the data of an entity, searched in the blueprint of its bus and the
 ---ones above. Without a shape the diagnostics tell what was found on the way.
 ---@param p_Entity Entity
----@return table shapes, table diagnostics { levels = { { type, links, linked, objects, shapeObjects } }, partition }
+---@return table shapes, table diagnostics { levels = { { type, links, linked, objects, shapeObjects } }, partition }, table
+---candidates: without a linked shape the ones of the layers around it
 local function _LinkedShapes(p_Entity)
 	local s_Shapes = {}
 	local s_Levels = {}
@@ -435,13 +439,18 @@ local function _LinkedShapes(p_Entity)
 	-- places the prefab (the parentRepresentative of a bus), in a blueprint of the partition of that.
 	s_Bus = p_Entity.bus
 	local s_Outer = {}
+	local s_Candidates = {}
 	while s_Bus ~= nil and #s_Outer < 4 and #s_Shapes == 0 do
 		local s_Representative = s_Bus.parentRepresentative
 		if s_Representative ~= nil and s_Representative.partition ~= nil then
 			local s_Entry = { type = _TypeName(s_Representative), partition = s_Representative.partition.name, linked = {} }
+			local s_Unlinked = {}
 			local s_Instances = s_Representative.partition.instances
 			for l_Index = 1, #s_Instances do
 				local l_Instance = s_Instances[l_Index]
+				if l_Instance:Is('VolumeVectorShapeData') then
+					s_Unlinked[#s_Unlinked + 1] = l_Instance
+				end
 				if l_Instance:Is('DataBusData') then
 					local s_Links = DataBusData(l_Instance).linkConnections
 					for l_LinkIndex = 1, #s_Links do
@@ -465,6 +474,13 @@ local function _LinkedShapes(p_Entity)
 					end
 				end
 			end
+			-- Not every link is found (deathmatch, rush): the shapes in the layer of the mode, one of them is the one.
+			s_Entry.shapes = #s_Unlinked
+			if #s_Shapes == 0 and #s_Unlinked <= MAX_CANDIDATES then
+				for l_Index = 1, #s_Unlinked do
+					s_Candidates[#s_Candidates + 1] = _ShapeEntry(s_Unlinked[l_Index])
+				end
+			end
 			s_Outer[#s_Outer + 1] = s_Entry
 		end
 		s_Bus = s_Bus.parent
@@ -483,7 +499,7 @@ local function _LinkedShapes(p_Entity)
 		s_Diagnostics.partition = s_Partition.name
 		s_Diagnostics.partitionShapes = s_Count
 	end
-	return s_Shapes, s_Diagnostics
+	return s_Shapes, s_Diagnostics, s_Candidates
 end
 
 ---@param p_Id integer
@@ -664,10 +680,11 @@ local function _CombatAreas()
 			s_Entry.blueprintTransform = _Transform(ReferenceObjectData(s_Representative).blueprintTransform)
 		end
 
-		local s_Shapes, s_Diagnostics = _LinkedShapes(p_Entity)
+		local s_Shapes, s_Diagnostics, s_Candidates = _LinkedShapes(p_Entity)
 		s_Entry.shapes = s_Shapes
 		if #s_Shapes == 0 then
 			s_Entry.diagnostics = s_Diagnostics
+			s_Entry.candidates = s_Candidates
 		end
 
 		s_Result[#s_Result + 1] = s_Entry
@@ -1093,6 +1110,7 @@ function CensusTask:_DefaultAreas()
 				-- The areas of a census before (exactAreas): where its soldiers spawn, the discs of a way.
 				spawns = type(l_Area.spawns) == 'table' and l_Area.spawns or nil,
 				discs = type(l_Area.discs) == 'table' and l_Area.discs or nil,
+				polygon = type(l_Area.polygon) == 'table' and l_Area.polygon or nil,
 			}
 		end
 		return s_Areas
@@ -1142,12 +1160,45 @@ function CensusTask:_DefaultAreas()
 	return s_Areas
 end
 
----Whether the area covers the position (horizontally), at least p_Margin inside: its circle, or its discs (ways).
+---Whether a point is in a polygon, at least p_Margin away from its sides.
+---@param p_Polygon table[] { x, z }
+---@param p_X number
+---@param p_Z number
+---@param p_Margin number
+---@return boolean
+local function _InPolygon(p_Polygon, p_X, p_Z, p_Margin)
+	local s_Inside = false
+	local s_From = p_Polygon[#p_Polygon]
+	for l_Index = 1, #p_Polygon do
+		local s_To = p_Polygon[l_Index]
+		local s_SideX, s_SideZ = s_To[1] - s_From[1], s_To[2] - s_From[2]
+		if (s_From[2] > p_Z) ~= (s_To[2] > p_Z) and p_X < s_From[1] + s_SideX * (p_Z - s_From[2]) / s_SideZ then
+			s_Inside = not s_Inside
+		end
+		if p_Margin > 0.0 then
+			local s_Length = s_SideX * s_SideX + s_SideZ * s_SideZ
+			local s_Share = s_Length > 0.0
+				and math.max(0.0, math.min(1.0, ((p_X - s_From[1]) * s_SideX + (p_Z - s_From[2]) * s_SideZ) / s_Length)) or 0.0
+			local s_DeltaX, s_DeltaZ = p_X - s_From[1] - s_Share * s_SideX, p_Z - s_From[2] - s_Share * s_SideZ
+			if s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ < p_Margin * p_Margin then
+				return false
+			end
+		end
+		s_From = s_To
+	end
+	return s_Inside
+end
+
+---Whether the area covers the position (horizontally), at least p_Margin inside: its circle, its polygon (arena), or its
+---discs (ways).
 ---@param p_Area table
 ---@param p_Position Vec3
 ---@param p_Margin number
 ---@return boolean
 local function _Covers(p_Area, p_Position, p_Margin)
+	if p_Area.polygon ~= nil then
+		return _InPolygon(p_Area.polygon, p_Position.x, p_Position.z, p_Margin + ARENA_BORDER)
+	end
 	if p_Area.discs ~= nil then
 		for l_Index = 1, #p_Area.discs do
 			local l_Disc = p_Area.discs[l_Index]
@@ -1249,18 +1300,9 @@ local function _WayArea(p_Name, p_From, p_Reach, p_Target)
 	}
 end
 
----Areas around the spawns of the game: bots spawned by the game (BotSpawner:_UseGameSpawn) start on the mesh there. Only the
----engine decides where they are, no waypoints: the alternate spawns of the running mode, else (none found) the
----soldier-spawn-entities. In rush they are zones (kind "base"): the navigation paths lead from them to the MCOMs.
----Elsewhere they only add to the mesh (kind "spawn"). Spawns another area covers get none of their own. Spawns into
----vehicles are left out.
----Each group of spawns also gets the way to its target (_WayArea, kind "way"): the mesh leads from the spawn to the
----MCOMs of its stage, to the capture point it belongs to.
----@param p_Areas table[] the areas so far
----@param p_Ways boolean also the ways from the spawns to their targets
----@return table[]
-local function _SpawnAreas(p_Areas, p_Ways)
-	-- { position (on the ground), team (0: whoever holds the capture point), rush stage }
+---The spawns of the game on foot: the alternate spawns of the running mode, else (none found) the soldier-spawn-entities.
+---@return table[] { position (on the ground), team (0: whoever holds the capture point), rush stage }
+local function _SpawnPositions()
 	local s_Positions = {}
 	local s_Alternates = _AlternateSpawns()
 	for l_Index = 1, #s_Alternates do
@@ -1291,6 +1333,21 @@ local function _SpawnAreas(p_Areas, p_Ways)
 			end
 		end
 	end
+	return s_Positions
+end
+
+---Areas around the spawns of the game: bots spawned by the game (BotSpawner:_UseGameSpawn) start on the mesh there. Only the
+---engine decides where they are, no waypoints: the alternate spawns of the running mode, else (none found) the
+---soldier-spawn-entities. In rush they are zones (kind "base"): the navigation paths lead from them to the MCOMs.
+---Elsewhere they only add to the mesh (kind "spawn"). Spawns another area covers get none of their own. Spawns into
+---vehicles are left out.
+---Each group of spawns also gets the way to its target (_WayArea, kind "way"): the mesh leads from the spawn to the
+---MCOMs of its stage, to the capture point it belongs to.
+---@param p_Areas table[] the areas so far
+---@param p_Ways boolean also the ways from the spawns to their targets
+---@return table[]
+local function _SpawnAreas(p_Areas, p_Ways)
+	local s_Positions = _SpawnPositions()
 
 	-- One group for spawns close to each other, also of both teams.
 	local s_Groups = {}
@@ -1589,6 +1646,67 @@ local function _CorridorAreas(p_Areas)
 	return s_Result
 end
 
+---Deathmatch: the whole combat area as one area (kind "spawn": only mesh), the bots roam all of it (Bot:_ZoneRoam).
+---Its border is the smallest shape of the combat areas (linked, or in their layer) that holds the spawns. nil if there
+---is none.
+---@return table|nil
+local function _ArenaArea()
+	local s_Positions = _SpawnPositions()
+	local s_CombatAreas = _CombatAreas()
+	local s_Best = nil
+	if #s_Positions == 0 then
+		return nil
+	end
+
+	---@param p_Shape table
+	local function _Check(p_Shape)
+		local s_Polygon = {}
+		local s_MinX, s_MaxX, s_MinZ, s_MaxZ = math.huge, -math.huge, math.huge, -math.huge
+		for l_Point = 1, #p_Shape.points do
+			local s_X, s_Z = p_Shape.points[l_Point][1], p_Shape.points[l_Point][3]
+			s_Polygon[l_Point] = { s_X, s_Z }
+			s_MinX, s_MaxX = math.min(s_MinX, s_X), math.max(s_MaxX, s_X)
+			s_MinZ, s_MaxZ = math.min(s_MinZ, s_Z), math.max(s_MaxZ, s_Z)
+		end
+		local s_Radius = math.sqrt((s_MaxX - s_MinX) ^ 2 + (s_MaxZ - s_MinZ) ^ 2) / 2
+		if #s_Polygon < 3 or (s_Best ~= nil and s_Radius >= s_Best.radius) then
+			return
+		end
+		local s_Spawns = {}
+		local s_Low, s_High = math.huge, -math.huge
+		for l_Spawn = 1, #s_Positions do
+			local s_Position = s_Positions[l_Spawn][1]
+			if _InPolygon(s_Polygon, s_Position.x, s_Position.z, 0.0) then
+				s_Spawns[#s_Spawns + 1] = _Vec(s_Position)
+				s_Low, s_High = math.min(s_Low, s_Position.y), math.max(s_High, s_Position.y)
+			end
+		end
+		if #s_Spawns >= #s_Positions * ARENA_SPAWNS then
+			s_Best = {
+				name = 'arena',
+				kind = 'spawn',
+				center = Vec3((s_MinX + s_MaxX) / 2, (s_Low + s_High) / 2, (s_MinZ + s_MaxZ) / 2),
+				radius = s_Radius,
+				polygon = s_Polygon,
+				spawns = s_Spawns,
+				top = s_High + AREA_UP,
+				bottom = s_Low - AREA_DOWN,
+			}
+		end
+	end
+
+	for l_Index = 1, #s_CombatAreas do
+		local s_Shapes = s_CombatAreas[l_Index].shapes
+		if #s_Shapes == 0 then
+			s_Shapes = s_CombatAreas[l_Index].candidates or {}
+		end
+		for l_Shape = 1, #s_Shapes do
+			_Check(s_Shapes[l_Shape])
+		end
+	end
+	return s_Best
+end
+
 function CensusTask:_StartAreas()
 	self.Areas = self:_DefaultAreas()
 	-- The areas of a census before, all of them (census run --parts areas: the floors again, in the same grids).
@@ -1597,7 +1715,11 @@ function CensusTask:_StartAreas()
 		self.Area = nil
 		return
 	end
-	if self.Args.spawns ~= false then
+	local s_Deathmatch = Globals.IsTdm or Globals.IsSdm or Globals.IsGm or Globals.IsScavenger
+	local s_Arena = s_Deathmatch and self.Args.arena ~= false and #self.Areas == 0 and _ArenaArea() or nil
+	if s_Arena ~= nil then
+		self.Areas[#self.Areas + 1] = s_Arena
+	elseif self.Args.spawns ~= false then
 		local s_Spawns = _SpawnAreas(self.Areas, self.Args.ways == true)
 		for l_Index = 1, #s_Spawns do
 			self.Areas[#self.Areas + 1] = s_Spawns[l_Index]
@@ -1677,6 +1799,7 @@ function CensusTask:_NextArea(p_Bridge)
 		spawns = s_Area.spawns,
 		-- Ways: { x, z, radius } along the way, the cells in them are measured.
 		discs = s_Area.discs,
+		polygon = s_Area.polygon,
 	})
 	return true
 end

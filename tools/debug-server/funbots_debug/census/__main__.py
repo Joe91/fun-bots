@@ -46,6 +46,7 @@ LEVEL_TIMEOUT = 300.0
 WAYPOINT_TIMEOUT = 120.0
 # Seconds to wait for the objectives of a new level (the GameDirector sets them up), and for bots to probe with.
 OBJECTIVES_TIMEOUT = 60.0
+DEATHMATCH = ("TeamDeathMatch", "SquadDeathMatch", "GunMaster")  # Modes without objectives.
 BOTS_TIMEOUT = 120.0
 PROBE_BOTS = 4
 # Seconds the zone probe may take.
@@ -177,8 +178,10 @@ def switch_level(server: Server, level: str, mode: str, fresh: bool = False) -> 
     raise RuntimeError(f"{level} {mode} didn't load within {LEVEL_TIMEOUT:.0f} s")
 
 
-def wait_objectives(server: Server) -> int:
+def wait_objectives(server: Server, mode: str) -> int:
     """Waits until the debug-server knows the objectives of the level. Returns the number of capture points."""
+    if mode.startswith(DEATHMATCH):
+        return 0
     end = time.monotonic() + OBJECTIVES_TIMEOUT
     while True:
         objectives = server.request("/api/state").get("objectives") or {}
@@ -325,7 +328,7 @@ def _same_areas(args: dict, level: str, mode: str) -> dict | None:
     for area in load(file).get("areas") or []:
         entry = {"name": area.get("name"), "kind": area.get("kind"), "pos": area.get("center"),
                  "radius": area.get("radius")}
-        for key in ("spawns", "discs"):
+        for key in ("spawns", "discs", "polygon"):
             if area.get(key):
                 entry[key] = area[key]
         areas.append(entry)
@@ -382,7 +385,7 @@ def command_run(options) -> int:
                     quiet_bots(server)  # The game-server was started again: the settings are the ones of the config.
                 switch_level(server, level, mode, fresh=quiet)
                 switched = True
-            flags = wait_objectives(server)
+            flags = wait_objectives(server, mode)
             same = _same_areas(args, level, mode) if args.get("parts") == ["areas"] else None
             if same is not None:
                 print(f"  the {len(same['areas'])} areas of the census there is")
@@ -397,7 +400,8 @@ def command_run(options) -> int:
                 print(f"  capture zones measured: {sum(1 for zone in zones if zone.get('samples'))}/{len(zones)}")
             if options.kick_bots:
                 server.rcon("funbots.kickAll")
-            elif quiet:
+            elif quiet and (not mode.startswith(DEATHMATCH) or _bots_alive(server)):
+                # Deathmatch: without a player no bot spawns (BotSpawner), nobody to wait for.
                 kill_bots(server)
             status = run_census(server, same or args, options.timeout)
             last = status["last"]

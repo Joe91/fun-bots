@@ -913,9 +913,22 @@ class _Merged:
         return any(area_covers(area, pos) for area in self.areas)
 
 
+def in_polygon(polygon: list, x: float, z: float) -> bool:
+    """Whether the point is in the polygon ([x, z])."""
+    found = False
+    for index, end in enumerate(polygon):
+        start = polygon[index - 1]
+        if (start[1] > z) != (end[1] > z) and \
+                x < start[0] + (end[0] - start[0]) * (z - start[1]) / (end[1] - start[1]):
+            found = not found
+    return found
+
+
 def area_covers(area: dict, pos, margin: float = 0.0) -> bool:
-    """Whether the area of the census covers the position (horizontally), at least margin inside: its circle, or the
-    discs of a way."""
+    """Whether the area of the census covers the position (horizontally), at least margin inside: its circle, the discs
+    of a way, or the polygon of an arena (without the margin: the census stopped before its border)."""
+    if area.get("polygon"):
+        return in_polygon(area["polygon"], pos[0], pos[2])
     discs = area.get("discs")
     if discs:
         return any(math.hypot(pos[0] - float(disc[0]), pos[2] - float(disc[1])) + margin <= float(disc[2])
@@ -1123,8 +1136,9 @@ def build(census: dict, attach: dict | None = None, checks: dict | None = None, 
             entry = {"name": area.get("name"), "kind": area.get("kind"), "center": as_list(area.get("center")),
                      "radius": area.get("radius"),
                      "inside": [index for index, point in enumerate(data["points"]) if area_covers(area, point)]}
-            if area.get("discs"):
-                entry["discs"] = area["discs"]
+            for key in ("discs", "polygon"):
+                if area.get(key):
+                    entry[key] = area[key]
             data["areas"].append(entry)
     return data
 

@@ -7,9 +7,9 @@ are removed; their write-ups are in the git history of this file. The tasks at t
 
 | Check | Result |
 | --- | --- |
-| `luacheck ext` (CI) | 0 warnings, 0 errors in 129 files |
+| `luacheck ext` (CI) | 0 warnings, 0 errors in 130 files |
 | `lua-language-server --check` (local only) | 131 warnings, 90 of them `need-check-nil`; see **T12** |
-| Tests of the debug-server (`unittest`, CI) | 174 tests, OK |
+| Tests of the debug-server (`unittest`, CI) | 176 tests, OK |
 | `census lint` (CI) | 115 levels, 0 errors, 18 warnings (all known), 0 new |
 | `Config.lua` against `SettingsDefinition.lua` | every key defined, every key read by the code |
 
@@ -59,10 +59,6 @@ or in wasted time, none in a crash, but any client can send them:
 **I4. Permissions are keyed by player name. Medium, M.** The GUID is stored, not used: whoever joins with the name of
 an admin has their permissions. `PermissionManager:AddPermission` stores the name as typed, the lookup uses the name of
 the player: `funbots.Permissions joe91 ...` does nothing for the player `Joe91` until the next start.
-
-**S2. `modList.reloadExtensions` with a client in the game is untested. Low, S.** `ClientBotManager:OnExtensionLoaded`
-asks for the settings again while a level is loaded, so the server knows the client after a reload. Reload the mod with
-a client in the game and check that the bots see the player.
 
 ## Gameplay
 
@@ -123,9 +119,24 @@ but no more pickups and no capture.
 drive on. It needs a level where the team holds the flag of its artillery: on XP3_Alborz conquest small the BM-23 (STAR
 1466) spawns at B, which RU holds nearly all the round, and only bots without an objective take vehicles.
 
+**D1. Deathmatch on a mesh: ready, not switched on. Medium, S per level (decision).** The census makes a mesh of the
+whole arena without a recorded path (NEW_MAP.md, *Deathmatch*). Rounds of 3-5 min with 40 bots, 2026-12-23:
+
+| Level (TDM) | kills/min paths | mesh | mean life paths | mesh |
+| --- | --- | --- | --- | --- |
+| MP_018 | 37-39 | 60-71 | 56 s | 26 s |
+| MP_Subway | 43 | 81 | 40 s | 23 s |
+| MP_001 | 39 | 91 | 44 s | 20 s |
+
+The bots cover the whole arena and none died outside of it. A round to 100 kills is over in about 3 min though:
+`ZONE_ROAM_HUNT` (40 %, `BotZoneMovement.lua`) sets how often they walk to an enemy. Spawns (picked by the game) are
+within 15 m of an enemy more often (4-11 % instead of 0-2 %).
+
+**G1. Conquest: only the flag in the middle is fought over. Medium, M (feature).** MP_012 conquest small, 16-19 min: B
+changes hands, A and C never. The 7-8 bots a team sends to the far flag die around B on the way.
+
 **M1. Scavenger has no objectives. Low, L (feature).** No mesh, no labels: a mesh per layout and the mode in
-`SetGameMode`, like Domination. Ideas from `TODO.txt` of the same kind: TDM on the mesh, the paths of all layouts of a
-level combined.
+`SetGameMode`, like Domination. An idea from `TODO.txt` of the same kind: the paths of all layouts of a level combined.
 
 ## Navigation
 
@@ -140,7 +151,8 @@ lint could flag areas only a drop leads into.
 (130-190 border waits a round, 7-10 `no_progress` respawns). The combat areas of XP4_FD are per team: that floor is used
 by the defenders in stages 2 and 3, but is outside the area of the attackers in stage 3. So the stairs can't be left out
 of the mesh; the routes need a cost per team and stage where its soldiers leave the area. The team danger doesn't do it
-(it weighs for 75 % of the lives and fades in a minute). The census holds no shapes of the combat areas of this level.
+(it weighs for 75 % of the lives and fades in a minute). A new census lists the shapes in the layer of the mode
+(`combatAreas[].candidates`), which one belongs to which team and stage is still open.
 
 **M0. Domination (XP2). Medium, M.**
 - The zone of Factory's C has a single mesh point (capture radius 4 m, points 5 m apart): the census needs a point at
@@ -226,7 +238,7 @@ pack of 631 MB: `git gc` gets most of it back.
 | # | Task | Items | Why | Effort |
 | --- | --- | --- | --- | --- |
 | 1 | Own permission and a secret for the debug-bridge | X1 | RCON without a login | S |
-| 2 | Small fixes: check NetEvent data, `DisableRCONCommands`; test the reload with a client | X2, C5, S2 | cheap, each one tested by a round or a command | S |
+| 2 | Small fixes: check NetEvent data, `DisableRCONCommands` | X2, C5 | cheap, each one tested by a round or a command | S |
 | 3 | Send the `0xab404x` dumps to the VU developers | P7 | the most frequent crash, nothing more to find from the mod side | S |
 | 4 | Rush: decide the factor (1.0 or 0.9), then the weak layouts (MP_018, XP5_003, XP3_Valley, MP_007) | P0 | rounds differ more than the factors | S, then L |
 | 5 | One-way connections in the parts of the mesh, lint for drop-only areas | Z6 | 107 connections on 34 levels | M |
@@ -240,4 +252,4 @@ pack of 631 MB: `git gc` gets most of it back.
 | 13 | Tidy the small ones | T2-T10 | cleanup | S |
 | 14 | The rest of the navigation leftovers as they show up in playtests | P9, P13, P15, P16, P18, P8 | each a few bots a round | S-M each |
 | 15 | Split `GameDirector`, command tables, language server in CI | T11, I3, T12 | maintenance, no change for players | L |
-| 16 | Features: grenades, capture the flag, Scavenger, TDM on the mesh | P12, CTF, M1 | after the above | L |
+| 16 | Features: deathmatch on the mesh, the far flag in conquest, grenades, capture the flag, Scavenger | D1, G1, P12, CTF, M1 | after the above | L |

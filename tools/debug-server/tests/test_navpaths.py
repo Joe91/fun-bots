@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from funbots_debug.census import navpaths  # noqa: E402
+from funbots_debug.census import navpaths, navzones  # noqa: E402
 from funbots_debug.paths.mapfile import NO_LOOP, MapData, Node, PathData  # noqa: E402
 
 
@@ -278,6 +278,24 @@ class TrimTest(unittest.TestCase):
                     "edges": [[5, 6, 1.0, []], [9, 10, 1.0, []]]}
         self.assertEqual(navpaths.thin_junctions(data, networks), 0)
         self.assertEqual(len(networks["attach"]), 2)
+
+
+class ArenaTest(unittest.TestCase):
+    """The arena of a deathmatch: an area with the border of the combat area (MapCensus.lua, _ArenaArea)."""
+
+    # An L: the corner at (30, 30) is outside, though inside of the radius.
+    ARENA = {"name": "arena", "kind": "spawn", "center": [20.0, 0.0, 20.0], "radius": 28.3,
+             "polygon": [[0, 0], [40, 0], [40, 20], [20, 20], [20, 40], [0, 40]]}
+
+    def test_area_covers(self):
+        for x, z, inside in ((10, 10, True), (35, 10, True), (10, 35, True), (30, 30, False), (-1, 10, False)):
+            self.assertEqual(navzones.area_covers(self.ARENA, [x, 0.0, z]), inside, (x, z))
+
+    def test_mesh_covered(self):
+        mesh = navpaths.Mesh({"points": [[10.0, 0.0, 10.0]], "edges": [], "zones": [], "areas": [self.ARENA]})
+        self.assertTrue(mesh.covered([10.0, 0.0, 35.0]))
+        self.assertFalse(mesh.covered([30.0, 0.0, 30.0]))
+
 
 
 if __name__ == "__main__":

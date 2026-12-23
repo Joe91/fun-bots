@@ -48,7 +48,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..paths.mapfile import MapData, Node, PathData
-from .navzones import RECORDED_OFFSET
+from .navzones import RECORDED_OFFSET, in_polygon
 
 MESH_DISTANCE = 4.0       # A waypoint this close to a point of the mesh (horizontally)...
 FLOOR_HEIGHT = 1.5        # ...and on its floor is on the mesh...
@@ -108,9 +108,12 @@ class Mesh:
             self.sizes[part] += 1
         # Where the census measured: discs [x, z, radius] of all areas.
         self.discs: list[list[float]] = []
+        self.polygons: list[list] = []
         for area in list(navzones.get("zones") or []) + list(navzones.get("areas") or []):
             if area.get("discs"):
                 self.discs += [[float(disc[0]), float(disc[1]), float(disc[2])] for disc in area["discs"]]
+            elif area.get("polygon"):
+                self.polygons.append(area["polygon"])
             elif area.get("radius"):
                 center = area.get("center") or [0.0, 0.0, 0.0]
                 self.discs.append([float(center[0]), float(center[2]), float(area["radius"])])
@@ -137,7 +140,8 @@ class Mesh:
         return best[1] if best else None
 
     def covered(self, pos) -> bool:
-        return any(math.hypot(disc[0] - pos[0], disc[1] - pos[2]) <= disc[2] - COVER_MARGIN for disc in self.discs)
+        return any(math.hypot(disc[0] - pos[0], disc[1] - pos[2]) <= disc[2] - COVER_MARGIN for disc in self.discs) \
+            or any(in_polygon(polygon, pos[0], pos[2]) for polygon in self.polygons)
 
     def on_mesh(self, pos) -> bool:
         return self.point_of(pos) is not None and self.covered(pos)

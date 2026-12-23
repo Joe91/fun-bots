@@ -75,6 +75,8 @@ class Census:
             area["spawns"] = as_list(event.get("spawns"))  # spawn areas: where the soldiers appear, on the ground
         if event.get("discs"):
             area["discs"] = as_list(event.get("discs"))  # ways: [x, z, radius] along the way, only they are measured
+        if event.get("polygon"):
+            area["polygon"] = as_list(event.get("polygon"))  # arena: [x, z] of the combat area of a deathmatch
         area["cells"] = [None] * int(event.get("rows") or 0)
         self.areas[int(event["area"])] = area
         return area
