@@ -286,6 +286,13 @@ Registry = {
 		-- Share by which a navigation path may seem longer to a bot (random per bot and life): the bots spread over
 		-- the routes to their objective instead of all taking the shortest one. 0: all take the shortest.
 		NAV_ROUTE_SPREAD = 0.25,
+		-- Deathmatch on a mesh with recorded paths (Bot:_ZoneRoam): probabilities (%) that a bot next goes to an enemy
+		-- (ROAM_HUNT), else that it walks on along the recorded paths (ROAM_RECORDED), else to any point of the arena.
+		-- ROAM_OTHER_WAYS: on the way to a point the ways off the recorded paths seem this many times as long (1: the
+		-- shortest way).
+		ROAM_HUNT = 12,
+		ROAM_RECORDED = 85,
+		ROAM_OTHER_WAYS = 1.5,
 		-- Seconds a bot tries to free a stuck ground-vehicle before they exit it and continue on foot.
 		VEHICLE_STUCK_EXIT_TIME = 30.0,
 		-- Trace delta, a bot uses when they are off a trace path to find his way back to the best path.

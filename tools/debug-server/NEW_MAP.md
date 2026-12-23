@@ -63,10 +63,15 @@ combat-area of tank superiority, the drives show where).
 ## Deathmatch: the whole arena
 
 In the deathmatch modes the census measures the whole combat area as one area (`arena`, its border is the smallest shape
-of the level that holds the spawns), so the mesh covers the level without a single path and ends at the border. With a
-mesh the bots roam it (`Bot:_ZoneRoam`), without one they walk the recorded paths. One command per level, about a minute:
+of the level that holds the spawns), so the mesh covers the level even without a single path and ends at the border.
+Recorded paths are worth it all the same: they are part of the mesh with their exact line and their jumps, and the bots
+walk along them most of the time (`NavZones:Stroll`), through the stairs, rooms and passages somebody chose. The rest of
+the mesh is for shortcuts, for the way back after a fight and for the ways to an enemy (`Registry.BOT.ROAM_*`).
+Without a mesh the bots only walk the paths. Per level, about three minutes:
 
-`python -m funbots_debug.census run --map "MP_018 TeamDeathMatch0" --apply`
+1. `python -m funbots_debug.census run --map "MP_018 TeamDeathMatch0" --apply`
+2. `python -m funbots_debug.census check MP_018_TeamDeathMatch0` finds connections through walls.
+3. The first command again, now without them.
 
 No cut is needed. Delete `navzones/<map>.json` and the table `<map>_navzones` of `mod.db` to go back to the paths. A
 level without a shape that holds the spawns gets areas around the spawns instead (*Report* lists the areas).

@@ -19,6 +19,10 @@ first (_Merged) and there is one mesh, the zones are lists of its points.
    and the mesh ([path, point, mesh-point, walking distance, position of the waypoint, corners of the way from the
    mesh-point towards the waypoint]).
 
+Deathmatch (an area with a polygon, the whole arena): points and connections also right on the recorded paths (_anchors,
+_recorded_edges), a point there has how many times the paths come by as its 7th value, a connection its paths as its 8th:
+the bots walk on along them (NavZones:Stroll).
+
 Format (version 2): {map, spacing, points, edges, attach, stats, vehicle: {points, edges, attach, stats},
 zones: [{name, kind, center, radius, zone, inside: [points], vehicleInside: [vehicle-points]}],
 areas: [{name, kind, center, radius, discs, inside: [points]}]}. The areas are the parts of the mesh that are no zone
@@ -165,9 +169,11 @@ def _components(grid: _Area, allowed: set[Surface] | None = None) -> list[set[Su
 
 
 def _place_points(grid: _Area, surfaces: set[Surface], clearance: dict[Surface, float],
-                  components: list[set[Surface]], profile: Profile = SOLDIER) -> list[Surface]:
+                  components: list[set[Surface]], profile: Profile = SOLDIER,
+                  first: list[Surface] | None = None) -> list[Surface]:
     """The surfaces with the most clearance first, each at least the spacing from the others (height counts double, so
-    floors above each other get their own points). Every part gets at least one point."""
+    floors above each other get their own points). Every part gets at least one point. first: points that are set
+    already (_anchors), the others keep the spacing from them."""
     spacing = profile.spacing
     candidates = sorted((key for key in surfaces if clearance.get(key, 0.0) >= profile.point_clearance),
                         key=lambda key: (-clearance[key], key))
@@ -188,6 +194,8 @@ def _place_points(grid: _Area, surfaces: set[Surface], clearance: dict[Surface, 
         points.append(key)
         buckets[(math.floor(pos[0] / spacing), math.floor(pos[2] / spacing))].append(pos)
 
+    for key in first or []:
+        add(key)
     for key in candidates:
         if free(grid.pos(key)):
             add(key)
@@ -451,13 +459,14 @@ def _round(pos) -> list[float]:
 def _network(grid: _Area, clearance: dict[Surface, float], allowed: set[Surface],
              walked: list[tuple[int, int, list[float], Surface | None]], nodes: _Nodes, inside, profile: Profile,
              cover: bool, attached: tuple[list, _Nodes] | None = None, spawns: list | None = None,
-             keep_corners: list | None = None) -> dict:
+             keep_corners: list | None = None, recorded: bool = False) -> dict:
     """Points, connections and junctions over the allowed surfaces. walked: the waypoints in the area that choose the
     parts that are kept and get attached ([path, point, position, surface]). attached: other waypoints to attach instead
     (walked, nodes), e.g. the paths cut at the zones (navpaths.py), while the parts still come from the census.
     spawns: where the game spawns soldiers (on the ground), they keep their parts as well. keep_corners: connections
     ([a, b] positions, check.py "blockedCentered") the check found blocked with moved corners (_center_corners): they
-    keep the corners of _simplify, the next check decides on those."""
+    keep the corners of _simplify, the next check decides on those. recorded: points and connections right on the
+    recorded paths (_anchors, _recorded_edges)."""
     components = [component for component in _components(grid, allowed) if len(component) >= MIN_COMPONENT]
     seeds = {key for _, _, _, key in walked if key is not None}
     for pos in spawns or []:
@@ -469,7 +478,8 @@ def _network(grid: _Area, clearance: dict[Surface, float], allowed: set[Surface]
         kept = [max(components, key=len)]
     surfaces = set().union(*kept) if kept else set()
 
-    points = _place_points(grid, surfaces, clearance, kept, profile)
+    anchors, visits, stops = _anchors(grid, surfaces, clearance, walked, profile) if recorded else ([], [], {})
+    points = _place_points(grid, surfaces, clearance, kept, profile, anchors)
     owner, owner_distance = _regions(grid, points, clearance, surfaces, profile)
 
     # Connections between points whose areas touch.
@@ -499,11 +509,13 @@ def _network(grid: _Area, clearance: dict[Surface, float], allowed: set[Surface]
                 centered.append(ends)
         positions = [grid.pos(key) for key in corners]
         edges.append([a, b, round(length, 1), [_round(pos) for pos in positions[1:-1]]])
-    if cover:
+    if recorded:
+        edges += _recorded_edges(grid, points, edges, walked, nodes, stops)
+    elif cover:
         edges += _trace_edges(grid, owner, points, edges, walked, nodes)
 
     point_entries = []
-    for key in points:
+    for index, key in enumerate(points):
         x, y, z = grid.pos(key)
         flags = 0
         if inside(x, z):
@@ -514,7 +526,8 @@ def _network(grid: _Area, clearance: dict[Surface, float], allowed: set[Surface]
         if 0 <= headroom < CROUCH_HEADROOM:
             flags |= CROUCH
         point_entries.append([round(x, 2), round(y, 2), round(z, 2), round(clearance.get(key, 0.0), 1),
-                              _cover(grid, key) if cover else 0, flags])
+                              _cover(grid, key) if cover else 0, flags]
+                             + ([visits[index]] if index < len(visits) else []))
 
     # Junctions with the waypoints: where a path enters, leaves or ends in the area.
     attach = []
@@ -729,6 +742,150 @@ def _trace_edges(grid: _Area, owner: dict[Surface, int], points: list[Surface], 
                 parent[find(last[1])] = find(network)
                 along.add(pair)
             last = (point, network)
+    return result
+
+
+# Deathmatch: the bots prefer the ways a person recorded (stairs, passages, jumps), so they are in the mesh as they are.
+ANCHOR_SPACING = 5.0      # Metres along a path between two points on it...
+ANCHOR_SQUEEZED = 7.5     # ...up to this far if the waypoints there stand against a wall.
+ANCHOR_SAME = 1.0         # A point of another path (or lap) this close is taken instead, from ANCHOR_MIN metres on...
+ANCHOR_MIN = 2.5
+ANCHOR_MERGE = 2.0        # ...and this close where a new one is due.
+RECORDED_LINE = 0.25      # Waypoints this close to the line between two others are left out of a connection.
+
+
+def _anchors(grid: _Area, surfaces: set[Surface], clearance: dict[Surface, float],
+             walked: list[tuple[int, int, list[float], Surface | None]],
+             profile: Profile) -> tuple[list[Surface], list[int], dict[int, list[tuple[int, int]]]]:
+    """Points of the mesh on the paths, one every ANCHOR_SPACING metres; paths that run along each other share them.
+    Returns the points, how many times a path comes by each, and per path its waypoints at a point: (waypoint, index of
+    the point)."""
+    anchors: list[Surface] = []
+    visits: list[int] = []
+    stops: dict[int, list[tuple[int, int]]] = defaultdict(list)
+    buckets: dict[tuple[int, int], list[int]] = defaultdict(list)
+    by_path: dict[int, list[tuple[int, list[float], Surface | None]]] = defaultdict(list)
+    for path, point, pos, key in walked:
+        by_path[path].append((point, pos, key))
+
+    def bucket(pos) -> tuple[int, int]:
+        return math.floor(pos[0] / ANCHOR_MERGE), math.floor(pos[2] / ANCHOR_MERGE)
+
+    def closest(key: Surface, distance: float) -> int | None:
+        pos = grid.pos(key)
+        cell = bucket(pos)
+        found = []
+        for d_x in (-1, 0, 1):
+            for d_z in (-1, 0, 1):
+                for index in buckets.get((cell[0] + d_x, cell[1] + d_z), []):
+                    other = grid.pos(anchors[index])
+                    away = math.hypot(other[0] - pos[0], other[2] - pos[2])
+                    if away <= distance and abs(other[1] - pos[1]) <= MERGE_HEIGHT:
+                        found.append((away, index))
+        for _, index in sorted(found):
+            if anchors[index] == key or _straight(grid, clearance, key, anchors[index], profile, surfaces):
+                return index
+        return None
+
+    for path in sorted(by_path):
+        entries = sorted(by_path[path])
+        run = math.inf
+        last_pos = last_point = None
+        for number, (point, pos, key) in enumerate(entries):
+            if last_point is not None:
+                run = run + math.dist(last_pos, pos) if last_point == point - 1 else math.inf
+            last_pos, last_point = pos, point
+            if key is None or key not in surfaces:
+                continue
+            end = number + 1 == len(entries) or entries[number + 1][0] != point + 1
+            if run < ANCHOR_MIN and not end:
+                continue
+            index = closest(key, ANCHOR_SAME)
+            if index is None:
+                if run < ANCHOR_SPACING and not end:
+                    continue
+                index = closest(key, ANCHOR_MERGE)
+                if index is None:
+                    if clearance.get(key, 0.0) < profile.point_clearance and run < ANCHOR_SQUEEZED and not end:
+                        continue
+                    index = len(anchors)
+                    anchors.append(key)
+                    visits.append(0)
+                    buckets[bucket(grid.pos(key))].append(index)
+            if stops[path] and stops[path][-1][1] == index and run != math.inf:
+                continue  # Still at the point before (a path that stands still, its end next to its last point).
+            visits[index] += 1
+            stops[path].append((point, index))
+            run = 0.0
+    return anchors, visits, stops
+
+
+def _thin(positions: list[list[float]], keep: set[int]) -> list[int]:
+    """The indices of the positions a line needs to stay within RECORDED_LINE of all of them (Douglas-Peucker)."""
+    result = {0, len(positions) - 1} | keep
+    fixed = sorted(result)
+    stack = list(zip(fixed, fixed[1:]))
+    while stack:
+        first, last = stack.pop()
+        a, b = positions[first], positions[last]
+        line = [b[i] - a[i] for i in range(3)]
+        length = sum(value * value for value in line)
+        worst = None
+        for index in range(first + 1, last):
+            offset = [positions[index][i] - a[i] for i in range(3)]
+            share = max(0.0, min(1.0, sum(p * q for p, q in zip(offset, line)) / length)) if length > 0 else 0.0
+            away = math.dist(offset, [share * value for value in line])
+            if away > RECORDED_LINE and (worst is None or away > worst[0]):
+                worst = (away, index)
+        if worst is not None:
+            result.add(worst[1])
+            stack += [(first, worst[1]), (worst[1], last)]
+    return sorted(result)
+
+
+def _recorded_edges(grid: _Area, points: list[Surface], edges: list,
+                    walked: list[tuple[int, int, list[float], Surface | None]], nodes: _Nodes,
+                    stops: dict[int, list[tuple[int, int]]]) -> list:
+    """The paths as connections between their points (_anchors), over their waypoints. They replace the ones of the grid
+    between the same points. Left out are the stretches _trace_edges leaves out as well: outside of the areas, up a
+    ladder, drops both ways, blocked in the census. The 8th value of a connection: the paths that run over it."""
+    positions = {(path, point): pos for path, point, pos, _ in walked}
+    known = {(min(edge[0], edge[1]), max(edge[0], edge[1])): edge for edge in edges}
+    done: dict[tuple[int, int], list] = {}
+    result = []
+    for path, entries in sorted(stops.items()):
+        for (first, a), (last, b) in zip(entries, entries[1:]):
+            pair = (min(a, b), max(a, b))
+            stretch = [positions.get((path, point)) for point in range(first, last + 1)]
+            if a == b or None in stretch or _ladder(stretch) \
+                    or any(_blocked(nodes, path, point) for point in range(first, last)):
+                continue
+            one_way = _drop(stretch)
+            if one_way is None or (one_way and (pair in known or pair in done)):
+                continue  # Down only, and there is a way both ways.
+            # A jump at the last waypoint belongs to the stretch that starts there, else the bots jump twice.
+            jumps = {index for index in range(len(stretch) - (last != entries[-1][0]))
+                     if _jumps(nodes, path, first + index)}
+            # The ends are the points themselves (another path's, up to ANCHOR_MERGE away), a jump there stays a corner.
+            way = [list(grid.pos(points[a]))] + stretch + [list(grid.pos(points[b]))]
+            kept = _thin(way, {index + 1 for index in jumps})[1:-1]
+            corners = [_round(way[index]) for index in kept]
+            length = round(sum(math.dist(p, q) for p, q in zip(way, way[1:])), 1)
+            old = done.get(pair)
+            if old is not None and not old[6] and old[2] <= length:
+                if path not in old[7]:
+                    old[7].append(path)
+                continue
+            at = [number for number, index in enumerate(kept) if index - 1 in jumps]
+            entry = [a, b, length, corners, 1, at, one_way, sorted({path, *(old[7] if old is not None else ())})]
+            if old is not None:
+                old[:] = entry
+            elif pair in known:
+                known[pair][:] = entry
+                done[pair] = known[pair]
+            else:
+                result.append(entry)
+                done[pair] = entry
     return result
 
 
@@ -1095,7 +1252,8 @@ def build(census: dict, attach: dict | None = None, checks: dict | None = None, 
     soldier = _network(grid, clearance, set(grid.surfaces), _walked(grid, nodes, nodes.foot, ATTACH_HEIGHT), nodes,
                        inside_any, SOLDIER, True, soldier_attach,
                        spawns=spawn_positions(census) + objective_seeds(census),
-                       keep_corners=(checks or {}).get("blockedCentered"))
+                       keep_corners=(checks or {}).get("blockedCentered"),
+                       recorded=any(area.get("polygon") for area in areas))
     # Capture the flag: the mesh at the stands of the flags stays as well (no spawn there, no path yet on a new level).
     flag_stands = objective_seeds(census) if "CaptureTheFlag" in str(census.get("mode")) else []
     soldier = _reattach(check_apply(soldier, checks, spawn_positions(census) + flag_stands), checks)

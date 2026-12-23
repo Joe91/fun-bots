@@ -296,6 +296,32 @@ class ArenaTest(unittest.TestCase):
         self.assertTrue(mesh.covered([10.0, 0.0, 35.0]))
         self.assertFalse(mesh.covered([30.0, 0.0, 30.0]))
 
+    def _census(self, inputs: list | None = None) -> dict:
+        """A flat arena of 40 x 40 m, two paths across it (z 10, and z 10.5 the other way), a point every metre."""
+        side = 81
+        there = [[float(x), 0.0, 10.0] for x in range(3, 38)]
+        return {"paths": "X_TeamDeathMatch0", "mode": "TeamDeathMatch0", "entities": {},
+                "nodes": {"1": {"points": there, "inputs": inputs or [3] * 35},
+                          "2": {"points": [[x, 0.0, 10.5] for x, _, _ in reversed(there)], "inputs": [3] * 35}},
+                "areas": [dict(self.ARENA, polygon=[[0, 0], [40, 0], [40, 40], [0, 40]], x0=0.0, z0=0.0, step=0.5,
+                               columns=side, rows=side, layers=1,
+                               cells=[[[0.0, 1.0, 0, -1] for _ in range(side)] for _ in range(side)])]}
+
+    def test_recorded_ways(self):
+        inputs = [3] * 35
+        inputs[17] |= 1 << 4  # A jump in the middle.
+        mesh = navzones.build(self._census(inputs))
+        on_path = [point for point in mesh["points"] if len(point) > 6]
+        # Every 5 m and at the end, the second path takes the points of the first.
+        self.assertEqual(len(on_path), 8)
+        self.assertTrue(all(point[2] == 10.0 and point[6] == 2 for point in on_path))
+        self.assertGreater(len(mesh["points"]), 40)
+        recorded = [edge for edge in mesh["edges"] if len(edge) > 4 and edge[4] == 1]
+        self.assertEqual(len(recorded), 7)
+        self.assertTrue(all(edge[7] == [1, 2] for edge in recorded))
+        self.assertEqual(sum(len(edge[5]) for edge in recorded if len(edge) > 5), 1)
+        # One connection per pair of points.
+        self.assertEqual(len({frozenset(edge[:2]) for edge in mesh["edges"]}), len(mesh["edges"]))
 
 
 if __name__ == "__main__":

@@ -123,9 +123,12 @@ def _bots_alive(server: Server) -> int:
     return sum(1 for bot in server.request("/api/state").get("bots") or [] if bot.get("alive"))
 
 
-def kill_bots(server: Server) -> None:
+def kill_bots(server: Server, mode: str) -> None:
     """Kills all bots, they don't respawn until the next level. Waits for the first ones of the level: their spawn
-    sets the spawn-mode of the config again, bots killed before would spawn."""
+    sets the spawn-mode of the config again, bots killed before would spawn. Deathmatch: without a player no bot spawns
+    (BotSpawner), nobody to wait for."""
+    if mode.startswith(DEATHMATCH) and not _bots_alive(server):
+        return
     end = time.monotonic() + QUIET_SPAWN_TIMEOUT
     while not _bots_alive(server) and time.monotonic() < end:
         time.sleep(2)
@@ -400,9 +403,8 @@ def command_run(options) -> int:
                 print(f"  capture zones measured: {sum(1 for zone in zones if zone.get('samples'))}/{len(zones)}")
             if options.kick_bots:
                 server.rcon("funbots.kickAll")
-            elif quiet and (not mode.startswith(DEATHMATCH) or _bots_alive(server)):
-                # Deathmatch: without a player no bot spawns (BotSpawner), nobody to wait for.
-                kill_bots(server)
+            elif quiet:
+                kill_bots(server, mode)
             status = run_census(server, same or args, options.timeout)
             last = status["last"]
             print(f"  saved {last['file']}")
@@ -494,7 +496,7 @@ def command_check(options) -> int:
         try:
             switch_level(server, level, mode, fresh=options.quiet)
             if options.quiet:
-                kill_bots(server)
+                kill_bots(server, mode)
             networks = json.loads(zones_file.read_text(encoding="utf-8"))
             rays, meaning = check.rays(networks, junctions_only=options.junctions)
 

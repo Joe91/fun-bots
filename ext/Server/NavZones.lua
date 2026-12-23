@@ -67,6 +67,7 @@ local GRID_MAX_RINGS = 16
 ---@field Clearance number
 ---@field Cover integer
 ---@field Flags integer
+---@field Visits integer how many times recorded paths come by (deathmatch only, else 0)
 
 ---@class NavZoneJunction
 ---@field PathIndex integer
@@ -84,7 +85,7 @@ local GRID_MAX_RINGS = 16
 ---@field Center Vec3
 ---@field Radius number
 ---@field Points NavZonePoint[]
----@field Neighbours table<integer, { To: integer, Cost: number, Corners: Vec3[], Jumps: table<integer, boolean>|nil, Penalty: number, Removed: boolean|nil, OneWay: boolean|nil, Against: boolean|nil }[]>
+---@field Neighbours table<integer, { To: integer, Cost: number, Corners: Vec3[], Jumps: table<integer, boolean>|nil, Penalty: number, Recorded: boolean, Paths: integer[]|nil, Removed: boolean|nil, OneWay: boolean|nil, Against: boolean|nil }[]>
 ---@field Inside integer[] the points in the zone (the mesh itself: none)
 ---@field InsideSet table<integer, boolean>
 ---@field Junctions NavZoneJunction[]
@@ -93,6 +94,7 @@ local GRID_MAX_RINGS = 16
 ---@field PartSize table<integer, integer> part -> its points
 ---@field ByWaypoint table<string, NavZoneJunction> waypoint-ID -> junction, set by _LinkJunctions
 ---@field Mesh NavZone the mesh the zone is on
+---@field Recorded boolean|nil the mesh of a deathmatch: it has points right on the recorded paths
 ---@field Grid NavZoneGrid the points by cells (Closest)
 
 ---@class NavZoneGrid
@@ -342,7 +344,9 @@ local function _ParseMesh(p_Data)
 			Clearance = tonumber(l_Point[4]) or 0,
 			Cover = math.floor(tonumber(l_Point[5]) or 0),
 			Flags = math.floor(tonumber(l_Point[6]) or 0),
+			Visits = math.floor(tonumber(l_Point[7]) or 0),
 		}
+		s_Mesh.Recorded = s_Mesh.Recorded or s_Mesh.Points[l_Index].Visits > 0 or nil
 		s_Mesh.Neighbours[l_Index] = {}
 	end
 	s_Mesh.Grid = _BuildGrid(s_Mesh.Points)
@@ -377,11 +381,14 @@ local function _ParseMesh(p_Data)
 			local s_Cost = tonumber(l_Edge[3]) or s_Mesh.Points[s_A].Position:Distance(s_Mesh.Points[s_B].Position)
 			-- A jump down: one way only.
 			local s_OneWay = tonumber(l_Edge[7]) or 0
+			-- Along the waypoints of a recorded path.
+			local s_Recorded = tonumber(l_Edge[5]) == 1
+			local s_Paths = type(l_Edge[8]) == 'table' and l_Edge[8] or nil
 			table.insert(s_Mesh.Neighbours[s_A], { To = s_B, Cost = s_Cost, Corners = s_Corners, Jumps = s_Jumps, Penalty = 0.0,
-				OneWay = s_OneWay == 1 or nil, Against = s_OneWay == -1 or nil })
+				Recorded = s_Recorded, Paths = s_Paths, OneWay = s_OneWay == 1 or nil, Against = s_OneWay == -1 or nil })
 			table.insert(s_Mesh.Neighbours[s_B],
 				{ To = s_A, Cost = s_Cost, Corners = s_Reversed, Jumps = s_JumpsReversed, Penalty = 0.0,
-					OneWay = s_OneWay == -1 or nil, Against = s_OneWay == 1 or nil })
+					Recorded = s_Recorded, Paths = s_Paths, OneWay = s_OneWay == -1 or nil, Against = s_OneWay == 1 or nil })
 		end
 	end
 
@@ -1178,9 +1185,10 @@ end
 ---@param p_To integer
 ---@param p_Seed? number the bot's: its own way among similar ones (_RegionSpread), nil: the shortest
 ---@param p_Danger? table<integer, number> metres added per point (GetDanger: where its team was killed lately)
+---@param p_OtherWays? number how many times as long the connections off the recorded paths seem (at least 1)
 ---@return integer[]|nil points from p_From to p_To
 ---@return number cost of the way (with the spread)
-function NavZones:Route(p_Zone, p_From, p_To, p_Seed, p_Danger)
+function NavZones:Route(p_Zone, p_From, p_To, p_Seed, p_Danger, p_OtherWays)
 	if p_From == p_To then
 		return { p_From }, 0.0
 	end
@@ -1219,6 +1227,9 @@ function NavZones:Route(p_Zone, p_From, p_To, p_Seed, p_Danger)
 				if not l_Edge.Removed and not l_Edge.Against and not s_Closed[s_To] then
 					local s_Point = s_Points[s_To]
 					local s_Step = l_Edge.Cost
+					if p_OtherWays ~= nil and not l_Edge.Recorded then
+						s_Step = s_Step * p_OtherWays
+					end
 					if p_Seed ~= nil then
 						s_Step = s_Step * _RegionSpread(p_Seed, s_Point.X, s_Point.Z)
 					end
@@ -1239,6 +1250,115 @@ function NavZones:Route(p_Zone, p_From, p_To, p_Seed, p_Danger)
 	end
 
 	return nil, math.huge
+end
+
+-- NavZones:Stroll: how far it looks for a recorded path, and how likely (%) a bot changes to another path at a point where
+-- they part.
+local STROLL_RANGE = 20.0
+local STROLL_SWITCH = 15
+
+---@class NavStroll
+---@field Path integer|nil the recorded path the bot walks along
+---@field Came integer|nil the point before the last one: on, not back
+
+---The closest point of the mesh on a recorded path, up to STROLL_RANGE away.
+---@param p_Zone NavZone
+---@param p_From integer
+---@return integer|nil
+local function _ClosestRecorded(p_Zone, p_From)
+	local s_Points = p_Zone.Points
+	local s_From = s_Points[p_From]
+	local s_Best = STROLL_RANGE * STROLL_RANGE
+	local s_Closest = nil
+	for l_Index = 1, #s_Points do
+		local l_Point = s_Points[l_Index]
+		if l_Point.Visits > 0 and p_Zone.Part[l_Index] == p_Zone.Part[p_From] then
+			local s_DeltaX, s_DeltaY, s_DeltaZ = l_Point.X - s_From.X, l_Point.Y - s_From.Y, l_Point.Z - s_From.Z
+			-- Another floor is further than it looks.
+			local s_Distance = s_DeltaX * s_DeltaX + 9.0 * s_DeltaY * s_DeltaY + s_DeltaZ * s_DeltaZ
+			if s_Distance < s_Best then
+				s_Best = s_Distance
+				s_Closest = l_Index
+			end
+		end
+	end
+	return s_Closest
+end
+
+---A walk along the recorded paths, as the bots walk them without a mesh: on along the path of the bot (p_Stroll, kept
+---from walk to walk), now and then over to another one where they part. First to the closest path if the point is on
+---none. As far as p_Length metres, or to a dead end.
+---@param p_Zone NavZone
+---@param p_From integer
+---@param p_Stroll NavStroll in place
+---@param p_Length number
+---@param p_Seed number
+---@param p_OtherWays number (Route)
+---@return integer[]|nil points from p_From on
+function NavZones:Stroll(p_Zone, p_From, p_Stroll, p_Length, p_Seed, p_OtherWays)
+	local s_Points = p_Zone.Points
+	local s_Route = { p_From }
+	if s_Points[p_From].Visits == 0 then
+		local s_Start = _ClosestRecorded(p_Zone, p_From)
+		local s_Way = s_Start ~= nil and self:Route(p_Zone, p_From, s_Start, p_Seed, nil, p_OtherWays) or nil
+		if s_Way == nil then
+			return nil
+		end
+		s_Route = s_Way
+		p_Stroll.Came = s_Route[#s_Route - 1]
+	end
+
+	local s_Seen = {}
+	for l_Index = 1, #s_Route do
+		s_Seen[s_Route[l_Index]] = true
+	end
+	local s_Length = 0.0
+	local s_Current = s_Route[#s_Route]
+	while s_Length < p_Length do
+		-- The ways on: every path that runs over a connection from here counts, not the connection (a street all paths
+		-- share is no more likely than the stairs of one).
+		local s_Neighbours = p_Zone.Neighbours[s_Current]
+		local s_Next, s_NextPath = nil, nil
+		local s_Own = nil
+		local s_Edges, s_Count, s_OwnCount = 0, 0, 0
+		for l_Index = 1, #s_Neighbours do
+			local l_Edge = s_Neighbours[l_Index]
+			if l_Edge.Paths ~= nil and not l_Edge.Removed and not l_Edge.Against and l_Edge.Penalty <= 0.0
+				and l_Edge.To ~= p_Stroll.Came and not s_Seen[l_Edge.To] and not self:IsDeadly(l_Edge.To) then
+				s_Edges = s_Edges + 1
+				for l_Path = 1, #l_Edge.Paths do
+					s_Count = s_Count + 1
+					if MathUtils:GetRandomInt(1, s_Count) == 1 then
+						s_Next, s_NextPath = l_Edge, l_Edge.Paths[l_Path]
+					end
+					if l_Edge.Paths[l_Path] == p_Stroll.Path then
+						s_OwnCount = s_OwnCount + 1
+						if MathUtils:GetRandomInt(1, s_OwnCount) == 1 then
+							s_Own = l_Edge
+						end
+					end
+				end
+			end
+		end
+		if s_Own ~= nil and (s_Edges == s_OwnCount or MathUtils:GetRandomInt(1, 100) > STROLL_SWITCH) then
+			s_Next, s_NextPath = s_Own, p_Stroll.Path
+		end
+		if s_Next == nil then
+			break
+		end
+		s_Length = s_Length + s_Next.Cost
+		p_Stroll.Path = s_NextPath
+		p_Stroll.Came = s_Current
+		s_Current = s_Next.To
+		s_Seen[s_Current] = true
+		s_Route[#s_Route + 1] = s_Current
+	end
+	if #s_Route < 2 then
+		-- A dead end: back the way it came.
+		p_Stroll.Came = nil
+		return nil
+	end
+	return s_Route
 end
 
 ---The positions to walk along a route: the corners of each connection and the points, without the first point.

@@ -142,6 +142,7 @@ local ZONE_ENTER_HEIGHT = 3.0    -- the bot goes onto the mesh from.
 ---@field Vehicle boolean on the vehicle-network, as driver of a land vehicle
 ---@field Reverse number seconds the vehicle still reverses
 ---@field Reverses integer reverses on the way to the current target
+---@field Stroll NavStroll|nil a deathmatch: the recorded path it walks along (NavZones:Stroll)
 ---@field Avoid integer|nil a dead end the bot got stuck at: not the start of the next route
 ---@field Action table|nil at the goal: get into the vehicle, arm or disarm the MCOM (GameDirector:GetActionTarget)
 ---@field ActionTime number seconds of the action so far
@@ -829,10 +830,11 @@ function Bot:_ZoneNewGoal()
 end
 
 -- Deathmatch modes on a mesh (Bot:_ZoneRoam): a new goal at least this far away (horizontal metres), found in this many
--- tries; with this probability (%) it is the point next to an enemy (where the fight is), else any point.
+-- tries. Which goals and ways: Registry.BOT.ROAM_*.
 local ZONE_ROAM_MIN = 25.0
 local ZONE_ROAM_TRIES = 6
-local ZONE_ROAM_HUNT = 40
+-- Metres of a walk along the recorded paths (NavZones:Stroll).
+local ZONE_ROAM_STROLL = { 30.0, 70.0 }
 
 ---Whether the bot roams the mesh: no objective in a deathmatch mode (TDM, SDM, GunMaster, Scavenger).
 ---@return boolean
@@ -840,8 +842,16 @@ function Bot:_ZoneRoams()
 	return self._Objective == '' and (Globals.IsTdm or Globals.IsSdm or Globals.IsGm or Globals.IsScavenger)
 end
 
----A deathmatch on a mesh: the bot walks to a point of the level, waits a moment there, then the next one. Now and then
----the one next to an enemy (where the fight is). Without objectives it stood where it came onto the mesh.
+---A deathmatch on a mesh prefers the recorded paths (stairs, passages, jumps): how much longer the other ways seem.
+---nil: all the same (no deathmatch, a mesh without them).
+---@return number|nil
+function Bot:_ZoneOtherWays()
+	return self:_ZoneRoams() and self.m_Zone.Zone.Mesh.Recorded and Registry.BOT.ROAM_OTHER_WAYS or nil
+end
+
+---A deathmatch on a mesh: the bot walks on along the recorded paths (if the mesh has them), or to a point of the level,
+---now and then the one next to an enemy (where the fight is), and waits a moment there. Without objectives it stood where
+---it came onto the mesh.
 function Bot:_ZoneRoam()
 	local s_State = self.m_Zone
 	---@cast s_State -nil
@@ -851,8 +861,18 @@ function Bot:_ZoneRoam()
 	local s_Route = nil
 	if s_From ~= nil and #s_Mesh.Points > 0 then
 		local s_Part = s_Mesh.Part[s_State.Point]
-		local s_Enemy = MathUtils:GetRandomInt(1, 100) <= ZONE_ROAM_HUNT and self:_ZoneRoamEnemy() or nil
-		for _ = 1, ZONE_ROAM_TRIES do
+		local s_Enemy = MathUtils:GetRandomInt(1, 100) <= Registry.BOT.ROAM_HUNT and self:_ZoneRoamEnemy() or nil
+		if s_Enemy == nil and s_Mesh.Mesh.Recorded and MathUtils:GetRandomInt(1, 100) <= Registry.BOT.ROAM_RECORDED then
+			s_State.Stroll = s_State.Stroll or {}
+			local s_Length = MathUtils:GetRandom(ZONE_ROAM_STROLL[1], ZONE_ROAM_STROLL[2])
+			-- Twice: at a dead end the second walk leads back.
+			for _ = 1, 2 do
+				s_Route = s_Route or m_NavZones:Stroll(s_Mesh, s_State.Point, s_State.Stroll, s_Length, self.m_RouteSeed,
+					Registry.BOT.ROAM_OTHER_WAYS)
+			end
+			s_Goal = s_Route ~= nil and s_Route[#s_Route] or nil
+		end
+		for _ = 1, s_Goal == nil and ZONE_ROAM_TRIES or 0 do
 			local l_Point = s_Enemy ~= nil and m_NavZones:Closest(s_Mesh, s_Enemy)
 				or MathUtils:GetRandomInt(1, #s_Mesh.Points)
 			s_Enemy = nil
@@ -860,7 +880,7 @@ function Bot:_ZoneRoam()
 			if l_Target ~= nil and s_Mesh.Part[l_Point] == s_Part and not m_NavZones:IsDeadly(l_Point)
 				and (l_Target.X - s_From.X) ^ 2 + (l_Target.Z - s_From.Z) ^ 2 >= ZONE_ROAM_MIN * ZONE_ROAM_MIN then
 				local l_Route = m_NavZones:Route(s_Mesh, s_State.Point, l_Point, self.m_RouteSeed,
-					m_NavRoutes:Danger(self.m_RouteSeed, self.m_Player.teamId))
+					m_NavRoutes:Danger(self.m_RouteSeed, self.m_Player.teamId), self:_ZoneOtherWays())
 				if l_Route ~= nil then
 					s_Goal = l_Point
 					s_Route = l_Route
@@ -904,7 +924,8 @@ function Bot:_ZoneRouteTo(p_Goal, p_Route)
 	if p_Goal ~= nil then
 		-- Away from where its team was killed lately (not in a vehicle: the danger is on the mesh of the soldiers).
 		local s_Danger = not s_State.Vehicle and m_NavRoutes:Danger(self.m_RouteSeed, self.m_Player.teamId) or nil
-		local s_Route = p_Route or m_NavZones:Route(s_State.Zone, s_State.Point, p_Goal, self.m_RouteSeed, s_Danger)
+		local s_Route = p_Route or m_NavZones:Route(s_State.Zone, s_State.Point, p_Goal, self.m_RouteSeed, s_Danger,
+			self:_ZoneOtherWays())
 		if s_Route ~= nil then
 			s_State.Targets = m_NavZones:Positions(s_State.Zone, s_Route)
 		end

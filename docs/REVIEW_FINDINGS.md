@@ -36,7 +36,8 @@ setups, **Low** = rare, cosmetic or cleanup. Effort: S = up to an hour, M = a se
 since 2026-09-24, all with the same call chain in a worker thread of the engine, no Lua frame, the read addresses are
 freed memory (use-after-free). It also happens without a client, and the recordings before it show no common trigger.
 `vu.com` is encrypted on disk, the dumps hold no code: no disassembly. It gets more frequent under load: no more than 7
-game-servers on the host. Other crashes and hangs seen once each: MP_017 Rush right after two `stranded` respawns into a
+game-servers on the host. A second one jumps to a bad address on the main thread (return addresses `vu.com+0x6c1023`,
+`+0x6c3c67`, `+0x6c5a44`): 2026-10-21, 10-30 and 12-23 (MP_Subway TDM). Other crashes and hangs seen once each: MP_017 Rush right after two `stranded` respawns into a
 mate's vehicle (not reproduced), loading XP5_003 CQL and MP_003 Rush, XP1_003 CAL, `modList.reloadExtensions` on
 several instances at once, a hang on MP_017 conquest large (idle, no dump, RCON dead) and a lost bridge on MP_018 Rush.
 Open: send the dumps to the VU developers.
@@ -119,18 +120,21 @@ but no more pickups and no capture.
 drive on. It needs a level where the team holds the flag of its artillery: on XP3_Alborz conquest small the BM-23 (STAR
 1466) spawns at B, which RU holds nearly all the round, and only bots without an objective take vehicles.
 
-**D1. Deathmatch on a mesh: ready, not switched on. Medium, S per level (decision).** The census makes a mesh of the
-whole arena without a recorded path (NEW_MAP.md, *Deathmatch*). Rounds of 3-5 min with 40 bots, 2026-12-23:
+**D1. Deathmatch on a mesh with the recorded paths in it: three levels so far. Medium, S per level.** The census makes
+a mesh of the whole arena with the recorded paths as they are (NEW_MAP.md, *Deathmatch*), the bots walk along those
+(`NavZones:Stroll`) and use the rest for shortcuts and to get to an enemy. Rounds of 4-7 min with 40 bots, 2026-12-23:
 
-| Level (TDM) | kills/min paths | mesh | mean life paths | mesh |
+| Level (TDM) | | paths only | mesh without them | combined |
 | --- | --- | --- | --- | --- |
-| MP_018 | 37-39 | 60-71 | 56 s | 26 s |
-| MP_Subway | 43 | 81 | 40 s | 23 s |
-| MP_001 | 39 | 91 | 44 s | 20 s |
+| MP_018 | kills/min | 37 | 73 | 51 |
+| | on recorded ways / on another floor | 84 % / 12 % | 48 % / 6 % | 80 % / 9 % |
+| MP_Subway | kills/min | 45 | 81 | 50 |
+| | on recorded ways / on another floor | 76 % / 47 % | 47 % / 43 % | 75 % / 39 % |
+| MP_001 | kills/min | 41 | 91 | 49 |
+| | on recorded ways / on another floor | 82 % / 13 % | 38 % / 1 % | 79 % / 3 % |
 
-The bots cover the whole arena and none died outside of it. A round to 100 kills is over in about 3 min though:
-`ZONE_ROAM_HUNT` (40 %, `BotZoneMovement.lua`) sets how often they walk to an enemy. Spawns (picked by the game) are
-within 15 m of an enemy more often (4-11 % instead of 0-2 %).
+Open: the upper floors of MP_001 (3-7 % instead of 13 %), 5-8 `zone_stuck` a minute (mostly on connections of the grid,
+the bots go on after a moment), the other deathmatch levels.
 
 **G1. Conquest: only the flag in the middle is fought over. Medium, M (feature).** MP_012 conquest small, 16-19 min: B
 changes hands, A and C never. The 7-8 bots a team sends to the far flag die around B on the way.
