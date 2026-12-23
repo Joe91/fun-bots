@@ -702,6 +702,7 @@ function VehicleMovement:UpdateNormalMovementVehicle(p_DeltaTime, p_Bot)
 					p_Bot._OnSwitch = true
 				else
 					p_Bot._OnSwitch = false
+					self:_TurnToObjective(p_Bot, s_Point)
 
 					if p_Bot._InvertPathDirection then
 						p_Bot._CurrentWayPoint = s_ActivePointIndex - s_PointIncrement
@@ -734,6 +735,25 @@ function VehicleMovement:UpdateNormalMovementVehicle(p_DeltaTime, p_Bot)
 				end
 			end
 		end
+	end
+end
+
+-- A land vehicle this many waypoints past the road at its objective (about 4 m each) turns round: it stays around there.
+local VEHICLE_PATROL = 12
+-- Checked every this many waypoints.
+local VEHICLE_TURN_STEP = 6
+
+---Turns a land vehicle that drives away from its objective (past it, or a new objective behind it).
+---@param p_Bot Bot
+---@param p_Point Waypoint
+function VehicleMovement:_TurnToObjective(p_Bot, p_Point)
+	if p_Point.PointIndex % VEHICLE_TURN_STEP ~= 0 or p_Bot.m_ActiveVehicle == nil
+		or p_Bot.m_ActiveVehicle.Terrain ~= VehicleTerrains.Land then
+		return
+	end
+	local s_Direction, _, s_Rest = m_NodeCollection:VehicleStep(p_Point, p_Bot._Objective)
+	if s_Direction ~= nil and s_Rest >= VEHICLE_PATROL then
+		p_Bot._InvertPathDirection = s_Direction == 'Previous'
 	end
 end
 

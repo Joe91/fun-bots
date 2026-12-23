@@ -4,10 +4,10 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 
 ## To do
 
-- [ ] Rush: the weak levels MP_018, XP5_003, XP3_Valley, MP_007 (P0): two tries without a gain, see below
-- [ ] Rank all layouts by how well the bots get around, repair the worst spots with bot-recorded paths
-- [ ] Tank Superiority, first XP3_Alborz (the way out of the US base)
-- [ ] Capture the Flag: vehicles and captures (branch `ctf-roads`)
+- [ ] The same for soldiers: second ways between objectives from the other layouts (MP_007, XP3_Valley, XP5_003)
+- [ ] Capture the Flag: vehicles
+- [ ] Rank all layouts by how well the bots get around (59 of 106 done), repair the worst spots with bot-recorded paths
+- [ ] Tank Superiority XP3_Alborz: the exit of the RU base jams
 
 ## Tried, not taken over
 
@@ -16,12 +16,18 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 - Rush: attackers wait for each other before the MCOM (branch `rush-gather`).
 - Rush: attackers avoid the paths where their team was killed lately (branch `rush-routes`).
 
+- Capture the Flag: soldiers on lanes to the side of the direct way. No pickup on XP5_002 and XP5_004.
+
 ## Later
 
 - `mod.db` out of the normal commits (R1): stays in for now (2026-12-23), `tools/build_mod_db.py` is ready for it.
 
 ## Done
 
+- [x] Vehicles take the shortest way over the roads to their objective; crossings linked on all Conquest and Tank
+      Superiority levels, the stages in Rush; new roads for MP_007, XP1_004 and XP4_Rubble (`census autoroads`)
+- [x] Capture the Flag: mesh of the whole area, flag of a revived carrier, both flags away
+- [x] Tank Superiority XP3_Alborz: a second way out of the US base
 - [x] Engineers get out and repair their own tank or IFV when it is calm (P11)
 - [x] Debug-bridge: own permission (`DebugBridge`), commands only with the secret of the debug-server (X1)
 - [x] Drivers and helicopters wait for a real player who runs for the vehicle, bots leave them the empty ones (tested

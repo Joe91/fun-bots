@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import copy
 import gzip
+import heapq
 import json
 import math
 import time
@@ -45,6 +46,7 @@ CROSSING = 5.0     # Rush: roads of following stages this close to each other (a
 CROSSING_HEIGHT = 2.0
 CROSSINGS = 3      # at most this many per pair of paths,
 CROSSINGS_APART = 60.0  # this far apart.
+SHORTCUT = 150.0    # Conquest: a crossing gets a link where the way over the links there are is longer (metres).
 TRACE_MAX = 150.0  # A vehicle spawn without a road nearby, two roads without one between them: a way planned with the
                    # rays of the game (record.py) up to this far.
 DETOUR = 4.0       # Rather than a route over the roads this many times as long as the gap (and 50 m).
@@ -308,6 +310,75 @@ def _crossing_links(path, other) -> list[tuple]:
         goal.set_links(goal.links + [(path.index, point)])
         taken.append(node.pos)
         added.append(((path.index, point), (other.index, goal_point)))
+    return added
+
+
+def link_crossings(data: MapData) -> list[tuple]:
+    """Conquest: links where two roads cross, so that a vehicle gets from the road of its spawn to every objective (the
+    drivers take the shortest way over the links, NodeCollection:VehicleStep). Roads that run side by side cross all the
+    time: a link only where the way over the others is longer than SHORTCUT, the closest waypoints first. Returns the new
+    links [((path, point), (path, point))]."""
+    land = {path.index: path for path in data.paths.values() if is_land(path)}
+    near: dict[tuple, dict] = {}
+    around: dict[tuple, list] = {}
+    cells: dict[tuple, list] = {}
+    for path in land.values():
+        for node in path.nodes:
+            key = (path.index, node.point)
+            around.setdefault(key, [])
+            if node.point < len(path.nodes):
+                around[key].append((path.index, node.point + 1))
+                around.setdefault((path.index, node.point + 1), []).append(key)
+            for link in node.links:
+                if link[0] in land and link[0] != path.index:
+                    around[key].append((link[0], link[1]))
+            cells.setdefault((int(node.pos[0] // CROSSING), int(node.pos[2] // CROSSING)), []).append(node)
+        if path.loops and len(path.nodes) > 2:
+            around[(path.index, 1)].append((path.index, len(path.nodes)))
+            around[(path.index, len(path.nodes))].append((path.index, 1))
+    owner = {id(node): path.index for path in land.values() for node in path.nodes}
+    for (x, z), nodes in cells.items():
+        others = [node for i in (-1, 0, 1) for j in (-1, 0, 1) for node in cells.get((x + i, z + j), [])]
+        for node in nodes:
+            for goal in others:
+                if owner[id(node)] < owner[id(goal)] and flat(node.pos, goal.pos) <= CROSSING \
+                        and abs(node.pos[1] - goal.pos[1]) <= CROSSING_HEIGHT:
+                    # Per waypoint and road the closest one.
+                    best = near.setdefault((owner[id(node)], node.point, owner[id(goal)]), {})
+                    metres = math.dist(node.pos, goal.pos)
+                    if not best or metres < best["metres"]:
+                        best.update(metres=metres, goal=goal)
+
+    def spot(key: tuple) -> list[float]:
+        return land[key[0]].nodes[key[1] - 1].pos
+
+    def close(start: tuple, end: tuple) -> bool:
+        metres, heap = {start: 0.0}, [(0.0, start)]
+        while heap:
+            here, key = heapq.heappop(heap)
+            if key == end:
+                return True
+            if here > metres[key]:
+                continue
+            for other in around[key]:
+                there = here + math.dist(spot(key), spot(other))
+                if there <= SHORTCUT and there < metres.get(other, math.inf):
+                    metres[other] = there
+                    heapq.heappush(heap, (there, other))
+        return False
+
+    added = []
+    for (path, point, other), best in sorted(near.items(), key=lambda item: (item[1]["metres"], item[0])):
+        goal = best["goal"]
+        start, end = (path, point), (other, goal.point)
+        if close(start, end):
+            continue
+        node = land[path].nodes[point - 1]
+        node.set_links(node.links + [end])
+        goal.set_links(goal.links + [start])
+        around[start].append(end)
+        around[end].append(start)
+        added.append((start, end))
     return added
 
 

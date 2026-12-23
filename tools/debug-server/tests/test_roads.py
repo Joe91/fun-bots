@@ -111,6 +111,23 @@ class AutoroadsTest(unittest.TestCase):
         join = [leg for leg in autoroads.plan(layout)[0] if leg.get("exact")]
         self.assertEqual([(leg["from"][0], leg["to"][0]) for leg in join], [(80.0, 50.0)])
 
+    def test_crossing_roads_get_links(self):
+        # Road 2 crosses road 1 at x 50, road 3 runs along road 1, road 4 crosses it on a bridge.
+        paths = {1: [[4.0 * i, 0.0, 0.0] for i in range(26)], 2: [[50.0, 0.0, 4.0 * i - 40.0] for i in range(21)],
+                 3: [[4.0 * i, 0.0, 3.0] for i in range(26)], 4: [[80.0, 8.0, 4.0 * i - 40.0] for i in range(21)]}
+        data = MapData({})
+        for points in paths.values():
+            roads.add_vehicle_path(data, [[*point, 3] for point in points], ["a"])
+        added = autoroads.link_crossings(data)
+        pairs = {(start[0], end[0]) for start, end in added}
+        self.assertEqual({index for pair in pairs for index in pair}, {1, 2, 3})
+        # Side by side for 100 m: one link, not one per waypoint.
+        self.assertEqual(len(added), 2)
+        for (path, point), (other, goal) in added:
+            self.assertIn((other, goal), [tuple(link[:2]) for link in data.paths[path].nodes[point - 1].links])
+            self.assertIn((path, point), [tuple(link[:2]) for link in data.paths[other].nodes[goal - 1].links])
+        self.assertEqual(autoroads.link_crossings(data), [])
+
     def test_failed_drive_ends(self):
         layout = self._rush()
         server = object()

@@ -312,6 +312,21 @@ end
 ---@returns boolean
 ---@returns Waypoint|nil
 function PathSwitcher:_GetNewVehiclePath(p_Point, p_Objective, p_TeamId, p_ActiveVehicle)
+	-- Over the roads to the objective. At a crossing of several roads maybe onto the third one.
+	local s_Direction, s_Target, s_Rest = m_NodeCollection:VehicleStep(p_Point, p_Objective)
+	if s_Target ~= nil then
+		for _ = 1, 3 do
+			local _, s_Next = m_NodeCollection:VehicleStep(s_Target, p_Objective)
+			if s_Next == nil then
+				break
+			end
+			s_Target = s_Next
+		end
+		return true, s_Target
+	elseif s_Direction ~= nil or s_Rest ~= nil then
+		return false
+	end
+
 	local s_PossiblePaths = {}
 
 	for i = 1, #p_Point.Data.Links do
@@ -480,7 +495,8 @@ function PathSwitcher:_SwitchByPriority(p_Point, p_Objective, p_TeamId, p_Possib
 			s_SwitchAnyways = true
 		end
 
-		if s_CountOld == 0 and s_CountNew > 0 then
+		-- Off a road without objectives onto one with, but not onto the one of a rush stage that is over or didn't start.
+		if s_CountOld == 0 and s_CountNew > 0 and s_NewPathStatus > 0 then
 			s_SwitchAnyways = true
 		end
 

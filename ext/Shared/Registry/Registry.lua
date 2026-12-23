@@ -280,6 +280,9 @@ Registry = {
 		MAX_STUCK_REROUTES = 2,
 		-- Drivers of land vehicles also drive the vehicle-networks of the capture points (experimental).
 		USE_VEHICLE_ZONE_NETWORKS = true,
+		-- Drivers take the roads (vehicle-paths and their links) to their objective. false: from road to road by the
+		-- objectives written on them.
+		VEHICLE_ROUTES = true,
 		-- On the mesh: turn towards the next point before reaching one, as far as there is room around it (smoother
 		-- ways instead of walking from point to point and turning there).
 		ZONE_SMOOTHING = true,

@@ -795,17 +795,20 @@ def command_autoroads(options) -> int:
     names = [Path(name).name.split(".")[0] for name in options.maps]
     if not names:
         names = sorted(file.stem for file in options.mapfiles.glob("*.map") if file.stem.endswith(autoroads.MODES))
-    if options.links:
-        names = [name for name in names if "Rush" in name]
+    if options.links and not options.maps:
+        # Capture the flag and the modes without vehicles have nothing to link.
+        names = [name for name in names if "CaptureTheFlag" not in name]
     server = None if options.plan or options.links else Server(options.server)
     failed = 0
     for name in names:
         layout = autoroads.Layout(name, options.mapfiles, options.census, options.navzones)
         legs, notes = ([], []) if options.links else autoroads.plan(layout)
-        # Rush: links where the roads of two stages cross, nothing to drive for them.
-        links = autoroads.link_stages(layout.data)[0] if "Rush" in layout.mode else []
+        # Links where the roads cross (Rush: of two stages), nothing to drive for them.
+        rush = "Rush" in layout.mode
+        links = (autoroads.link_stages(layout.data)[0] if rush else
+                 autoroads.link_crossings(layout.data) if options.links else [])
         if links:
-            print(f"{name}: {len(links)} links between the roads of following stages"
+            print(f"{name}: {len(links)} links between {'the roads of following stages' if rush else 'crossing roads'}"
                   + (" written" if options.write and not options.plan else " missing"), flush=True)
             if options.write and not options.plan:
                 layout.data.save(options.mapfiles / f"{name}.map")
@@ -1070,7 +1073,7 @@ def main() -> int:
                                 "layouts of the level and driven by bots (autoroads.py)")
     autos.add_argument("maps", nargs="*", help="<Level>_<Mode> (default: all layouts with vehicles)")
     autos.add_argument("--plan", action="store_true", help="only list what is missing (no game needed)")
-    autos.add_argument("--links", action="store_true", help="only the links between the roads of following rush stages "
+    autos.add_argument("--links", action="store_true", help="only the links where roads cross (rush: of following stages) "
                        "(no game needed)")
     autos.add_argument("--write", action="store_true", help="add the driven roads to the waypoint-files")
     autos.add_argument("--server", default="http://127.0.0.1:8765", help="address of the debug-server")

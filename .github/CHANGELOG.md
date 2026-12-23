@@ -10,15 +10,34 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 ## Changelog
 
 ### New features / improvements
-* **Capture the Flag:** bots play it on all four Armored Kill levels (XP5_001 - XP5_004) with a navigation mesh.
+* **Deathmatch** (Team Deathmatch, Squad Deathmatch, Gun Master): a navigation mesh of the whole arena on all levels. Bots
+  roam it freely and along the recorded paths (stairs, small passages, jumps)
+* **Vehicles find their way**: drivers take the shortest way over the roads to their objective and stay around it. Until
+  now they drove their road to and fro, with a new road only by chance at a link
+* The crossing roads of all Conquest, Conquest Assault and Tank Superiority levels are connected (on most of them the
+  drivers couldn't leave the road of their spawn), and in Rush the roads of the stages: vehicles go on when the MCOMs
+  are destroyed
+* Bots drive vehicles on layouts where they stood unused, over new roads driven by bots: MP_007, XP1_004 and XP4_Rubble
+  Rush, XP1_004 Conquest Assault Small
+* Drivers and helicopters wait for a real player who runs for the vehicle, bots leave the empty ones to players
+* Engineers get out and repair their own tank or IFV when it is calm
+* Bots pull the sight back onto the target against recoil and spread
+* Helicopters see thin towers and back off when they hang on something
+* **Capture the Flag:** bots play it on all four Armored Kill levels (XP5_001 - XP5_004) with a navigation mesh of the
+  whole area: they come from all sides, not only over the recorded paths.
   The flags are the objectives: bots go for the flag of the other team, guard their own and go after it when it is
-  taken; the bot with the flag carries it to its own stand and scores
+  taken; the bot with the flag carries it to its own stand and scores. When both flags are away most of the team goes for
+  its own one, a few stay with the carrier
 * **BFLAG** (with the BFLAG mod, MP_001 around B): supported again, now with a navigation mesh. Only B is an objective,
   the teams spawn at A and C
 * Bots no longer use the stationary launchers (TOW, Kornet) and never spawn into one: they shot at little and kept the
   bot out of the fight
 * Soldiers no longer switch paths by the objectives written on them (only vehicles do): on levels with a mesh the
   routes decide, without one they switch at random
+* Debug-server: `census autoroads` finds the vehicle roads a layout misses, has bots drive them with a tank and a light
+  vehicle and links them (`--links`: only links the crossings); `census run --arena` for a mesh of the whole area in Capture the Flag; `tools/build_mod_db.py`
+  makes a mod.db from the map files and meshes
+* Debug-bridge: own permission (`DebugBridge`), commands only with the secret of the debug-server
 * Debug-server: the census supports Capture the Flag (mesh at the flag stands) and modes of other mods with their own
   name (BFLAG); bots record longer ways between far-apart bases and a second way between them
 
@@ -33,6 +52,9 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * Bots moved to another team in the manual spawn mode left a destroyed bot in the list of their old team
 * Capture the Flag: bots respawn again after their first death (the mode has no tickets, the rule for the last
   conquest ticket blocked every respawn)
+* Capture the Flag: a revived carrier still has the flag (half of its team stood where it had fallen)
+* `DisableRCONCommands` blocks the RCON commands also when it is switched on while the server runs
+* Data sent by clients is checked before it is used
 * Vehicles on a path of other objectives switch to another one by chance again
 * A reserved vehicle of no team counted for no team (two bots could go for the same one)
 * A bot taken off an invalid objective was still counted on it
@@ -42,7 +64,10 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * Bots no longer spawn into a stationary AA outside of the combat area or walk to a vehicle out there
 
 ### Updated maps
-* New: Capture the Flag on XP5_001, XP5_002 and XP5_004 (paths recorded by bots), XP5_003 with a mesh
+* New: Capture the Flag on XP5_001 - XP5_004 with a mesh of the whole area
+* Vehicle roads: MP_007 Rush, XP4_Rubble Rush and Conquest Assault Small, XP1_004 Conquest Assault Small, XP4_Quake Conquest
+  Large, MP_013 and MP_018 Conquest Large, XP3_Alborz Tank Superiority (second way out of the US base)
+* Rush: links between the vehicle roads of following stages
 * MP_001 BFLAG: navigation mesh, paths cut at it
 * Removed (no navigation mesh, they only worked with the old path switching): COOP_006 Conquest Small, XP2_Factory
   and XP2_Office Squad Rush

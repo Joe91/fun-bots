@@ -648,7 +648,12 @@ level, where the whole area is open (rush opens stage by stage). Then cut with `
 ```
 python -m funbots_debug.census autoroads --plan                      # all layouts, what is missing (no game needed)
 python -m funbots_debug.census autoroads MP_007_RushLarge0 --write
+python -m funbots_debug.census autoroads --links --write             # only links where roads cross (no game needed)
 ```
+The drivers take the shortest way over these links to their objective (`NodeCollection:VehicleStep`; the roads next to it
+are the goal, the names on the path only count for boats and aircraft). A road without a link to the others is a trap: its
+vehicles never leave it. `--links` connects the crossings, Rush: only from stage to stage. After a change of the
+waypoint-files import them into `mod.db` (`census navpaths ... --db`), not while a server loads a level.
 
 ### A level recorded by bots
 
