@@ -18,6 +18,10 @@ local m_Logger = Logger("BotManager", Debug.Server.BOT)
 -- rolled every check (Registry.GAME_RAYCASTING.BOT_BOT_REVIVE_INTERVAL), so it only delays the revive.
 local REVIVE_DISTANCE_IN_FIGHT = 5.0
 
+-- Results of the raycasts of a client taken per message. A client sends at most one update's worth (its queue holds
+-- GAME_RAYCASTING.MAX_QUEUED_RAYCASTS_BOT_BOT), more isn't from this mod.
+local MAX_RAYCAST_RESULTS = 100
+
 function BotManager:__init()
 	self:RegisterVars()
 end
@@ -630,8 +634,11 @@ function BotManager:OnClientRaycastResults(p_Player, p_RaycastResults)
 	-- The client reports which bots can see each other. Bot:ShootAt still checks teams, distance and FOV,
 	-- and Bot:Revive checks that a revive is possible, so a forged report can't make bots shoot teammates.
 
-	for l_Index = 1, #p_RaycastResults do
+	for l_Index = 1, math.min(#p_RaycastResults, MAX_RAYCAST_RESULTS) do
 		local l_RaycastResult = p_RaycastResults[l_Index]
+		if type(l_RaycastResult) ~= 'table' then
+			return
+		end
 		if l_RaycastResult.Mode == RaycastResultModes.ShootAtBot then
 			self:OnBotShootAtBot(l_RaycastResult.Bot1, l_RaycastResult.Bot2)
 		elseif l_RaycastResult.Mode == RaycastResultModes.ShootAtPlayer then

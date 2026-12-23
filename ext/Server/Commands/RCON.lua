@@ -11,11 +11,11 @@ local m_BotSpawner = require('BotSpawner')
 ---@type SettingsManager
 local m_SettingsManager = require('SettingsManager')
 
-function RCONCommands:__init()
-	if Config.DisableRCONCommands then
-		return
-	end
+-- The answer while Config.DisableRCONCommands is set. Checked with each command: the saved settings are read after this
+-- file.
+local DISABLED = { 'ERROR', 'The commands are disabled (DisableRCONCommands).' }
 
+function RCONCommands:__init()
 	self.m_Commands = {
 		-- Save config.
 		CONFIG_SAVE = {
@@ -328,6 +328,10 @@ function RCONCommands:CreateConfigCommands()
 	for key in pairs(Config) do
 		RCON:RegisterCommand('funbots.config.' .. key, RemoteCommandFlag.RequiresLogin,
 			function(p_Command, p_Args, p_LoggedIn)
+				if Config.DisableRCONCommands then
+					return DISABLED
+				end
+
 				local s_values = p_Command:split(".")
 				local s_VarName = s_values[#s_values]
 
@@ -360,6 +364,10 @@ end
 
 function RCONCommands:_CreateCommand(p_Name, p_Callback)
 	RCON:RegisterCommand(p_Name, RemoteCommandFlag.RequiresLogin, function(p_Command, p_Args, p_LoggedIn)
+		if Config.DisableRCONCommands then
+			return DISABLED
+		end
+
 		return p_Callback(p_Command, p_Args)
 	end)
 end

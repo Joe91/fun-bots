@@ -1063,6 +1063,9 @@ function FunBotServer:OnSpawnGrenade(p_Player, p_Args)
 end
 
 function FunBotServer:OnDestroyObstaclesTest(p_Player, p_Args)
+	if type(p_Args) ~= 'table' then
+		return
+	end
 	self:DestroyObstacles(p_Args[1], p_Args[2])
 end
 

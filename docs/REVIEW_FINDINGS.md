@@ -48,14 +48,8 @@ permission (`DebugBridge`). The mod only runs commands from answers with the sec
 over RCON (`funbots.debugBridgeSecret`), new at every start. Left: the web-interface of the debug-server itself has no
 login, so while it runs whoever reaches it can use its console (only `127.0.0.1` by default).
 
-**X2. NetEvents of the clients are not checked for their shape. Low, S.** Each case ends in a Lua error of the handler
-or in wasted time, none in a crash, but any client can send them:
-- `BotManager:OnClientRaycastResults` indexes every entry without checking that it is a table, and has no limit on the
-  length of the list.
-- `FunBotUIServer:_onBotEditorEvent` decodes the data before the permission check; `_onUIRequestSaveSettings` passes a
-  failed decode (`nil`) on to `_writeSettings`, which indexes it.
-- `FunBotServer:OnClientRayStats` formats client values with `%d` (debug stats only).
-- `FunBotServer:OnDestroyObstaclesTest` indexes `p_Args` (needs `UserInterface.Settings`).
+**X2. NetEvents of the clients are not checked for their shape. Mostly done 2026-12-23.** Left:
+`FunBotServer:OnClientRayStats` formats client values with `%d` (debug stats only).
 
 **I4. Permissions are keyed by player name. Medium, M.** The GUID is stored, not used: whoever joins with the name of
 an admin has their permissions. `PermissionManager:AddPermission` stores the name as typed, the lookup uses the name of
@@ -203,9 +197,9 @@ stand there on foot, where the `SPAWN_PATH_RANGE` rule doesn't apply. Also on th
 
 ## Code
 
-**C5. `DisableRCONCommands` from the database is ignored. Low, S.** `RCONCommands:__init` reads it when the file is
-loaded, before `SettingsManager:OnExtensionLoaded` reads the saved settings: only the value in `Config.lua` counts.
-The same for `DisableUserInterface = false` saved over a `true` in `Config.lua` (the events are not subscribed).
+**C5. `DisableUserInterface = false` from the database is ignored over a `true` in `Config.lua`. Low, S.** The events
+are subscribed when the files are loaded, before the saved settings are read. (`DisableRCONCommands` is checked with each
+command since 2026-12-23.)
 
 **C6. `FunBotServer:OnBulletEntityCollision` looks the game settings up for every bullet of a bot. Low, S.**
 `ResourceManager:GetSettings`, a cast and `MakeWritable` per collision: keep the instance. Measure it first
@@ -251,7 +245,6 @@ pack of 631 MB: `git gc` gets most of it back.
 | # | Task | Items | Why | Effort |
 | --- | --- | --- | --- | --- |
 | 1 | Own permission and a secret for the debug-bridge | X1 | RCON without a login | S |
-| 2 | Small fixes: check NetEvent data, `DisableRCONCommands` | X2, C5 | cheap, each one tested by a round or a command | S |
 | 3 | Send the `0xab404x` dumps to the VU developers | P7 | the most frequent crash, nothing more to find from the mod side | S |
 | 4 | Rush: decide the factor (1.0 or 0.9), then the weak layouts (MP_018, XP5_003, XP3_Valley, MP_007) | P0 | rounds differ more than the factors | S, then L |
 | 5 | One-way connections in the parts of the mesh, lint for drop-only areas | Z6 | 107 connections on 34 levels | M |
