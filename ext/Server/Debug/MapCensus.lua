@@ -58,7 +58,11 @@ local AREA_HUB_COVERED = 5.0      -- ...an end at least this far inside of anoth
 local AREA_SPAWN_GROUND = 200.0   -- The ground below a spawn is searched this far down.
 local MAX_CANDIDATES = 40          -- Shapes of a layer listed for a combat area without a linked one (more: the whole level).
 local ARENA_BORDER = 2.0          -- Deathmatch: the mesh ends this far inside of the combat area.
-local ARENA_SPAWNS = 0.7          -- The combat area must hold this share of the spawns, else it's another shape.
+local ARENA_SPAWNS = 0.7          -- The combat area must hold this share of the spawns, else it's another shape,
+local ARENA_PATHS = 0.9           -- ...and this share of the recorded waypoints on foot.
+local ARENA_DISC_RADIUS = 15.0    -- A level without such a shape (XP1): discs of this radius around the spawns and...
+local ARENA_DISC_STEP = 9.0       -- ...along the recorded foot paths, about this far apart...
+local ARENA_SPAWN_RANGE = 100.0   -- ...and from a spawn to the closest path, if it isn't further away than this.
 local AREA_CORRIDOR_RADIUS = 5.0  -- Corridors along the foot paths outside of the other areas: discs of this radius...
 local AREA_CORRIDOR_STEP = 6.0    -- ...this far apart along the path...
 local AREA_CORRIDOR_DISCS = 8     -- ...at most this many per area (a long path gets several)...
@@ -1647,8 +1651,8 @@ local function _CorridorAreas(p_Areas)
 end
 
 ---Deathmatch: the whole combat area as one area (kind "spawn": only mesh), the bots roam all of it (Bot:_ZoneRoam).
----Its border is the smallest shape of the combat areas (linked, or in their layer) that holds the spawns. nil if there
----is none.
+---Its border is the smallest shape of the combat areas (linked, or in their layer) that holds the spawns and the recorded
+---foot paths. nil if there is none.
 ---@return table|nil
 local function _ArenaArea()
 	local s_Positions = _SpawnPositions()
@@ -1656,6 +1660,26 @@ local function _ArenaArea()
 	local s_Best = nil
 	if #s_Positions == 0 then
 		return nil
+	end
+	local s_Waypoints = {}
+	for _, l_Waypoints in pairs(m_NodeCollection:GetPaths() or {}) do
+		if #l_Waypoints >= 2 and _IsFootPath(l_Waypoints) then
+			for l_Index = 1, #l_Waypoints do
+				s_Waypoints[#s_Waypoints + 1] = l_Waypoints[l_Index].Position
+			end
+		end
+	end
+
+	---@param p_Polygon table[]
+	---@return boolean
+	local function _HoldsPaths(p_Polygon)
+		local s_Inside = 0
+		for l_Index = 1, #s_Waypoints do
+			if _InPolygon(p_Polygon, s_Waypoints[l_Index].x, s_Waypoints[l_Index].z, 0.0) then
+				s_Inside = s_Inside + 1
+			end
+		end
+		return s_Inside >= #s_Waypoints * ARENA_PATHS
 	end
 
 	---@param p_Shape table
@@ -1681,7 +1705,7 @@ local function _ArenaArea()
 				s_Low, s_High = math.min(s_Low, s_Position.y), math.max(s_High, s_Position.y)
 			end
 		end
-		if #s_Spawns >= #s_Positions * ARENA_SPAWNS then
+		if #s_Spawns >= #s_Positions * ARENA_SPAWNS and _HoldsPaths(s_Polygon) then
 			s_Best = {
 				name = 'arena',
 				kind = 'spawn',
@@ -1707,6 +1731,75 @@ local function _ArenaArea()
 	return s_Best
 end
 
+---Deathmatch on a level without a shape around its spawns (_ArenaArea): what is close to the recorded foot paths and to
+---the spawns, as one area. The paths were walked inside of the combat area. nil without spawns or paths.
+---@return table|nil
+local function _ArenaDiscs()
+	local s_Positions = _SpawnPositions()
+	local s_Discs = {}
+	local s_Spawns = {}
+	local s_MinX, s_MaxX, s_MinZ, s_MaxZ = math.huge, -math.huge, math.huge, -math.huge
+	local s_Low, s_High = math.huge, -math.huge
+
+	---@param p_Position Vec3
+	local function _Add(p_Position)
+		s_Low, s_High = math.min(s_Low, p_Position.y), math.max(s_High, p_Position.y)
+		for l_Index = 1, #s_Discs do
+			local s_DeltaX, s_DeltaZ = s_Discs[l_Index][1] - p_Position.x, s_Discs[l_Index][2] - p_Position.z
+			if s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ < ARENA_DISC_STEP * ARENA_DISC_STEP then
+				return
+			end
+		end
+		s_Discs[#s_Discs + 1] = { _Round(p_Position.x), _Round(p_Position.z), ARENA_DISC_RADIUS }
+		s_MinX, s_MaxX = math.min(s_MinX, p_Position.x), math.max(s_MaxX, p_Position.x)
+		s_MinZ, s_MaxZ = math.min(s_MinZ, p_Position.z), math.max(s_MaxZ, p_Position.z)
+	end
+
+	local s_Paths = 0
+	for _, l_Waypoints in pairs(m_NodeCollection:GetPaths() or {}) do
+		if #l_Waypoints >= 2 and _IsFootPath(l_Waypoints) then
+			s_Paths = s_Paths + 1
+			for l_Index = 1, #l_Waypoints do
+				_Add(l_Waypoints[l_Index].Position)
+			end
+		end
+	end
+	-- The spawns, and the way from one off the paths to the closest path (else its mesh is an island).
+	local s_PathDiscs = #s_Discs
+	for l_Index = 1, #s_Positions do
+		local s_Position = s_Positions[l_Index][1]
+		s_Spawns[l_Index] = _Vec(s_Position)
+		local s_Closest, s_Distance = nil, math.huge
+		for l_Disc = 1, s_PathDiscs do
+			local s_DeltaX, s_DeltaZ = s_Discs[l_Disc][1] - s_Position.x, s_Discs[l_Disc][2] - s_Position.z
+			local s_Length = math.sqrt(s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ)
+			if s_Length < s_Distance then
+				s_Closest, s_Distance = s_Discs[l_Disc], s_Length
+			end
+		end
+		if s_Distance <= ARENA_SPAWN_RANGE then
+			for l_Step = 0, math.floor(s_Distance / ARENA_DISC_STEP) do
+				local s_Share = l_Step * ARENA_DISC_STEP / math.max(s_Distance, ARENA_DISC_STEP)
+				_Add(Vec3(s_Position.x + (s_Closest[1] - s_Position.x) * s_Share, s_Position.y,
+					s_Position.z + (s_Closest[2] - s_Position.z) * s_Share))
+			end
+		end
+	end
+	if #s_Spawns == 0 or s_Paths == 0 then
+		return nil
+	end
+	return {
+		name = 'arena',
+		kind = 'spawn',
+		center = Vec3((s_MinX + s_MaxX) / 2, (s_Low + s_High) / 2, (s_MinZ + s_MaxZ) / 2),
+		radius = math.sqrt((s_MaxX - s_MinX) ^ 2 + (s_MaxZ - s_MinZ) ^ 2) / 2 + ARENA_DISC_RADIUS,
+		discs = s_Discs,
+		spawns = s_Spawns,
+		top = s_High + AREA_UP,
+		bottom = s_Low - AREA_DOWN,
+	}
+end
+
 function CensusTask:_StartAreas()
 	self.Areas = self:_DefaultAreas()
 	-- The areas of a census before, all of them (census run --parts areas: the floors again, in the same grids).
@@ -1716,7 +1809,8 @@ function CensusTask:_StartAreas()
 		return
 	end
 	local s_Deathmatch = Globals.IsTdm or Globals.IsSdm or Globals.IsGm or Globals.IsScavenger
-	local s_Arena = s_Deathmatch and self.Args.arena ~= false and #self.Areas == 0 and _ArenaArea() or nil
+	local s_Arena = s_Deathmatch and self.Args.arena ~= false and #self.Areas == 0
+		and (_ArenaArea() or _ArenaDiscs()) or nil
 	if s_Arena ~= nil then
 		self.Areas[#self.Areas + 1] = s_Arena
 	elseif self.Args.spawns ~= false then

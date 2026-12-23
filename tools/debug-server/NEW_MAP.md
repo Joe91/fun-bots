@@ -74,7 +74,8 @@ Without a mesh the bots only walk the paths. Per level, about three minutes:
 3. The first command again, now without them.
 
 No cut is needed. Delete `navzones/<map>.json` and the table `<map>_navzones` of `mod.db` to go back to the paths. A
-level without a shape that holds the spawns gets areas around the spawns instead (*Report* lists the areas).
+level without a shape that holds the spawns (most of XP1) gets everything within 15 m of a recorded path or a spawn
+instead, without paths only areas around the spawns (*Report* lists the areas).
 
 ## More paths for a level that is cut already
 

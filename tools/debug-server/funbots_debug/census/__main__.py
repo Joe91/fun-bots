@@ -147,12 +147,20 @@ def kill_bots(server: Server, mode: str) -> None:
 MODE_ALIASES = {"BFLAG": "BFLAG0"}
 
 
+def _game_mode(level: str, mode: str) -> str:
+    """The mode in the map-list for a waypoint-file. The close quarters (XP2) only have TeamDeathMatchC0, played on the
+    waypoints of TeamDeathMatch0 (NodeEditor:OnLevelLoaded)."""
+    if mode == "TeamDeathMatch0" and level.upper().startswith("XP2_"):
+        return "TeamDeathMatchC0"
+    return MODE_ALIASES.get(mode, mode)
+
+
 def _level_matches(meta: dict, level: str, mode: str) -> bool:
     # During a change of the mode on the same level, the game reports the new mode while the old one still runs. The
     # waypoints of the new one are only loaded with it.
     paths = meta.get("paths")
     return str(meta.get("level") or "").rsplit("/", 1)[-1].lower() == level.lower() and \
-        str(meta.get("mode") or "").lower() == MODE_ALIASES.get(mode, mode).lower() and \
+        str(meta.get("mode") or "").lower() == _game_mode(level, mode).lower() and \
         (paths is None or str(paths).lower() == f"{level}_{mode}".lower())
 
 
@@ -164,7 +172,7 @@ def switch_level(server: Server, level: str, mode: str, fresh: bool = False) -> 
         return
     print(f"  {'loading' if _level_matches(meta, level, mode) else 'switching to'} {level} {mode}")
     server.rcon("mapList.clear")
-    server.rcon("mapList.add", level, MODE_ALIASES.get(mode, mode), "1")
+    server.rcon("mapList.add", level, _game_mode(level, mode), "1")
     server.rcon("mapList.setNextMapIndex", "0")
     server.rcon("mapList.runNextRound")
     end = time.monotonic() + LEVEL_TIMEOUT

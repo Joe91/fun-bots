@@ -657,7 +657,11 @@ function Bot:_ZoneRejoinPoint(p_Objective)
 		local l_Part = s_Mesh.Part[l_Point]
 		if not s_Tried[l_Part] then
 			s_Tried[l_Part] = true
-			if m_NavRoutes:Next(l_Point, p_Objective, self.m_RouteSeed, self.m_Player.teamId) ~= nil then
+			-- A deathmatch has no objective: onto a larger part.
+			local s_Leads = p_Objective == '' and s_Mesh.PartSize[l_Part] > (s_Mesh.PartSize[s_Part] or 0)
+				or p_Objective ~= ''
+				and m_NavRoutes:Next(l_Point, p_Objective, self.m_RouteSeed, self.m_Player.teamId) ~= nil
+			if s_Leads then
 				s_Result = l_Point
 				break
 			end
@@ -861,6 +865,12 @@ function Bot:_ZoneRoam()
 	local s_Route = nil
 	if s_From ~= nil and #s_Mesh.Points > 0 then
 		local s_Part = s_Mesh.Part[s_State.Point]
+		-- Spawned on a piece of the mesh the census didn't join to the rest (XP5_002: behind a ledge): on from the rest,
+		-- _ZoneRouteTo leads straight to its closest point first.
+		if (s_Mesh.PartSize[s_Part] or 0) * 2 < #s_Mesh.Points and self:_ZoneRejoin() then
+			s_From = s_Mesh.Points[s_State.Point]
+			s_Part = s_Mesh.Part[s_State.Point]
+		end
 		local s_Enemy = MathUtils:GetRandomInt(1, 100) <= Registry.BOT.ROAM_HUNT and self:_ZoneRoamEnemy() or nil
 		if s_Enemy == nil and s_Mesh.Mesh.Recorded and MathUtils:GetRandomInt(1, 100) <= Registry.BOT.ROAM_RECORDED then
 			s_State.Stroll = s_State.Stroll or {}

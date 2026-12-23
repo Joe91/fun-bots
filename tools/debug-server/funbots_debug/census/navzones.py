@@ -19,7 +19,7 @@ first (_Merged) and there is one mesh, the zones are lists of its points.
    and the mesh ([path, point, mesh-point, walking distance, position of the waypoint, corners of the way from the
    mesh-point towards the waypoint]).
 
-Deathmatch (an area with a polygon, the whole arena): points and connections also right on the recorded paths (_anchors,
+Deathmatch (the whole arena is one area, MapCensus.lua): points and connections also right on the recorded paths (_anchors,
 _recorded_edges), a point there has how many times the paths come by as its 7th value, a connection its paths as its 8th:
 the bots walk on along them (NavZones:Stroll).
 
@@ -746,6 +746,7 @@ def _trace_edges(grid: _Area, owner: dict[Surface, int], points: list[Surface], 
 
 
 # Deathmatch: the bots prefer the ways a person recorded (stairs, passages, jumps), so they are in the mesh as they are.
+ARENA = "arena"           # The name of the area (MapCensus.lua: _ArenaArea, _ArenaDiscs).
 ANCHOR_SPACING = 5.0      # Metres along a path between two points on it...
 ANCHOR_SQUEEZED = 7.5     # ...up to this far if the waypoints there stand against a wall.
 ANCHOR_SAME = 1.0         # A point of another path (or lap) this close is taken instead, from ANCHOR_MIN metres on...
@@ -1253,7 +1254,7 @@ def build(census: dict, attach: dict | None = None, checks: dict | None = None, 
                        inside_any, SOLDIER, True, soldier_attach,
                        spawns=spawn_positions(census) + objective_seeds(census),
                        keep_corners=(checks or {}).get("blockedCentered"),
-                       recorded=any(area.get("polygon") for area in areas))
+                       recorded=any(area.get("polygon") or area.get("name") == ARENA for area in areas))
     # Capture the flag: the mesh at the stands of the flags stays as well (no spawn there, no path yet on a new level).
     flag_stands = objective_seeds(census) if "CaptureTheFlag" in str(census.get("mode")) else []
     soldier = _reattach(check_apply(soldier, checks, spawn_positions(census) + flag_stands), checks)

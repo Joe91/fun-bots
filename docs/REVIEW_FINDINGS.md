@@ -9,8 +9,8 @@ are removed; their write-ups are in the git history of this file. The tasks at t
 | --- | --- |
 | `luacheck ext` (CI) | 0 warnings, 0 errors in 130 files |
 | `lua-language-server --check` (local only) | 131 warnings, 90 of them `need-check-nil`; see **T12** |
-| Tests of the debug-server (`unittest`, CI) | 176 tests, OK |
-| `census lint` (CI) | 115 levels, 0 errors, 18 warnings (all known), 0 new |
+| Tests of the debug-server (`unittest`, CI) | 177 tests, OK |
+| `census lint` (CI) | 185 levels, 0 errors, 18 warnings (all known), 0 new |
 | `Config.lua` against `SettingsDefinition.lua` | every key defined, every key read by the code |
 
 Read line by line: `ClientBotManager`, `Registry`, `Server/__init__`, `BotManager`, `ServerRaycasts`, `Bot/Bot.lua`,
@@ -39,7 +39,8 @@ freed memory (use-after-free). It also happens without a client, and the recordi
 game-servers on the host. A second one jumps to a bad address on the main thread (return addresses `vu.com+0x6c1023`,
 `+0x6c3c67`, `+0x6c5a44`): 2026-10-21, 10-30 and 12-23 (MP_Subway TDM). Other crashes and hangs seen once each: MP_017 Rush right after two `stranded` respawns into a
 mate's vehicle (not reproduced), loading XP5_003 CQL and MP_003 Rush, XP1_003 CAL, `modList.reloadExtensions` on
-several instances at once, a hang on MP_017 conquest large (idle, no dump, RCON dead) and a lost bridge on MP_018 Rush.
+several instances at once, a hang on MP_017 conquest large (idle, no dump, RCON dead) and a lost bridge on MP_018 Rush. 2026-12-23 one on XP1_003 squad deathmatch after a
+minute (main thread in an endless loop, no dump; not again in four more rounds there).
 Open: send the dumps to the VU developers.
 
 **X1. The debug-bridge hands out RCON without a login. Medium, S.** The bridge executes the commands the debug-server
@@ -98,7 +99,7 @@ near, repairs it (by the entity, the vehicle is empty then) and gets back in.
 mcom 2 ↔ spawn us 3, mcom 1 ↔ spawn 5; XP3_Valley Rush mcom 2 ↔ spawn ru 8 (path 38); MP_012 Squad Rush, the way
 between foot paths 2 and 1 (36 m). Record another path there.
 
-**P5. Obstacles on deathmatch paths** (squad deathmatch has no mesh). **Low, S each (in game).** MP_011 path 9 a trap
+**P5. Obstacles on deathmatch paths.** **Low, S each (in game).** MP_011 path 9 a trap
 of about 40 s at (26, -5, 46), paths 2 and 4 at (5-26, -5, 45), path 1 waypoints 58-66; XP4_Parl path 10 waypoints
 80-88, path 4 waypoints 440-442 (no trap over 30 s, a few `standing_still`).
 
@@ -120,21 +121,12 @@ but no more pickups and no capture.
 drive on. It needs a level where the team holds the flag of its artillery: on XP3_Alborz conquest small the BM-23 (STAR
 1466) spawns at B, which RU holds nearly all the round, and only bots without an objective take vehicles.
 
-**D1. Deathmatch on a mesh with the recorded paths in it: three levels so far. Medium, S per level.** The census makes
-a mesh of the whole arena with the recorded paths as they are (NEW_MAP.md, *Deathmatch*), the bots walk along those
-(`NavZones:Stroll`) and use the rest for shortcuts and to get to an enemy. Rounds of 4-7 min with 40 bots, 2026-12-23:
-
-| Level (TDM) | | paths only | mesh without them | combined |
-| --- | --- | --- | --- | --- |
-| MP_018 | kills/min | 37 | 73 | 51 |
-| | on recorded ways / on another floor | 84 % / 12 % | 48 % / 6 % | 80 % / 9 % |
-| MP_Subway | kills/min | 45 | 81 | 50 |
-| | on recorded ways / on another floor | 76 % / 47 % | 47 % / 43 % | 75 % / 39 % |
-| MP_001 | kills/min | 41 | 91 | 49 |
-| | on recorded ways / on another floor | 82 % / 13 % | 38 % / 1 % | 79 % / 3 % |
-
-Open: the upper floors of MP_001 (3-7 % instead of 13 %), 5-8 `zone_stuck` a minute (mostly on connections of the grid,
-the bots go on after a moment), the other deathmatch levels.
+**D1. Deathmatch on a mesh: what is left. Low, S each.** All levels with recorded paths for team deathmatch, squad
+deathmatch and Gun Master (70 layouts, not the co-op and single-player maps) have a mesh of the whole arena with those
+paths in it (NEW_MAP.md, *Deathmatch*); the bots walk along them (`NavZones:Stroll`) and use the rest for shortcuts and to
+get to an enemy. Open: the upper floors of MP_001 TDM are used less than on the paths alone (3-7 % of the time instead of
+13 %), and 3-20 `zone_stuck` a minute with 40 bots, mostly on connections of the grid (MP_017 TDM the most); the bots go
+on after a moment. XP5_002 TDM: 12 of 59 spawns on two pieces of the mesh behind a ledge, the bots walk straight over.
 
 **G1. Conquest: only the flag in the middle is fought over. Medium, M (feature).** MP_012 conquest small, 16-19 min: B
 changes hands, A and C never. The 7-8 bots a team sends to the far flag die around B on the way.
@@ -256,4 +248,4 @@ pack of 631 MB: `git gc` gets most of it back.
 | 13 | Tidy the small ones | T2-T10 | cleanup | S |
 | 14 | The rest of the navigation leftovers as they show up in playtests | P9, P13, P15, P16, P18, P8 | each a few bots a round | S-M each |
 | 15 | Split `GameDirector`, command tables, language server in CI | T11, I3, T12 | maintenance, no change for players | L |
-| 16 | Features: deathmatch on the mesh, the far flag in conquest, grenades, capture the flag, Scavenger | D1, G1, P12, CTF, M1 | after the above | L |
+| 16 | Features: the far flag in conquest, grenades, capture the flag, Scavenger | G1, P12, CTF, M1 | after the above | L |

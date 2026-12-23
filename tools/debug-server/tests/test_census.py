@@ -380,6 +380,9 @@ class DriverTest(unittest.TestCase):
         meta["paths"] = "MP_012_RushLarge0"
         self.assertTrue(_level_matches(meta, "MP_012", "RushLarge0"))
         self.assertTrue(_level_matches({"level": "Levels/MP_001/MP_001", "mode": "RushLarge0"}, "MP_001", "RushLarge0"))
+        # The close quarters: TeamDeathMatchC0 in the game, played on the waypoints of TeamDeathMatch0.
+        meta = {"level": "Levels/XP2_Office/XP2_Office", "mode": "TeamDeathMatchC0", "paths": "XP2_Office_TeamDeathMatch0"}
+        self.assertTrue(_level_matches(meta, "XP2_Office", "TeamDeathMatch0"))
 
     def test_quiet_bots_keeps_the_settings_before(self):
         from funbots_debug.census import __main__ as driver
