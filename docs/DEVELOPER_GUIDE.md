@@ -149,6 +149,8 @@ All persistent data lives in `mod.db` (SQLite, accessed through VU's `SQL` API):
 | `FB_Permissions` | `PermissionManager:AddPermission` | `(GUID, PlayerName, Value, Time)` |
 | `<Level>_<Mode>_table` | `NodeCollection` save | One row per waypoint: `pathIndex, pointIndex, transX/Y/Z, inputVar, data(JSON)` |
 
+`python3 tools/build_mod_db.py [FILE]` builds the levels of `mod.db` from `mapfiles/` and `navzones/` (about 7 s).
+
 **Settings precedence at load:** for each key, the value in `FB_Settings` wins. The exception is when `Config.lua`'s default changed more recently (its `FB_Config_Trace.Time` is newer), in which case the new default wins. So editing `Config.lua` and restarting overrides older UI changes to the same key.
 
 There are three ways to change a setting at runtime, and each has its own validation code:
