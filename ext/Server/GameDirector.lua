@@ -1048,13 +1048,57 @@ end
 -- Passengers this far from the vehicle (on the mesh to it) are waited for.
 local PASSENGER_WAIT_RANGE = 80.0
 
----Whether bots of the team are on foot on their way to get into the vehicle (its objective "vehicle <id>").
+-- A real player on foot this close to a vehicle, at least this fast (m/s) and at most this far off the direction to it
+-- (cosine) runs for it. The driver waits for them, a bot leaves them an empty vehicle.
+local PLAYER_COMING_RANGE = 30.0
+local PLAYER_COMING_SPEED = 2.0
+local PLAYER_COMING_DIRECTION = 0.8
+-- The driver also waits for one this close who stopped already (at the door).
+local PLAYER_COMING_CLOSE = 5.0
+
+---Whether a real player of the team runs for the vehicle.
+---@param p_Entity ControllableEntity|nil
+---@param p_TeamId TeamId|integer
+---@param p_OrClose? boolean also one who stands next to it (PLAYER_COMING_CLOSE)
+---@return boolean
+function GameDirector:PlayerComing(p_Entity, p_TeamId, p_OrClose)
+	if p_Entity == nil then
+		return false
+	end
+	local s_Position = p_Entity.transform.trans
+	local s_Players = PlayerManager:GetPlayersByTeam(p_TeamId)
+	for l_Index = 1, #s_Players do
+		local l_Player = s_Players[l_Index]
+		if not m_Utilities:isBot(l_Player) and l_Player.soldier ~= nil and l_Player.attachedControllable == nil then
+			local s_Delta = s_Position - l_Player.soldier.worldTransform.trans
+			local s_Distance = s_Delta.magnitude
+			if p_OrClose and s_Distance <= PLAYER_COMING_CLOSE then
+				return true
+			end
+			if s_Distance <= PLAYER_COMING_RANGE then
+				local s_Velocity = PhysicsEntity(l_Player.soldier).velocity
+				local s_Speed = s_Velocity.magnitude
+				if s_Speed >= PLAYER_COMING_SPEED
+					and s_Velocity:Dot(s_Delta) >= PLAYER_COMING_DIRECTION * s_Speed * s_Distance then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+---Whether someone of the team is on the way to get into the vehicle: a real player (PlayerComing), or bots on foot with
+---its objective "vehicle <id>".
 ---@param p_Entity ControllableEntity|nil
 ---@param p_TeamId TeamId|integer
 ---@return boolean
 function GameDirector:PassengersComing(p_Entity, p_TeamId)
 	if p_Entity == nil then
 		return false
+	end
+	if self:PlayerComing(p_Entity, p_TeamId, true) then
+		return true
 	end
 	local s_Name = 'vehicle ' .. tostring(p_Entity.instanceId)
 	local s_Position = p_Entity.transform.trans
@@ -1897,7 +1941,9 @@ function GameDirector:GetSpawnableVehicle(p_TeamId)
 		-- Its spawn on, and still of this team (a capture point the enemy took meanwhile: its vehicles stay in this list).
 		if (s_Spawn == nil or (_SpawnOn(s_Spawn) and _SpawnTeam(s_Spawn) == p_TeamId))
 			and not self.m_OutsideVehicles['vehicle ' .. l_Vehicle.instanceId]
-			and (s_Data == nil or (m_Vehicles:HasFreeBotSeat(l_Vehicle, s_Data) and self:HasVehicleWay(s_Data, l_Vehicle))) then
+			and (s_Data == nil or (m_Vehicles:HasFreeBotSeat(l_Vehicle, s_Data) and self:HasVehicleWay(s_Data, l_Vehicle)))
+			-- Not the empty one a real player runs for (Bot:_EnterVehicleEntity).
+			and (l_Vehicle:GetPlayerInEntry(0) ~= nil or not self:PlayerComing(l_Vehicle, p_TeamId)) then
 			s_Usable[#s_Usable + 1] = l_Vehicle
 		end
 	end

@@ -386,6 +386,15 @@ local VEHICLE_STEER_MIN_DISTANCE = 1.5
 local VEHICLE_WAIT_MAX = 25.0
 local VEHICLE_WAIT_STEP = 1.0
 
+---The driver of a helicopter about to take off: a while longer if a real player runs for it (GameDirector:PlayerComing).
+---@param p_Bot Bot
+function VehicleMovement:WaitForPlayer(p_Bot)
+	if p_Bot._VehicleWaitTimer <= 0.0 and p_Bot._VehicleWaited < VEHICLE_WAIT_MAX
+		and g_GameDirector:PlayerComing(p_Bot.m_Player.controlledControllable, p_Bot.m_Player.teamId, true) then
+		p_Bot._VehicleWaitTimer = VEHICLE_WAIT_STEP
+	end
+end
+
 ---@param p_DeltaTime number
 ---@param p_Bot Bot
 function VehicleMovement:UpdateNormalMovementVehicle(p_DeltaTime, p_Bot)

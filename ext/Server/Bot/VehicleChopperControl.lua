@@ -66,6 +66,8 @@ end
 function VehicleChopperControl:UpdateMovementChopper(p_DeltaTime, p_Bot)
 	if p_Bot._VehicleWaitTimer > 0.0 then
 		p_Bot._VehicleWaitTimer = p_Bot._VehicleWaitTimer - p_DeltaTime
+		p_Bot._VehicleWaited = p_Bot._VehicleWaited + p_DeltaTime
+		g_VehicleMovement:WaitForPlayer(p_Bot)
 		if p_Bot._VehicleWaitTimer <= 0.0 then
 			g_GameDirector:_SetVehicleObjectiveState(p_Bot.m_Player.controlledControllable.transform.trans:Clone(), false)
 		else

@@ -327,6 +327,12 @@ function Bot:_EnterVehicleEntity(p_Entity, p_PlayerIsDriver)
 		return -3
 	end
 
+	-- A real player runs for the empty vehicle: theirs, the bot doesn't snatch the driver's seat.
+	if not p_PlayerIsDriver and p_Entity:GetPlayerInEntry(0) == nil and s_VehicleData.Type ~= VehicleTypes.Gunship
+		and g_GameDirector:PlayerComing(p_Entity, self.m_Player.teamId) then
+		return -2
+	end
+
 	local s_MaxEntries = m_Vehicles:GetBotSeatCount(p_Entity, s_VehicleData, p_PlayerIsDriver)
 
 	for l_IndexOfSeat = 0, s_MaxEntries - 1 do

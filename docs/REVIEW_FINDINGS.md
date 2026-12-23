@@ -130,6 +130,10 @@ on after a moment. XP5_002 TDM: 12 of 59 spawns on two pieces of the mesh behind
 
 **G1. Conquest: only the flag in the middle is fought over. Medium, M (feature).** MP_012 conquest small, 16-19 min: B
 changes hands, A and C never. The 7-8 bots a team sends to the far flag die around B on the way.
+Tried 2026-12-23: half of the lives go around the other flags (branch `conquest-flanks`). Three rounds of 8 min per
+setting on MP_012, XP3_Desert and MP_018: the flags away from the middle change hands as often as before (5.4 -> 5.9 per
+10 min), 14 % fewer kills. Not merged. The bots are sent there (20-47 % of a team), so neither the choice of the flag nor
+the way seems to be the reason; open: whether they arrive one by one and lose against the defenders.
 
 **M1. Scavenger has no objectives. Low, L (feature).** No mesh, no labels: a mesh per layout and the mode in
 `SetGameMode`, like Domination. An idea from `TODO.txt` of the same kind: the paths of all layouts of a level combined.
