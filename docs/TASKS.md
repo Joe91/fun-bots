@@ -5,7 +5,6 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 ## To do
 
 - [ ] The same for soldiers: second ways between objectives from the other layouts (MP_007, XP3_Valley, XP5_003)
-- [ ] Capture the Flag: vehicles
 - [ ] Rank all layouts by how well the bots get around (59 of 106 done), repair the worst spots with bot-recorded paths
 - [ ] Tank Superiority XP3_Alborz: the exit of the RU base jams
 
@@ -16,7 +15,8 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 - Rush: attackers wait for each other before the MCOM (branch `rush-gather`).
 - Rush: attackers avoid the paths where their team was killed lately (branch `rush-routes`).
 
-- Capture the Flag: soldiers on lanes to the side of the direct way. No pickup on XP5_002 and XP5_004.
+- Capture the Flag: soldiers on lanes to the side of the direct way: no pickup on XP5_002 and XP5_004. Vehicles over new
+  roads: 9 of 152 trips reached the flag, XP5_001 fell from 14-18 flag events a round to none.
 
 ## Later
 

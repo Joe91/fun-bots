@@ -106,6 +106,9 @@ function GameDirector:RegisterVars()
 	self.m_ArmedMcoms = {}
 	-- Who armed which MCOM ("mcom N" -> player id): the game names that player when it goes off (OnMcomDestroyedBy).
 	self.m_ArmedBy = {}
+	-- MCOMs that are gone for certain: the game named the player who armed them (OnMcomDestroyedBy).
+	---@type table<string, boolean>
+	self.m_ConfirmedMcoms = {}
 	-- Since when all MCOMs of the stage count as destroyed (_UpdateTimersOfMcoms).
 	self.m_StageDoneSince = nil
 	self.m_ObjectivePositions = {}
@@ -410,6 +413,10 @@ function GameDirector:OnEngineUpdate(p_DeltaTime)
 			if s_AvailableObjectivesDefend[i] == 0 then
 				s_MaxAssignsDefend[i] = 0
 			end
+			local s_Escort, s_Hunters = self:_FlagAssigns(i, #s_BotsByTeam[i])
+			if s_Escort ~= nil then
+				s_MaxAssignsAttack[i], s_MaxAssignsDefend[i] = s_Escort, s_Hunters
+			end
 			-- DEBUG
 			m_Logger:Write("maxBots Team " .. i .. ": " .. tostring(s_MaxAssignsAttack[i]) .. " - " .. tostring(s_MaxAssignsDefend[i]))
 		end
@@ -701,6 +708,8 @@ local FLAG_MOVED = 0.05         -- The marker moved this far: something happened
 local FLAG_CARRIER_RANGE = 3.0  -- The soldier of the other team this close to the marker when it moved carries the flag.
 local FLAG_STAND_RANGE = 1.5    -- A carrier this close to its own stand (own flag at home) scores ...
 local FLAG_SCORE_TIME = 3.0     -- ... within this time, else it doesn't carry the flag (taken for the carrier wrongly).
+local FLAG_ESCORT_SHARE = 0.25  -- Both flags are away: this share of the team stays with its carrier (_FlagAssigns).
+local FLAG_REVIVE_RANGE = 5.0   -- A carrier that is alive again this close to where it was shot was revived.
 
 ---@class CtfFlag
 ---@field Team TeamId|integer whose flag it is
@@ -711,6 +720,7 @@ local FLAG_SCORE_TIME = 3.0     -- ... within this time, else it doesn't carry t
 ---@field Position Vec3 where it is now (the stand, the carrier, where it lies)
 ---@field State string 'home'|'carried'|'dropped'
 ---@field CarrierId integer|nil the player that carries it
+---@field FallenId integer|nil the carrier that was shot, as long as the marker didn't move: revived it still has the flag
 ---@field Markers Entity[]
 ---@field Marker Vec3|nil where its marker was at the last look
 ---@field AtStandSince number|nil since when its carrier is at its own stand
@@ -849,6 +859,23 @@ function GameDirector:_CarrierObjective(p_Bot)
 end
 
 ---The soldier of the other team closest to where the marker of the flag went: it picked the flag up.
+---How many bots of the team go for the flag of the others and how many for their own, while a flag is away. A bot of the
+---team has the flag of the others: a few go with it, the others get their own flag back, else the carrier can't score
+---(both teams stood around the carriers at their stands until the end of the round).
+---@param p_Team TeamId|integer
+---@param p_Bots integer bots of the team
+---@return integer|nil escort nil: as usual
+---@return integer|nil hunters
+function GameDirector:_FlagAssigns(p_Team, p_Bots)
+	local s_Own = self.m_Flags[p_Team]
+	local s_Other = self.m_Flags[p_Team == TeamId.Team1 and TeamId.Team2 or TeamId.Team1]
+	if s_Own == nil or s_Other == nil or s_Own.State == 'home' or s_Other.State ~= 'carried' then
+		return nil, nil
+	end
+	local s_Escort = math.max(1, math.floor(p_Bots * FLAG_ESCORT_SHARE))
+	return s_Escort, math.max(1, p_Bots - s_Escort)
+end
+
 ---@param p_Flag CtfFlag
 ---@param p_Position Vec3
 ---@return Player|nil
@@ -923,10 +950,12 @@ function GameDirector:_UpdateFlags(p_DeltaTime)
 				and s_Position.y - l_Flag.Stand.y > FLAG_HOME_HEIGHT
 			if s_Home then
 				l_Flag.Position = l_Flag.Stand:Clone()
+				l_Flag.FallenId = nil
 				self:_SetFlagState(l_Flag, 'home', nil)
 			elseif l_Flag.Marker == nil or l_Flag.State == 'home' or s_Position:Distance(l_Flag.Marker) > FLAG_MOVED then
 				local s_Carrier = self:_FlagCarrierAt(l_Flag, s_Position)
 				l_Flag.Position = s_Position:Clone()
+				l_Flag.FallenId = nil
 				if s_Carrier ~= nil then
 					self:_SetFlagState(l_Flag, 'carried', s_Carrier.id)
 				else
@@ -936,10 +965,24 @@ function GameDirector:_UpdateFlags(p_DeltaTime)
 			l_Flag.Marker = s_Position:Clone()
 		end
 
+		-- The game leaves the flag with a carrier that is down until it is dead for good (its team stood on a flag that
+		-- wasn't there, the revived carrier with it).
+		if l_Flag.State == 'dropped' and l_Flag.FallenId ~= nil then
+			local s_Fallen = PlayerManager:GetPlayerById(l_Flag.FallenId)
+			if s_Fallen ~= nil and s_Fallen.soldier ~= nil and s_Fallen.soldier.isAlive then
+				local s_FallenId = l_Flag.FallenId
+				l_Flag.FallenId = nil
+				if s_Fallen.soldier.worldTransform.trans:Distance(l_Flag.Position) < FLAG_REVIVE_RANGE then
+					self:_SetFlagState(l_Flag, 'carried', s_FallenId)
+				end
+			end
+		end
+
 		if l_Flag.State == 'carried' then
 			local s_Carrier = PlayerManager:GetPlayerById(l_Flag.CarrierId)
 			if s_Carrier == nil or s_Carrier.soldier == nil or not s_Carrier.soldier.isAlive or s_Carrier.teamId == l_Flag.Team then
-				-- It lies where the carrier died (the marker goes there).
+				-- It lies where the carrier died (the marker goes there), or the carrier still has it (FallenId).
+				l_Flag.FallenId = l_Flag.CarrierId
 				self:_SetFlagState(l_Flag, 'dropped', nil)
 			else
 				l_Flag.Position = s_Carrier.soldier.worldTransform.trans:Clone()
@@ -1627,6 +1670,13 @@ function GameDirector:_CheckVehicleProgress(p_Bot)
 	if not s_Flipped and s_Objective ~= nil and s_Objective ~= ''
 		and (p_Bot.m_ActiveVehicle == nil or not m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle))
 		and self:_GetDistanceFromObjective(s_Objective, s_Position) < s_Registry.OBJECTIVE_PROGRESS_NEAR then
+		-- Capture the flag: only a soldier on foot picks a flag up or scores at the stand. In the vehicle it stood next
+		-- to the flag (XP5_004: drivers within 30 m of the flag, never a flag taken).
+		if self:GetFlag(s_Objective) ~= nil then
+			p_Bot._VehicleAnchor = nil
+			p_Bot:ExitVehicle()
+			return
+		end
 		local s_Target = self:_GetObjectiveObject(s_Objective)
 		if s_Target == nil or s_Target.team ~= p_Bot.m_Player.teamId or p_Bot.m_ActiveVehicle == nil
 			or not m_Vehicles:IsVehicleType(p_Bot.m_ActiveVehicle, VehicleTypes.NoArmorVehicle) then
@@ -1812,6 +1862,7 @@ function GameDirector:OnMcomDestroyedBy(p_Player)
 	for l_Objective, l_Timer in pairs(self.m_ArmedMcoms) do
 		if p_Player ~= nil and self.m_ArmedBy[l_Objective] == p_Player.id then
 			s_Objective = l_Objective
+			self.m_ConfirmedMcoms[l_Objective] = true
 			break
 		end
 		if l_Timer > s_Longest then
@@ -2577,11 +2628,16 @@ end
 ---@param p_Entity ControllableEntity|Entity
 function GameDirector:IsEntityInVehicleCollection(p_Collection, p_Team, p_Entity)
 	_PruneInvalidEntities(p_Collection[p_Team])
+	-- A vehicle that is gone, its memory already used by something else, passes _IsEntityValid but has no ids.
+	local s_Ok, s_UniqueId, s_InstanceId = pcall(function() return p_Entity.uniqueId, p_Entity.instanceId end)
+	if not s_Ok then
+		return false
+	end
 
 	for l_Index = 1, #p_Collection[p_Team] do
 		local l_Entity = p_Collection[p_Team][l_Index]
 
-		if (l_Entity.uniqueId == p_Entity.uniqueId) and (l_Entity.instanceId == p_Entity.instanceId) then
+		if l_Entity.uniqueId == s_UniqueId and l_Entity.instanceId == s_InstanceId then
 			return true
 		end
 	end
@@ -3203,7 +3259,8 @@ function GameDirector:_RegisterRushEventCallbacks()
 end
 
 -- Seconds the game gets to open the next stage once all MCOMs of the stage count as destroyed. Not by then: one of them
--- still stands (a disarm that didn't count, the timer took it for destroyed), all of them are objectives again.
+-- still stands (a disarm that didn't count, the timer took it for destroyed): those the game didn't name (OnMcomDestroyedBy)
+-- are objectives again.
 local STAGE_ADVANCE_TIMEOUT = 20.0
 
 ---@param p_DeltaTime number
@@ -3237,8 +3294,18 @@ function GameDirector:_UpdateTimersOfMcoms(p_DeltaTime)
 	end
 	self.m_StageDoneSince = nil
 	m_Logger:Write("stage " .. tostring(self.m_RushStageCounter) .. " not over: its MCOMs are objectives again")
+	-- Not the ones the game said are gone: the bots went on trying to arm them.
+	local s_Standing = {}
 	for l_Index = 1, #s_Stage do
-		local l_Objective = s_Stage[l_Index]
+		if not self.m_ConfirmedMcoms[s_Stage[l_Index].name] then
+			s_Standing[#s_Standing + 1] = s_Stage[l_Index]
+		end
+	end
+	if #s_Standing == 0 then
+		s_Standing = s_Stage
+	end
+	for l_Index = 1, #s_Standing do
+		local l_Objective = s_Standing[l_Index]
 		self:_UpdateObjective(l_Objective.name, { team = TeamId.TeamNeutral, isAttacked = false, destroyed = false })
 		local s_SubObjective = self:_GetSubObjectiveFromObj(l_Objective.name)
 		if s_SubObjective ~= nil then
@@ -3256,6 +3323,7 @@ local BFLAG_BASES = { a = true, c = true }
 function GameDirector:_InitObjectives()
 	self.m_AllObjectives = {}
 	self._McomPositions = {}
+	self.m_ConfirmedMcoms = {}
 
 	-- Every capture point of the engine is an objective, also without paths of its own ("ID_H_US_A" -> "a").
 	for _, l_Objective in pairs(self:_EngineCapturePoints()) do

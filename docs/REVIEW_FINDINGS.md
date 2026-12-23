@@ -74,6 +74,9 @@ The same layout differs by up to 4 MCOMs between two rounds (XP1_003, XP5_001, M
 sum: 0.9 helps a little overall, the numbers don't support a factor per level. The weak layouts with either factor are
 MP_018, XP5_003, XP3_Valley and MP_007. MP_017 is not a balance question, see P10.
 
+2026-12-23, vehicles: they stayed at the destroyed MCOMs (MP_007: 53 % of the driving) or had no road (MP_007, XP1_004,
+XP4_Rubble). Now they take the roads to the next MCOMs (MP_007: 5-15 %).
+
 2026-12-23, why the weak layouts are weak: the attackers rarely reach the MCOM. They spawn 190-540 m away, 6-16 defenders
 stand within 30 m of the last one, and on MP_007, XP3_Valley and XP5_003 50-75 % of the attackers' deaths are within 30 m
 of one spot, mostly on the recorded paths. On MP_018 only 38-42 % of the attackers' time is on foot (LAVs and AAVs 43 %,
@@ -116,12 +119,10 @@ of sight for 1.2 s, and only with a free arc (`_IsGrenadeArcFree`). The throws t
 **P8. Rush: a defender stuck on the way to the arm spot interacts from where it is. Low, S.** MP_Subway MCOM 2: 4.7 m
 away (`_ZoneAction` stall).
 
-**Capture the flag (XP5_001-004). Low, M.** 0-1 captures per round of 15 min, the attackers die mid-field: XP5_001
-2-11 pickups a round, XP5_004 none. A flag carried or dropped off the mesh isn't chased, the bots wait in a base.
-XP5_001 and XP5_004 have no second way between the bases. Hotspot XP5_001: about 50 `zone_stuck`/`zone_force` a round
-at (364, 107, -7). The layouts have no vehicle path, so every vehicle is inactive. Roads from conquest plus bots that get
-out within 30 m of the flag (branch `ctf-roads`, XP5_001 and XP5_004) bring the vehicles into use (16-17 % of the time)
-but no more pickups and no capture.
+**Capture the flag (XP5_001-004). Low, M.** With a mesh of the whole area (2026-12-23) XP5_001 has 5-12 pickups in
+8 minutes instead of 1, and about one capture. XP5_002, XP5_003 and XP5_004 stay at 0-1 pickups: the attackers die on the
+way (XP5_002: 2 % of 214 got as far as 90 %). Bots lose time at (180, -72). Vehicles over roads made by bots don't
+help: 9 of 152 trips reached the flag, and XP5_001 had no pickup in 8 minutes (12 on foot in the next round).
 
 **Mobile artillery and light AA: untested in game. Low, S.** Their drivers attack from the gunner seat
 (`Bot:_CheckForVehicleActions`) and drive on after it (`_DriveOnAfterSeatChange`). Check that they switch, score and
