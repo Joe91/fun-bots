@@ -359,6 +359,9 @@ function Bot:__init(p_Player)
 	self._AimAcquire = true
 	self._AimDriftYaw = 0.0
 	self._AimDriftPitch = 0.0
+	-- How far the bot pulled the sight back onto the target against recoil and spread.
+	self._AimCorrectionPitch = 0.0
+	self._AimCorrectionYaw = 0.0
 	self._AimAcquireYaw = 0.0
 	self._AimAcquirePitch = 0.0
 	self._AimFlinchYaw = 0.0

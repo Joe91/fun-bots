@@ -33,6 +33,7 @@ DebugCommands = class('DebugCommands')
 --   walk_stop       {}                          stops it (also drive)
 --   tdm_bots        { on }                      bots in TDM without a real player (DebugCommands.TdmBots)
 --   registry        { section, key, value }     a value of the Registry at runtime (A/B tests), -> { value }
+--   aim_probe       { on }                      where the bullets of the bots on foot go (Debug/AimProbe), -> the report
 --   profile_functions {}                        wraps the functions of Debug/FunctionProfiler (round-stats), -> { wrapped }
 
 ---@type DebugBridge
@@ -160,8 +161,18 @@ function DebugCommands:__init()
 	m_DebugBridge:RegisterCommand('chat', self.Chat)
 	m_DebugBridge:RegisterCommand('tdm_bots', self.TdmBots)
 	m_DebugBridge:RegisterCommand('registry', self.Registry)
+	m_DebugBridge:RegisterCommand('aim_probe', self.AimProbe)
 	m_DebugBridge:RegisterCommand('raybench', self.RayBench)
 	m_DebugBridge:RegisterCommand('profile_functions', self.ProfileFunctions)
+end
+
+---Where the bullets of the bots on foot go: { on = true } starts over, without "on" it returns the report so far.
+---@param p_Args table
+function DebugCommands.AimProbe(p_Args)
+	if p_Args.on ~= nil then
+		g_AimProbe:SetEnabled(p_Args.on == true)
+	end
+	return { enabled = g_AimProbe.m_Enabled, report = g_AimProbe:GetReport() }
 end
 
 ---Profiles single functions from now on (printed with the round-stats), without loading the mod with the stats on.

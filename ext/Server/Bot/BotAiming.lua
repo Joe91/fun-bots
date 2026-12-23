@@ -3,36 +3,25 @@ local m_Utilities = require('__shared/Utilities')
 
 local QUARTER_PI = math.pi / 4
 
+---The recoil and spread of the weapon right now (angles the shot is off, negative pitch = up).
 ---@param p_Soldier SoldierEntity
----@param p_RecoilFactor number share of the recoil to compensate
----@param p_SpreadFactor number share of the spread to compensate (a human can't know it, bots can't aim down sights)
----@return number compensationPitch
----@return number compensationYaw
-local function _CompensateRecoil(p_Soldier, p_RecoilFactor, p_SpreadFactor)
+---@return number recoilPitch
+---@return number recoilYaw
+---@return number spreadPitch
+---@return number spreadYaw
+local function _GetWeaponSway(p_Soldier)
 	local s_CurrentWeapon = p_Soldier.weaponsComponent.currentWeapon
-
-	if not s_CurrentWeapon then
-		return 0.0, 0.0
-	end
-
-	local s_WeaponFiring = s_CurrentWeapon.weaponFiring
-
-	if not s_WeaponFiring then
-		return 0.0, 0.0
-	end
-
-	local s_GunSway = s_WeaponFiring.gunSway
+	local s_WeaponFiring = s_CurrentWeapon and s_CurrentWeapon.weaponFiring
+	local s_GunSway = s_WeaponFiring and s_WeaponFiring.gunSway
 
 	if not s_GunSway then
-		return 0.0, 0.0
+		return 0.0, 0.0, 0.0, 0.0
 	end
 
-	local s_CurrentRecoilDeviation = s_GunSway.currentRecoilDeviation
-	local s_CurrentDispersionDeviation = s_GunSway.currentDispersionDeviation
+	local s_Recoil = s_GunSway.currentRecoilDeviation
+	local s_Dispersion = s_GunSway.currentDispersionDeviation
 	-- currentLagDeviation is always zero, so it is not used.
-
-	return s_CurrentRecoilDeviation.pitch * p_RecoilFactor + s_CurrentDispersionDeviation.pitch * p_SpreadFactor,
-		s_CurrentRecoilDeviation.yaw * p_RecoilFactor + s_CurrentDispersionDeviation.yaw * p_SpreadFactor
+	return s_Recoil.pitch, s_Recoil.yaw, s_Dispersion.pitch, s_Dispersion.yaw
 end
 
 -- Works on plain numbers: vector math and method calls on Vec3 allocate, this runs for every attacking bot.
@@ -240,6 +229,7 @@ local function _DefaultAimingAction(p_Bot, p_BotSoldier, p_DeltaTime)
 
 		local s_Sigma = (s_AimError * 0.001 * s_DistanceFactor * (1.0 + s_Registry.AIM_ERROR_SELF_SPEED * s_BotSpeed) +
 			s_AngularSpeed * s_Registry.AIM_TRACKING_ERROR * s_ErrorScale) * s_SkillFactor
+		local s_NewTarget = p_Bot._AimAcquire -- UpdateAimError resets it.
 		local s_ErrorYaw, s_ErrorPitch = p_Bot:UpdateAimError(p_DeltaTime, s_Sigma, s_ErrorScale, s_Yaw, s_Pitch, true)
 
 		-- Better bots control the recoil better. The spread can't be known, only emulate aiming down sights: from the hip
@@ -251,12 +241,17 @@ local function _DefaultAimingAction(p_Bot, p_BotSoldier, p_DeltaTime)
 		s_SightsShare = math.min(math.max(s_SightsShare, 0.0), 1.0)
 		local s_SpreadCompensation = s_Registry.AIM_SPREAD_COMPENSATION_NEAR +
 			(s_Registry.AIM_SPREAD_COMPENSATION_FAR - s_Registry.AIM_SPREAD_COMPENSATION_NEAR) * s_SightsShare
-		local s_RecoilCompensationPitch, s_RecoilCompensationYaw = _CompensateRecoil(p_BotSoldier, s_RecoilControl,
-			s_SpreadCompensation)
+		-- The spread is only compensated in part: a human can't know it, bots can't aim down sights.
+		local s_RecoilPitch, s_RecoilYaw, s_SpreadPitch, s_SpreadYaw = _GetWeaponSway(p_BotSoldier)
+		local s_RecoilRest, s_SpreadRest = 1.0 - s_RecoilControl, 1.0 - s_SpreadCompensation
+		local s_CorrectionPitch, s_CorrectionYaw = p_Bot:UpdateSightCorrection(p_DeltaTime,
+			s_RecoilPitch * s_RecoilRest + s_SpreadPitch * s_SpreadRest,
+			s_RecoilYaw * s_RecoilRest + s_SpreadYaw * s_SpreadRest, s_NewTarget)
 
 		-- Recoil from gunSway is negative → add recoil to yaw.
-		s_Yaw = s_Yaw + s_ErrorYaw + s_RecoilCompensationYaw
-		s_Pitch = s_Pitch + s_ErrorPitch + s_RecoilCompensationPitch
+		s_Yaw = s_Yaw + s_ErrorYaw + s_RecoilYaw * s_RecoilControl + s_SpreadYaw * s_SpreadCompensation + s_CorrectionYaw
+		s_Pitch = s_Pitch + s_ErrorPitch + s_RecoilPitch * s_RecoilControl + s_SpreadPitch * s_SpreadCompensation +
+			s_CorrectionPitch
 	end
 
 	p_Bot._TargetPitch = s_Pitch

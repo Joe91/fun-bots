@@ -4,6 +4,7 @@
 --                variance, scaled with the current sigma, so a changing sigma does not make the aim jump)
 --   acquisition: offset after acquiring a new target (under- or overshoot of the flick), decays over time
 --   flinch:      short kick of the aim after the bot got hit
+--   recoil:      the share of the recoil and spread it doesn't compensate, until it pulls back (UpdateSightCorrection)
 -- Besides that, the bot perceives the movement of its target with a delay (see Bot:UpdateSeenVelocity).
 -- All parts scale with the configured aim error (see Bot:GetAimErrorScale): an aim error of 0 is a perfect aim.
 
@@ -140,6 +141,29 @@ function Bot:UpdateAimError(p_DeltaTime, p_Sigma, p_Scale, p_Yaw, p_Pitch, p_Use
 		self._AimFlinchPitch * p_Scale
 
 	return s_YawError, s_PitchError
+end
+
+---How far the bot pulled the sight back onto the target: it sees the part of the recoil and spread it doesn't compensate
+---at once (both only push up) and corrects it with a delay. Without this the rest stayed for the whole burst: the shots
+---went 0.8-1 m high at 30-75 m, over the target or into the head.
+---@param p_DeltaTime number
+---@param p_RestPitch number what the bot doesn't compensate right now
+---@param p_RestYaw number
+---@param p_NewTarget boolean
+---@return number pitch
+---@return number yaw
+function Bot:UpdateSightCorrection(p_DeltaTime, p_RestPitch, p_RestYaw, p_NewTarget)
+	local s_Time = Registry.BOT.AIM_SIGHT_CORRECTION_TIME
+	if p_NewTarget or s_Time <= 0.0 then
+		self._AimCorrectionPitch, self._AimCorrectionYaw = 0.0, 0.0
+	else
+		-- Worse bots notice it later.
+		local s_Blend = 1.0 - math.exp(-p_DeltaTime / (s_Time * (0.5 + 0.5 * self:GetAimSkillFactor())))
+		self._AimCorrectionPitch = self._AimCorrectionPitch + (p_RestPitch - self._AimCorrectionPitch) * s_Blend
+		self._AimCorrectionYaw = self._AimCorrectionYaw + (p_RestYaw - self._AimCorrectionYaw) * s_Blend
+	end
+
+	return self._AimCorrectionPitch, self._AimCorrectionYaw
 end
 
 ---The bot got hit: kick its aim, mostly upwards. Several hits add up to a limit.

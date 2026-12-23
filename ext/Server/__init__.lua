@@ -73,6 +73,8 @@ local m_NavZones = require('NavZones')
 require('NavRoutes')
 ---@type AimEvaluation
 local m_AimEvaluation = require('AimEvaluation')
+---@type AimProbe
+local m_AimProbe = require('Debug/AimProbe')
 ---@type ServerRaycasts
 local m_ServerRaycasts = require('ServerRaycasts')
 ---@type DebugBridge
@@ -954,6 +956,9 @@ end
 function FunBotServer:OnBulletEntityCollision(p_HookCtx, p_Entity, p_Hit, p_GiverInfo)
 	if m_AimEvaluation:IsEnabled() then
 		m_AimEvaluation:OnBulletCollision(p_Entity, p_Hit, p_GiverInfo)
+	end
+	if m_AimProbe.m_Enabled then
+		m_AimProbe:OnBulletCollision(p_Hit, p_GiverInfo)
 	end
 
 	if Registry.COMMON.USE_BUGGED_HITBOXES then

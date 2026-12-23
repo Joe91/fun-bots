@@ -328,6 +328,9 @@ Registry = {
 		-- Kick of the aim when the bot gets hit and its decay-time.
 		AIM_FLINCH = 0.01,
 		AIM_FLINCH_TIME = 0.2,
+		-- The part of the recoil (Config.BotRecoilControl...) and spread a bot doesn't compensate at once it pulls back
+		-- with this delay (s, for an average bot). 0: never, the shots of a burst go high.
+		AIM_SIGHT_CORRECTION_TIME = 0.3,
 		-- Share of the weapon spread the bots compensate. Bots can't aim down sights, this emulates it (0 = hip-fire spread).
 		-- Players fire from the hip on short distances: NEAR up to NEAR_DISTANCE, rising to FAR from FAR_DISTANCE on.
 		AIM_SPREAD_COMPENSATION_NEAR = 0.4,
