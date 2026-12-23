@@ -4,7 +4,7 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 
 ## To do
 
-- [ ] Rush: the weak levels MP_018, XP5_003, XP3_Valley, MP_007 (P0)
+- [ ] Rush: the weak levels MP_018, XP5_003, XP3_Valley, MP_007 (P0): two tries without a gain, see below
 - [ ] Engineers get out and repair their own vehicle (P11)
 - [ ] Debug-bridge: own permission and a secret (X1)
 - [ ] `mod.db` out of the normal commits (R1)
@@ -13,6 +13,8 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 
 - Conquest: half of the bots go around the other flags to the far ones (G1). No more captures there; the code is on the
   branch `conquest-flanks`.
+- Rush: attackers wait for each other before the MCOM (branch `rush-gather`).
+- Rush: attackers avoid the paths where their team was killed lately (branch `rush-routes`).
 
 ## Done
 

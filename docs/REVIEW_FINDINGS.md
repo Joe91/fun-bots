@@ -39,7 +39,7 @@ freed memory (use-after-free). It also happens without a client, and the recordi
 game-servers on the host. A second one jumps to a bad address on the main thread (return addresses `vu.com+0x6c1023`,
 `+0x6c3c67`, `+0x6c5a44`): 2026-10-21, 10-30 and 12-23 (MP_Subway TDM). Other crashes and hangs seen once each: MP_017 Rush right after two `stranded` respawns into a
 mate's vehicle (not reproduced), loading XP5_003 CQL and MP_003 Rush, XP1_003 CAL, `modList.reloadExtensions` on
-several instances at once, a hang on MP_017 conquest large (idle, no dump, RCON dead) and a lost bridge on MP_018 Rush. 2026-12-23 one on XP1_003 squad deathmatch after a
+several instances at once, `vu.com+0xd374f` at a level change from MP_012 to XP3_Desert CQL (2026-12-23), a hang on MP_017 conquest large (idle, no dump, RCON dead) and a lost bridge on MP_018 Rush. 2026-12-23 one on XP1_003 squad deathmatch after a
 minute (main thread in an endless loop, no dump; not again in four more rounds there).
 Open: send the dumps to the VU developers.
 
@@ -80,6 +80,14 @@ layout: **1.59 MCOMs destroyed per 10 min; with 0.9: 1.95** (31 and 38 MCOMs ove
 The same layout differs by up to 4 MCOMs between two rounds (XP1_003, XP5_001, MP_017), more than the factor moves the
 sum: 0.9 helps a little overall, the numbers don't support a factor per level. The weak layouts with either factor are
 MP_018, XP5_003, XP3_Valley and MP_007. MP_017 is not a balance question, see P10.
+
+2026-12-23, why the weak layouts are weak: the attackers rarely reach the MCOM. They spawn 190-540 m away, 6-16 defenders
+stand within 30 m of the last one, and on MP_007, XP3_Valley and XP5_003 50-75 % of the attackers' deaths are within 30 m
+of one spot, mostly on the recorded paths. On MP_018 only 41 % of the attackers are on foot, the LAVs and boats stay
+150-380 m away. Tried without a gain, both parked: attackers wait for each other 120 m before the MCOM (branch
+`rush-gather`, one round on three layouts: 2 MCOMs with it, 1 without) and the team danger also on the recorded paths, so
+that they take another way (branch `rush-routes`, 9 rounds per setting on the three layouts: 11 and 11 MCOMs, kill ratio
+of the attackers 0.83 and 0.78). Not tried: defenders further forward instead of all at the MCOM, the vehicles of MP_018.
 
 **P10. MP_017 and MP_018 Rush: the ships. Medium, M.** MP_017: the helicopters on the top deck (y 88) have no mesh
 around them, bots only get in by spawning into them. Bots that spawn in the well deck after all boats left are stranded
