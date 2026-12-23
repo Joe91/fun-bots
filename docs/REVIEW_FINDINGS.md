@@ -82,11 +82,14 @@ MP_018, XP5_003, XP3_Valley and MP_007. MP_017 is not a balance question, see P1
 
 2026-12-23, why the weak layouts are weak: the attackers rarely reach the MCOM. They spawn 190-540 m away, 6-16 defenders
 stand within 30 m of the last one, and on MP_007, XP3_Valley and XP5_003 50-75 % of the attackers' deaths are within 30 m
-of one spot, mostly on the recorded paths. On MP_018 only 41 % of the attackers are on foot, the LAVs and boats stay
-150-380 m away. Tried without a gain, both parked: attackers wait for each other 120 m before the MCOM (branch
+of one spot, mostly on the recorded paths. On MP_018 only 38-42 % of the attackers' time is on foot (LAVs and AAVs 43 %,
+boats 9 %). The vehicles work: 9-12 LAVs/AAVs a round come within 50 m of the MCOM and their passengers get out there,
+driver and gunner stay in. 85 % of the `zone_stuck` there are in the well deck of the ship (y 87, spawn us 6): it has no
+mesh, the bots are sent to the deck 3.6 m above. That is about 2 % of the attackers' time.
+Tried without a gain, both parked: attackers wait for each other 120 m before the MCOM (branch
 `rush-gather`, one round on three layouts: 2 MCOMs with it, 1 without) and the team danger also on the recorded paths, so
 that they take another way (branch `rush-routes`, 9 rounds per setting on the three layouts: 11 and 11 MCOMs, kill ratio
-of the attackers 0.83 and 0.78). Not tried: defenders further forward instead of all at the MCOM, the vehicles of MP_018.
+of the attackers 0.83 and 0.78). Not tried: some defenders further forward instead of all at the MCOM.
 
 **P10. MP_017 and MP_018 Rush: the ships. Medium, M.** MP_017: the helicopters on the top deck (y 88) have no mesh
 around them, bots only get in by spawning into them. Bots that spawn in the well deck after all boats left are stranded
