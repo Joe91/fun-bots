@@ -23,7 +23,11 @@ CROSSING_COST = 1.0
 PENALTY = 4.0      # A next route pays this many times for the stretches of the ones before.
 SPACING = 4.0      # Metres between the points of a route (as recorded vehicle paths).
 SLOW_RANGE = 8.0   # The speed of a point: the slowest players drove within this far.
-BLOCK = 20.0       # Roads this close to where a drive failed are left out.
+BLOCK = 20.0       # Roads this close to where a drive failed are left out (short routes in a city: less, they had no
+BLOCK_MIN = 6.0    # other way left).
+STRAIGHT = 60.0    # Between two given points without a road: straight, at most this far.
+EXACT_SPEED = 2    # Short pieces between two roads: slowly.
+BLOCK_SHARE = 15.0 # A route of 15 x BLOCK metres or more: BLOCK.
 
 
 class Roads:
@@ -114,25 +118,40 @@ class Roads:
             point.append(min(near) if near else 3)
         return result
 
-    def near(self, way: list[int], position: list[float]) -> set[int]:
+    def near(self, way: list[int], position: list[float], reach: float = BLOCK) -> set[int]:
         """The waypoints of the route close to where a drive failed (at least the closest one)."""
-        near = {index for index in way if math.dist(self.nodes[index], position[:3]) <= BLOCK}
+        near = {index for index in way if math.dist(self.nodes[index], position[:3]) <= reach}
         return near or {min(way, key=lambda index: math.dist(self.nodes[index], position[:3]))}
 
 
 def drive_route(server, roads: Roads, start, goal, team: int, vehicles: list[str], pick, tries: int = 6,
                 start_range: float = 60.0, goal_range: float = 25.0, blocked: set[int] | None = None,
-                used: set | None = None, log=print) -> tuple[list[list[float]] | None, list[int] | None]:
-    """A route that all the vehicles drive through: (points with speeds, waypoints of the roads), None if none."""
+                used: set | None = None, log=print, partial: list | None = None,
+                exact: tuple | None = None, stop_at_border: bool = False,
+                max_length: float = math.inf) -> tuple[list[list[float]] | None, list[int] | None]:
+    """A route that all the vehicles drive through: (points with speeds, waypoints of the roads), None if none. partial:
+    gets the start of every route up to where the drive ended. exact: the first and last point, off the roads (a
+    waypoint of another path up to start_range away). Without any route between them: straight. stop_at_border: no more
+    tries once a drive left the combat-area (the other team has another one).
+    max_length: no longer routes."""
     blocked = set() if blocked is None else blocked
     used = set() if used is None else used
     for attempt in range(1, tries + 1):
         way = roads.route(start, goal, start_range, goal_range, blocked, used)
+        if way is None and exact is not None and attempt == 1 and math.dist(*exact) <= STRAIGHT:
+            way = []
         if way is None:
             log("  no route left")
             return None, None
-        points = roads.points(way)
+        points = roads.points(way) if way else []
+        if exact is not None:
+            line = [list(exact[0])[:3]] + [point[:3] for point in points if 2.0 < math.dist(point[:3], exact[0])
+                                           and 2.0 < math.dist(point[:3], exact[1])] + [list(exact[1])[:3]]
+            points = [point + [EXACT_SPEED] for point in record.resample(line, SPACING)]
         length = sum(math.dist(a[:3], b[:3]) for a, b in zip(points, points[1:]))
+        if length > max_length:
+            log(f"  only a way of {length:.0f} m")
+            return None, None
         log(f"  try {attempt}: {len(points)} points, {length:.0f} m")
         failed = None
         for name in vehicles:
@@ -148,13 +167,19 @@ def drive_route(server, roads: Roads, start, goal, team: int, vehicles: list[str
             status, reached = result.get("status"), int(result.get("reached") or 0)
             log(f"    {vehicle['name']}: {status}, {reached}/{len(points)} points in {result.get('time')} s")
             if status != "done":
+                if partial is not None:
+                    partial.append(points[:reached])
                 failed = result.get("pos") or points[min(reached, len(points) - 1)][:3]
                 break
         if failed is None:
             for a, b in zip(way, way[1:]):
                 used.add((min(a, b), max(a, b)))
             return points, way
-        near = roads.near(way, failed)
+        if status == "border" and stop_at_border:
+            return None, None
+        if not way:
+            continue
+        near = roads.near(way, failed, max(BLOCK_MIN, min(BLOCK, length / BLOCK_SHARE)))
         blocked |= near
         log(f"    {len(near)} road points left out around {[round(c) for c in failed]}")
     return None, None

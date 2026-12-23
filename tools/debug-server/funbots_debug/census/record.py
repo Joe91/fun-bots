@@ -425,7 +425,7 @@ def walk(server, points: list[list[float]], timeout: float = 240.0, vehicle: int
     if team is not None:
         args["team"] = team
     if vehicle is not None:
-        args.update(vehicle=vehicle, stuck=10)
+        args.update(vehicle=vehicle, stuck=10, back=True)
     answer = server.request("/api/command?wait=" + str(int(timeout) + 30), {
         "type": "walk" if vehicle is None else "drive", "args": args}, timeout=timeout + 40)
     # The debug-server waits at most 120 s for an answer: a long way (a road of 800 m) is asked for until it is done.

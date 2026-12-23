@@ -639,6 +639,17 @@ python -m funbots_debug.census roads XP3_Alborz_TankSuperiority0 --refs XP3_Albo
     --from 553,548,-88 --to 450.5,420.4,442.6 --team 1 --vehicles M1Abrams,M1128 --objectives "base us,a" --write
 ```
 
+The same without giving any positions, `census autoroads`: it compares the vehicle spawns and objectives of a layout with
+its vehicle paths and lists what is missing. Rush: a road from the attackers' vehicles to the MCOMs of stage 1, from
+there to stage 2 and so on; capture points and flags: a road between neighbours; then a way from every vehicle spawn that
+is more than 40 m off. Each road is composed over the other layouts, driven with a tank and a light vehicle and, with
+`--write`, added to the waypoint-file, linked where it meets the others. The drives run in the conquest layout of the
+level, where the whole area is open (rush opens stage by stage). Then cut with `navpaths --write` as above:
+```
+python -m funbots_debug.census autoroads --plan                      # all layouts, what is missing (no game needed)
+python -m funbots_debug.census autoroads MP_007_RushLarge0 --write
+```
+
 ### A level recorded by bots
 
 A layout without any paths gets them from bots (`census/connect.py`): an empty waypoint-file (header and info line),

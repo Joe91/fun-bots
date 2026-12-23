@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from funbots_debug.census import roads  # noqa: E402
+from funbots_debug.census import autoroads, roads  # noqa: E402
 from funbots_debug.paths.mapfile import MapData, Node, PathData  # noqa: E402
 
 
@@ -62,6 +62,67 @@ class RoadsTest(unittest.TestCase):
         self.assertEqual(path.objectives, ["base us", "a"])
         self.assertFalse(path.loops)
         self.assertEqual([node.input & 0xF for node in path.nodes], [3, 2])
+
+
+class AutoroadsTest(unittest.TestCase):
+    def _rush(self, own=None):
+        """Rush on the roads of _layout: MCOMs at the ends of road 1 and road 2, a tank at the start of road 1."""
+        layout = autoroads.Layout.__new__(autoroads.Layout)
+        layout.name, layout.level, layout.mode, layout.refs = "L_RushLarge0", "L", "RushLarge0", []
+        layout.data = own or MapData({})
+        layout.own = [list(node.pos) for path in layout.data.paths.values() for node in path.nodes]
+        layout.spawns = [{"kind": "T90", "pos": [0.0, 0.0, 5.0], "team": 1}]
+        layout.zones = {"mcom 1": [100.0, 0.0, 5.0], "mcom 2": [100.0, 0.0, -5.0],
+                        "mcom 3": [55.0, 0.0, 97.0], "mcom 4": [45.0, 0.0, 97.0], "base us": [0.0, 0.0, 0.0]}
+        layout.network = roads.Roads([_layout()])
+        return layout
+
+    def test_rush_stage_by_stage(self):
+        legs, notes = autoroads.plan(self._rush())
+        self.assertEqual([leg["objectives"] for leg in legs], [["mcom 1", "mcom 2"], ["mcom 3", "mcom 4"]])
+        self.assertLessEqual(autoroads.flat(legs[1]["from"], legs[0]["to"]), 6.0)
+        self.assertEqual(notes, [])
+
+    def test_only_what_is_missing(self):
+        layout = self._rush(MapData({1: _road(1, [(x, 0) for x in range(0, 101, 5)])}))
+        legs, _ = autoroads.plan(layout)
+        self.assertEqual([leg["objectives"] for leg in legs], [["mcom 3", "mcom 4"]])
+        self.assertEqual(autoroads.plan(layout, {"stage 2"})[0], [])
+
+    def test_new_road_is_linked(self):
+        layout = self._rush(MapData({1: _road(1, [(x, 0) for x in range(0, 101, 5)])}))
+        index, links = layout.add([[100.0, 0.0, 3.0, 3], [100.0, 0.0, 50.0, 3]], ["mcom 3", "mcom 4"])
+        self.assertEqual(links, [(1, (1, 21))])
+        self.assertEqual(layout.data.paths[1].nodes[-1].links, [(index, 1)])
+
+    def test_following_stages_get_a_link(self):
+        first, second = _road(1, [(x, 0) for x in range(0, 101, 5)]), _road(2, [(50, z) for z in range(2, 101, 5)])
+        third = _road(3, [(x, 40) for x in range(80, 201, 5)])
+        first.nodes[0].data["Objectives"] = ["mcom 1", "mcom 2"]
+        second.nodes[0].data["Objectives"] = ["mcom 3", "mcom 4"]
+        third.nodes[0].data["Objectives"] = ["mcom 1", "mcom 2"]
+        data = MapData({1: first, 2: second, 3: third})
+        added, waiting = autoroads.link_stages(data)
+        self.assertEqual(added, [((1, 11), (2, 1))])
+        # 30 m from the road of stage 2, 40 m from the one of its own stage: no way on.
+        self.assertEqual(waiting, [3])
+        self.assertEqual(autoroads.link_stages(data)[0], [])
+        layout = self._rush(data)
+        join = [leg for leg in autoroads.plan(layout)[0] if leg.get("exact")]
+        self.assertEqual([(leg["from"][0], leg["to"][0]) for leg in join], [(80.0, 50.0)])
+
+    def test_failed_drive_ends(self):
+        layout = self._rush()
+        server = object()
+        calls = []
+        original = roads.drive_route
+        roads.drive_route = lambda *args, **more: calls.append(args[4]) or (None, None)
+        try:
+            driven = autoroads.drive(server, layout, lambda name, near: None, log=lambda message: None)
+        finally:
+            roads.drive_route = original
+        self.assertEqual([leg["path"] for leg in driven], [None, None])
+        self.assertEqual(calls, [1, 2, 1, 2])
 
 
 if __name__ == "__main__":

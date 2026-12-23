@@ -34,7 +34,7 @@ from pathlib import Path
 
 from ..backups import backup
 from ..paths.mapfile import MapData
-from . import check, connect, lint, navpaths, navzones, record, roads
+from . import autoroads, check, connect, lint, navpaths, navzones, record, roads
 from .report import build_report
 from .store import load
 
@@ -370,6 +370,8 @@ def command_run(options) -> int:
     args: dict = {"budgetMs": options.budget_ms}
     if options.parts:
         args["parts"] = options.parts.split(",")
+    if options.arena:
+        args["arena"] = True
     if options.area_step:
         args["areaStep"] = options.area_step
     if options.area_layers:
@@ -787,6 +789,54 @@ def command_roads(options) -> int:
     return 0 if found else 1
 
 
+def command_autoroads(options) -> int:
+    """Vehicle paths for layouts whose vehicles have no road (autoroads.py): planned over the roads of the other layouts of
+    the level, driven by bots; --write adds them."""
+    names = [Path(name).name.split(".")[0] for name in options.maps]
+    if not names:
+        names = sorted(file.stem for file in options.mapfiles.glob("*.map") if file.stem.endswith(autoroads.MODES))
+    if options.links:
+        names = [name for name in names if "Rush" in name]
+    server = None if options.plan or options.links else Server(options.server)
+    failed = 0
+    for name in names:
+        layout = autoroads.Layout(name, options.mapfiles, options.census, options.navzones)
+        legs, notes = ([], []) if options.links else autoroads.plan(layout)
+        # Rush: links where the roads of two stages cross, nothing to drive for them.
+        links = autoroads.link_stages(layout.data)[0] if "Rush" in layout.mode else []
+        if links:
+            print(f"{name}: {len(links)} links between the roads of following stages"
+                  + (" written" if options.write and not options.plan else " missing"), flush=True)
+            if options.write and not options.plan:
+                layout.data.save(options.mapfiles / f"{name}.map")
+        if options.links or (not legs and not (notes and options.maps)):
+            continue
+        print(f"{name}: {len(legs)} roads missing" + ("" if options.plan else f", driven in {layout.drive_mode()} with "
+                                                     f"{' and '.join(layout.test_vehicles())}"), flush=True)
+        for leg in legs:
+            print(f"  {leg['what']}: {leg['metres']} m, {[round(c) for c in leg['from']]} -> {[round(c) for c in leg['to']]}")
+        for note in notes:
+            print(f"  not possible: {note}")
+        if server is None or not legs:
+            continue
+        switch_level(server, layout.level, layout.drive_mode())
+        settings = quiet_bots(server)
+        try:
+            _ensure_bot(server)
+            driven = autoroads.drive(server, layout, lambda n, p: _pick_vehicle(server, n, p),
+                                     log=lambda message: print(f"  {message}", flush=True),
+                                     save=(lambda: layout.data.save(options.mapfiles / f"{name}.map")) if options.write else None)
+        finally:
+            restore_bots(server, settings)
+        paths = [leg["path"] for leg in driven if leg["path"] is not None]
+        failed += len(driven) - len(paths)
+        print(f"{name}: {len(paths)}/{len(driven)} roads driven"
+              + "".join(f"\n  failed: {leg['what']}" for leg in driven if leg["path"] is None), flush=True)
+        if paths and options.write:
+            print(f"  vehicle paths {paths} written; next: census navpaths {name} --write --db ../../mod.db", flush=True)
+    return 1 if failed else 0
+
+
 def _position(text: str) -> list[float]:
     values = [float(value) for value in text.replace(" ", "").split(",")]
     if len(values) != 3:
@@ -943,6 +993,8 @@ def main() -> int:
     run.add_argument("--restart-command", metavar="CMD",
                      help="shell-command that starts the game-server again after a crash (the level is tried again)")
     run.add_argument("--parts", help="entities,nodes,areas (default: all)")
+    run.add_argument("--arena", action="store_true",
+                     help="capture the flag: mesh of the whole combat area, as in a deathmatch")
     run.add_argument("--budget-ms", type=float, default=20.0,
                      help="ms of raycasts per update of the server (100k raycasts/s at most, from about 20 ms)")
     run.add_argument("--area-step", type=float, help="cell-size of the grids around the objectives (default 0.5)")
@@ -1013,6 +1065,19 @@ def main() -> int:
     roadss.add_argument("--server", default="http://127.0.0.1:8765", help="address of the debug-server")
     roadss.add_argument("--mapfiles", type=Path, default=MAPFILES)
     roadss.set_defaults(handler=command_roads)
+
+    autos = commands.add_parser("autoroads", help="the vehicle paths a layout misses, planned over the roads of the other "
+                                "layouts of the level and driven by bots (autoroads.py)")
+    autos.add_argument("maps", nargs="*", help="<Level>_<Mode> (default: all layouts with vehicles)")
+    autos.add_argument("--plan", action="store_true", help="only list what is missing (no game needed)")
+    autos.add_argument("--links", action="store_true", help="only the links between the roads of following rush stages "
+                       "(no game needed)")
+    autos.add_argument("--write", action="store_true", help="add the driven roads to the waypoint-files")
+    autos.add_argument("--server", default="http://127.0.0.1:8765", help="address of the debug-server")
+    autos.add_argument("--mapfiles", type=Path, default=MAPFILES)
+    autos.add_argument("--navzones", type=Path, default=NAVZONES)
+    autos.add_argument("--census", type=Path, default=CENSUS)
+    autos.set_defaults(handler=command_autoroads)
 
     connects = commands.add_parser("connect", help="record the paths of a level with bots: ways between the islands "
                                    "of the mesh (connect.py)")

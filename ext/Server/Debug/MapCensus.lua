@@ -61,6 +61,7 @@ local ARENA_BORDER = 2.0          -- Deathmatch: the mesh ends this far inside o
 local ARENA_SPAWNS = 0.7          -- The combat area must hold this share of the spawns, else it's another shape,
 local ARENA_PATHS = 0.9           -- ...and this share of the recorded waypoints on foot.
 local ARENA_DISC_RADIUS = 15.0    -- A level without such a shape (XP1): discs of this radius around the spawns and...
+local ARENA_RUSH_RADIUS = 30.0   -- Rush with a wide mesh (census run --arena): discs of this radius along the paths.
 local ARENA_DISC_STEP = 9.0       -- ...along the recorded foot paths, about this far apart...
 local ARENA_SPAWN_RANGE = 100.0   -- ...and from a spawn to the closest path, if it isn't further away than this.
 local AREA_CORRIDOR_RADIUS = 5.0  -- Corridors along the foot paths outside of the other areas: discs of this radius...
@@ -1476,11 +1477,9 @@ local HUB_FUNCTION_WORDS = { 'vehicle', 'beacon', 'interact' }
 
 ---Whether the path is one the cut turns into navigation paths: walked on foot, no actions, not the way to a vehicle,
 ---a beacon or an MCOM to arm.
----@param p_Waypoints Waypoint[]
----@return boolean
-local function _IsFootPath(p_Waypoints)
+local function _IsFootPath(p_Waypoints, p_Cut)
 	local s_Data = p_Waypoints[1] and p_Waypoints[1].Data or {}
-	if s_Data.Vehicles ~= nil or s_Data.Nav ~= nil then
+	if s_Data.Vehicles ~= nil or (s_Data.Nav ~= nil and not p_Cut) then
 		return false
 	end
 	for _, l_Name in ipairs(s_Data.Objectives or {}) do
@@ -1733,8 +1732,10 @@ end
 
 ---Deathmatch on a level without a shape around its spawns (_ArenaArea): what is close to the recorded foot paths and to
 ---the spawns, as one area. The paths were walked inside of the combat area. nil without spawns or paths.
+---@param p_Radius number of the discs
+---@param p_Cut boolean|nil also along the paths that were cut at the mesh (census navpaths)
 ---@return table|nil
-local function _ArenaDiscs()
+local function _ArenaDiscs(p_Radius, p_Cut)
 	local s_Positions = _SpawnPositions()
 	local s_Discs = {}
 	local s_Spawns = {}
@@ -1750,14 +1751,14 @@ local function _ArenaDiscs()
 				return
 			end
 		end
-		s_Discs[#s_Discs + 1] = { _Round(p_Position.x), _Round(p_Position.z), ARENA_DISC_RADIUS }
+		s_Discs[#s_Discs + 1] = { _Round(p_Position.x), _Round(p_Position.z), p_Radius }
 		s_MinX, s_MaxX = math.min(s_MinX, p_Position.x), math.max(s_MaxX, p_Position.x)
 		s_MinZ, s_MaxZ = math.min(s_MinZ, p_Position.z), math.max(s_MaxZ, p_Position.z)
 	end
 
 	local s_Paths = 0
 	for _, l_Waypoints in pairs(m_NodeCollection:GetPaths() or {}) do
-		if #l_Waypoints >= 2 and _IsFootPath(l_Waypoints) then
+		if #l_Waypoints >= 2 and _IsFootPath(l_Waypoints, p_Cut) then
 			s_Paths = s_Paths + 1
 			for l_Index = 1, #l_Waypoints do
 				_Add(l_Waypoints[l_Index].Position)
@@ -1792,7 +1793,7 @@ local function _ArenaDiscs()
 		name = 'arena',
 		kind = 'spawn',
 		center = Vec3((s_MinX + s_MaxX) / 2, (s_Low + s_High) / 2, (s_MinZ + s_MaxZ) / 2),
-		radius = math.sqrt((s_MaxX - s_MinX) ^ 2 + (s_MaxZ - s_MinZ) ^ 2) / 2 + ARENA_DISC_RADIUS,
+		radius = math.sqrt((s_MaxX - s_MinX) ^ 2 + (s_MaxZ - s_MinZ) ^ 2) / 2 + p_Radius,
 		discs = s_Discs,
 		spawns = s_Spawns,
 		top = s_High + AREA_UP,
@@ -1809,8 +1810,17 @@ function CensusTask:_StartAreas()
 		return
 	end
 	local s_Deathmatch = Globals.IsTdm or Globals.IsSdm or Globals.IsGm or Globals.IsScavenger
-	local s_Arena = s_Deathmatch and self.Args.arena ~= false and #self.Areas == 0
-		and (_ArenaArea() or _ArenaDiscs()) or nil
+	-- Capture the flag: only on request (census run --arena), besides the bases.
+	local s_Wanted = s_Deathmatch and self.Args.arena ~= false and #self.Areas == 0
+		or Globals.IsCtf and self.Args.arena == true
+	local s_Arena = s_Wanted
+		and (_ArenaArea() or _ArenaDiscs(ARENA_DISC_RADIUS)) or nil
+	-- Rush: a wide mesh along the paths, on request as well. The combat area grows with the stages, there is no shape of
+	-- all of it; the spawns keep their own areas.
+	local s_Wide = Globals.IsRush and self.Args.arena == true and _ArenaDiscs(ARENA_RUSH_RADIUS, true) or nil
+	if s_Wide ~= nil then
+		self.Areas[#self.Areas + 1] = s_Wide
+	end
 	if s_Arena ~= nil then
 		self.Areas[#self.Areas + 1] = s_Arena
 	elseif self.Args.spawns ~= false then
