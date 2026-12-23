@@ -5,7 +5,9 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 ## To do
 
 - [ ] Rush: the weak levels MP_018, XP5_003, XP3_Valley, MP_007 (P0): two tries without a gain, see below
-- [ ] `mod.db` out of the normal commits (R1)
+- [ ] Rank all layouts by how well the bots get around, repair the worst spots with bot-recorded paths
+- [ ] Tank Superiority, first XP3_Alborz (the way out of the US base)
+- [ ] Capture the Flag: vehicles and captures (branch `ctf-roads`)
 
 ## Tried, not taken over
 
@@ -13,6 +15,10 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
   branch `conquest-flanks`.
 - Rush: attackers wait for each other before the MCOM (branch `rush-gather`).
 - Rush: attackers avoid the paths where their team was killed lately (branch `rush-routes`).
+
+## Later
+
+- `mod.db` out of the normal commits (R1): stays in for now (2026-12-23), `tools/build_mod_db.py` is ready for it.
 
 ## Done
 
