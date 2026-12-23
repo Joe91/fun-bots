@@ -5,7 +5,6 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 ## To do
 
 - [ ] Rush: the weak levels MP_018, XP5_003, XP3_Valley, MP_007 (P0): two tries without a gain, see below
-- [ ] Engineers get out and repair their own vehicle (P11)
 - [ ] `mod.db` out of the normal commits (R1)
 
 ## Tried, not taken over
@@ -17,6 +16,7 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 
 ## Done
 
+- [x] Engineers get out and repair their own tank or IFV when it is calm (P11)
 - [x] Debug-bridge: own permission (`DebugBridge`), commands only with the secret of the debug-server (X1)
 - [x] Drivers and helicopters wait for a real player who runs for the vehicle, bots leave them the empty ones (tested
       with bots as stand-in, not yet with a real player)

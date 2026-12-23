@@ -101,6 +101,9 @@ edge (52-162 s a round): it needs another landing, found with a drive test. MP_0
 damaged vehicle that stands (XP3_Alborz conquest small: never within 15 m, 3 s within 50 m in a round), so a repair by
 the engineers around doesn't work. What would: the engineer in the vehicle gets out when it is damaged and no target is
 near, repairs it (by the entity, the vehicle is empty then) and gets back in.
+Done 2026-12-23 (`Bot:_CheckOwnRepair`): below 75 % health, 4 s without a hit or a target, no enemy within 35 m. Six
+rounds of 4.5 min on four conquest large levels: 4 repairs, 3 of them to 97-98 % in 6-9 s and back in, one bot killed
+meanwhile. Rare, because damaged vehicles are mostly in a fight until they are destroyed: 7 calm moments in 20 cases.
 
 **P4. Connections with a single way. Low, S each (in game).** MP_007 Rush spawn 6 ↔ spawn us 3 (paths 39/5),
 mcom 2 ↔ spawn us 3, mcom 1 ↔ spawn 5; XP3_Valley Rush mcom 2 ↔ spawn ru 8 (path 38); MP_012 Squad Rush, the way

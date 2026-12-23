@@ -307,6 +307,11 @@ function Bot:__init(p_Player)
 	self._JetAbortAttackActive = false
 	self._JetTakeoffActive = false
 	self._ExitVehicleHealth = 0.0
+	-- The vehicle it got out of to repair it (_CheckOwnRepair).
+	---@type ControllableEntity|nil
+	self._OwnRepairEntity = nil
+	self._OwnRepairSoldierHealth = 0.0
+	self._NextOwnRepair = 0.0
 	-- When a passenger checks next whether it can get out here (_CheckShouldExitVehicleIfPassenger).
 	self._PassengerExitCheck = 0.0
 	self._LastVehicleHealth = 0.0
@@ -519,6 +524,10 @@ function Bot:_CheckForVehicleActions(p_DeltaTime, p_AttackActive)
 		end
 	end
 
+	if s_InVehicle and not p_AttackActive then
+		self:_CheckOwnRepair(s_VehicleEntity)
+	end
+
 	self:_CheckShouldExitVehicleIfPassenger(s_VehicleEntity, s_OnVehicle)
 
 	if m_Vehicles:IsVehicleType(self.m_ActiveVehicle, VehicleTypes.MobileArtillery)
@@ -551,7 +560,9 @@ function Bot:_CheckForVehicleActions(p_DeltaTime, p_AttackActive)
 			self._VehicleSeatTimer = 0
 
 			if s_InVehicle and self.m_ActiveVehicle.Type ~= VehicleTypes.Gunship then -- In vehicle.
-				for l_SeatIndex = 0, self.m_Player.controlledEntryId do
+				-- Not the seat of the driver who repairs it.
+				local s_First = g_GameDirector:IsRepairedByOther(s_VehicleEntity, self.m_Id) and 1 or 0
+				for l_SeatIndex = s_First, self.m_Player.controlledEntryId do
 					if s_VehicleEntity:GetPlayerInEntry(l_SeatIndex) == nil then
 						-- Better seat available → switch seats.
 						m_Logger:Write('switch to better seat')

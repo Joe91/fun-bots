@@ -1,6 +1,109 @@
 ---@type NodeCollection
 local m_NodeCollection = require('NodeCollection')
 
+---@type Vehicles
+local m_Vehicles = require('Vehicles')
+---@type DebugBridge
+local m_DebugBridge = require('Debug/DebugBridge')
+
+-- An engineer who drives a tank or an IFV gets out and repairs it: below this share of its health, when it wasn't hit and
+-- the bot saw no target for REPAIR_QUIET seconds, no enemy is within REPAIR_ENEMY_RANGE metres and it stands. Next try
+-- after REPAIR_COOLDOWN seconds. REPAIR_DONE: share of the health it is done at.
+local REPAIR_BELOW = 0.75
+local REPAIR_QUIET = 4.0
+local REPAIR_ENEMY_RANGE = 35.0
+local REPAIR_COOLDOWN = 45.0
+local REPAIR_DONE = 0.97
+local REPAIR_MAX_SPEED = 0.5
+
+---The driver of a damaged vehicle: stops, then gets out to repair it (see REPAIR_BELOW).
+---@param p_Vehicle ControllableEntity
+function Bot:_CheckOwnRepair(p_Vehicle)
+	if self.m_Kit ~= BotKits.Engineer or self.m_Player.controlledEntryId ~= 0 or self._ExitVehicleActive
+		or not m_Vehicles:IsArmoredVehicleType(m_Vehicles:VehicleType(self.m_ActiveVehicle)) then
+		return
+	end
+	local s_Now = SharedUtils:GetTime()
+	local s_Physics = PhysicsEntity(p_Vehicle)
+	local s_Health = s_Physics.internalHealth
+	local s_Known = g_GameDirector:NoteVehicleHealth(p_Vehicle, s_Health)
+	if s_Health >= s_Known.Full * REPAIR_BELOW or s_Now - s_Known.HitTime < REPAIR_QUIET
+		or self.m_StateTimer < REPAIR_QUIET or s_Now < (self._NextOwnRepair or 0.0) then
+		return
+	end
+	local s_Position = p_Vehicle.transform.trans
+	local s_Players = PlayerManager:GetPlayers()
+	for l_Index = 1, #s_Players do
+		local l_Player = s_Players[l_Index]
+		if l_Player.teamId ~= self.m_Player.teamId and l_Player.soldier ~= nil
+			and l_Player.soldier.worldTransform.trans:Distance(s_Position) < REPAIR_ENEMY_RANGE then
+			return
+		end
+	end
+	-- Stop first.
+	if s_Physics.velocity.magnitude > REPAIR_MAX_SPEED then
+		self._VehicleWaitTimer = math.max(self._VehicleWaitTimer, 1.0)
+		return
+	end
+	self._NextOwnRepair = s_Now + REPAIR_COOLDOWN
+	self._OwnRepairEntity = p_Vehicle
+	g_GameDirector:SetRepairedBy(p_Vehicle, self.m_Id)
+	if m_DebugBridge.m_Enabled then
+		m_DebugBridge:Event('own_repair', { bot = self.m_Id, health = math.floor(s_Health), full = math.floor(s_Known.Full),
+			pos = DebugBridge.Vec(s_Position) })
+	end
+	self:ExitVehicle()
+end
+
+---Out of its damaged vehicle: repair it. The action for a vehicle of a player, with the bot as its own player.
+function Bot:_StartOwnRepair()
+	self._ActiveAction = BotActionFlags.RepairActive
+	self._RepairVehicleEntity = self._OwnRepairEntity
+	self._LastVehicleHealth = 0.0
+	self._OwnRepairSoldierHealth = self.m_Player.soldier.health
+	self._ShootPlayerId = self.m_Player.id
+	self._ShootPlayer = self.m_Player
+	self._ShootPlayerVehicleType = VehicleTypes.NoVehicle
+	self._ShootModeTimer = Registry.BOT.MAX_TIME_TRY_REPAIR
+end
+
+---While it repairs its own vehicle: whether to stop (repaired, or the bot is hit).
+---@param p_Health number of the vehicle
+---@return boolean
+function Bot:_OwnRepairOver(p_Health)
+	if self._OwnRepairEntity == nil then
+		return false
+	end
+	return p_Health >= g_GameDirector:NoteVehicleHealth(self._OwnRepairEntity, p_Health).Full * REPAIR_DONE
+		or self.m_Player.soldier.health < self._OwnRepairSoldierHealth - 1.0
+end
+
+---The repair of its own vehicle ended (done, hit, or no progress): back in.
+---@return boolean true if it got in
+function Bot:_EndOwnRepair()
+	local s_Entity = self._OwnRepairEntity
+	self._OwnRepairEntity = nil
+	local s_Ok, s_Position = pcall(function() return s_Entity.transform.trans:Clone() end)
+	if not s_Ok or s_Position == nil then
+		return false
+	end
+	g_GameDirector:SetRepairedBy(s_Entity, nil)
+	local s_Code = self:_EnterVehicleEntity(s_Entity, false)
+	if m_DebugBridge.m_Enabled then
+		m_DebugBridge:Event('own_repair_done', { bot = self.m_Id, health = math.floor(PhysicsEntity(s_Entity).internalHealth),
+			code = s_Code, pos = DebugBridge.Vec(s_Position) })
+	end
+	if s_Code ~= 0 then
+		return false
+	end
+	-- It stood there for the repair, no waiting for passengers.
+	self._VehicleWaitTimer = math.min(self._VehicleWaitTimer, 0.5)
+	self.m_Zone = nil
+	self._ShootWayPoints = {}
+	self:FindVehiclePath(s_Position)
+	return true
+end
+
 -- For vehicles to block missiles this fires a flare or smoke.
 ---@param p_TimeDelay number
 function Bot:FireFlareSmoke(p_TimeDelay)
@@ -21,6 +124,9 @@ function Bot:_DoExitVehicle()
 		end
 		self.m_Player:ExitVehicle(true, false)
 		self:_OnFootAgain()
+		if self._OwnRepairEntity ~= nil then
+			self:_StartOwnRepair()
+		end
 		return true
 	end
 

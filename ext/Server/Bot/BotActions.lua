@@ -44,6 +44,12 @@ end
 ---the vehicle can get destroyed or left while repairing.
 ---@return ControllableEntity|nil
 function Bot:UpdateRepairVehicleEntity()
+	-- Its own, it got out to repair it (_CheckOwnRepair).
+	if self._OwnRepairEntity ~= nil then
+		local s_Ok, s_Alive = pcall(function() return PhysicsEntity(self._OwnRepairEntity).internalHealth > 0.0 end)
+		self._RepairVehicleEntity = s_Ok and s_Alive and self._OwnRepairEntity or nil
+		return self._RepairVehicleEntity
+	end
 	local s_ShootPlayer = self._ShootPlayer
 	local s_Controllable = s_ShootPlayer ~= nil and s_ShootPlayer.soldier ~= nil and s_ShootPlayer.controlledControllable or nil
 
@@ -319,6 +325,11 @@ function Bot:_EnterVehicleEntity(p_Entity, p_PlayerIsDriver)
 	end
 
 	if g_GameDirector:IsStuckVehicle(p_Entity) then
+		return -2
+	end
+
+	-- Its driver repairs it and gets back in.
+	if not p_PlayerIsDriver and g_GameDirector:IsRepairedByOther(p_Entity, self.m_Id) then
 		return -2
 	end
 

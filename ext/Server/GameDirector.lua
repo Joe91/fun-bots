@@ -121,6 +121,9 @@ function GameDirector:RegisterVars()
 	self.m_McomTries = {}
 	-- Vehicles that got stuck with a bot driving ("vehicle <id>" -> { Position, Time }): no objective for a while.
 	self.m_StuckVehicles = {}
+	-- Health of the vehicles bots drove, and which ones their driver repairs (NoteVehicleHealth, SetRepairedBy).
+	self.m_VehicleHealth = {}
+	self.m_RepairedVehicles = {}
 	-- Whether there is a vehicle-path for a terrain (HasVehicleWay), with the paths it was found for.
 	self.m_VehicleWays = nil
 	self.m_EngineMcoms = nil
@@ -1047,6 +1050,44 @@ end
 
 -- Passengers this far from the vehicle (on the mesh to it) are waited for.
 local PASSENGER_WAIT_RANGE = 80.0
+
+-- Seconds a vehicle is kept for the bot that got out to repair it.
+local REPAIR_RESERVED = 40.0
+
+---Remembers the health of a vehicle a bot drives.
+---@param p_Entity ControllableEntity
+---@param p_Health number
+---@return { Full: number, Last: number, HitTime: number } the most it had, and when it lost some
+function GameDirector:NoteVehicleHealth(p_Entity, p_Health)
+	local s_Id = p_Entity.instanceId
+	local s_Known = self.m_VehicleHealth[s_Id]
+	if s_Known == nil then
+		s_Known = { Full = p_Health, Last = p_Health, HitTime = 0.0 }
+		self.m_VehicleHealth[s_Id] = s_Known
+	end
+	if p_Health < s_Known.Last then
+		s_Known.HitTime = SharedUtils:GetTime()
+	end
+	s_Known.Full = math.max(s_Known.Full, p_Health)
+	s_Known.Last = p_Health
+	return s_Known
+end
+
+---The bot got out to repair its vehicle (nil: it is done), no other bot takes its seat.
+---@param p_Entity ControllableEntity
+---@param p_BotId integer|nil
+function GameDirector:SetRepairedBy(p_Entity, p_BotId)
+	self.m_RepairedVehicles[p_Entity.instanceId] = p_BotId ~= nil
+		and { Bot = p_BotId, Until = SharedUtils:GetTime() + REPAIR_RESERVED } or nil
+end
+
+---@param p_Entity ControllableEntity
+---@param p_BotId integer
+---@return boolean
+function GameDirector:IsRepairedByOther(p_Entity, p_BotId)
+	local s_Repair = self.m_RepairedVehicles[p_Entity.instanceId]
+	return s_Repair ~= nil and s_Repair.Bot ~= p_BotId and s_Repair.Until > SharedUtils:GetTime()
+end
 
 -- A real player on foot this close to a vehicle, at least this fast (m/s) and at most this far off the direction to it
 -- (cosine) runs for it. The driver waits for them, a bot leaves them an empty vehicle.
@@ -3434,6 +3475,9 @@ function GameDirector:ReloadObjectives()
 	self.m_McomTries = {}
 	-- Vehicles that got stuck with a bot driving ("vehicle <id>" -> { Position, Time }): no objective for a while.
 	self.m_StuckVehicles = {}
+	-- Health of the vehicles bots drove, and which ones their driver repairs (NoteVehicleHealth, SetRepairedBy).
+	self.m_VehicleHealth = {}
+	self.m_RepairedVehicles = {}
 	-- _InitObjectives counts the stage up outside of conquest (_UpdateValidObjectives), as at the start of the round.
 	if not Globals.IsConquest then
 		self.m_RushStageCounter = self.m_RushStageCounter - 1

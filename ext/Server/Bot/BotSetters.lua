@@ -211,6 +211,7 @@ function Bot:ResetSpawnVars()
 	self._WayWaitTimer = 0.0
 	self._VehicleWaitTimer = 0.0
 	self._VehicleWaited = 0.0
+	self._OwnRepairEntity = nil
 	self._VehicleLookAroundTimer = 0.0
 	self._LookAroundYawOffset = 0.0
 	self._LookAroundYawGoal = 0.0

@@ -978,6 +978,11 @@ function Bot:UpdateNormalMovement(p_DeltaTime)
 	self._AttackModeMoveTimer = 0.0
 
 
+	-- Back into the vehicle it repaired (the attack-state ended the repair).
+	if self._OwnRepairEntity ~= nil and self:_EndOwnRepair() then
+		return
+	end
+
 	if self._FollowTargetPlayer == nil and self._RemoteWalk == nil then -- default movement
 		-- Shooting a wall in its way away (on the paths and on the mesh).
 		if self:_UpdateBreach(p_DeltaTime) then

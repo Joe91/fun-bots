@@ -197,6 +197,9 @@ local function _RepairAttackingAction(p_DeltaTime, p_Bot)
 				p_Bot._ShootModeTimer = 2.0 -- Continue for few seconds on progress.
 			end
 
+			if p_Bot:_OwnRepairOver(s_CurrentHealth) then
+				p_Bot._ShootModeTimer = 0.0
+			end
 			p_Bot._LastVehicleHealth = s_CurrentHealth
 			p_Bot._TargetPitch = 0.0
 			p_Bot._AttackModeMoveTimer = 0.0 -- Don't jump any more.
