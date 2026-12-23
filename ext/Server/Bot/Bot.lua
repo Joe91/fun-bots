@@ -255,6 +255,9 @@ function Bot:__init(p_Player)
 	self._GroundProbeTime = 0.0
 	-- Seconds the chopper still levels out and climbs (attacking too low, VehicleChopperControl).
 	self._ChopperRecoverTime = 0.0
+	-- Seconds the chopper hangs on something, and still backs off from it (VehicleChopperControl:_CheckWedged).
+	self._ChopperWedgedTime = 0.0
+	self._ChopperBackOffTime = 0.0
 	self._PassengerExitTime = nil
 	-- The point of the mesh the bot was put onto last, and when (Bot:OnDiedAfterPut).
 	self._PutOnto = nil

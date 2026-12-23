@@ -20,6 +20,18 @@ local CHOPPER_PROBE_MIN = 12.0
 local CHOPPER_PROBE_INTERVAL = 0.5
 local CHOPPER_PROBE_ABOVE = 300.0
 local CHOPPER_PROBE_DEPTH = 600.0
+-- Thin structures (chimneys, masts) fit between those rays: one ray ahead at the height of the chopper finds them, the
+-- top is measured this far behind the hit (MP_012: a Venom hung on the refinery tower at C for 75 s with 4 bots).
+local CHOPPER_OBSTACLE_RANGE = 90.0
+local CHOPPER_OBSTACLE_DEPTH = 1.5
+-- Slower than this (m/s) in the air for CHOPPER_WEDGED_TIME seconds, farther than CHOPPER_WEDGED_RANGE from its target:
+-- it hangs on something. It climbs and backs off for CHOPPER_BACK_OFF_TIME seconds.
+local CHOPPER_WEDGED_SPEED = 1.0
+local CHOPPER_WEDGED_TIME = 3.0
+local CHOPPER_WEDGED_RANGE = 15.0
+local CHOPPER_WEDGED_MIN_HEIGHT = 10.0
+local CHOPPER_BACK_OFF_TIME = 4.0
+local CHOPPER_BACK_OFF_TILT = 0.2
 -- Further below its target height than this, the chopper climbs before it flies on (little forward tilt).
 local CHOPPER_CLIMB_FIRST = 25.0
 local CHOPPER_TILT = -0.35 -- = 20 degrees
@@ -89,6 +101,7 @@ function VehicleChopperControl:UpdateMovementChopper(p_DeltaTime, p_Bot)
 		if s_Ground ~= nil then
 			s_TargetPoint.y = math.max(s_TargetPoint.y, s_Ground + CHOPPER_CLEARANCE)
 		end
+		self:_CheckWedged(p_DeltaTime, p_Bot, s_Vehicle, s_Distance)
 	end
 
 	-- don't move along paths with planes
@@ -96,6 +109,25 @@ function VehicleChopperControl:UpdateMovementChopper(p_DeltaTime, p_Bot)
 		Position = s_TargetPoint,
 	}
 	p_Bot._TargetPoint = s_Waypoint
+end
+
+---Whether the chopper hangs on something in the air: then it backs off (UpdateYawChopperPilot).
+---@param p_DeltaTime number
+---@param p_Bot Bot
+---@param p_Vehicle ControllableEntity
+---@param p_Distance number to the target (horizontal)
+function VehicleChopperControl:_CheckWedged(p_DeltaTime, p_Bot, p_Vehicle, p_Distance)
+	if p_Bot._ChopperBackOffTime > 0.0 or p_Distance < CHOPPER_WEDGED_RANGE or
+		p_Vehicle.transform.trans.y - p_Bot._ChopperStartHeight < CHOPPER_WEDGED_MIN_HEIGHT or
+		PhysicsEntity(p_Vehicle).velocity.magnitude > CHOPPER_WEDGED_SPEED then
+		p_Bot._ChopperWedgedTime = 0.0
+		return
+	end
+	p_Bot._ChopperWedgedTime = p_Bot._ChopperWedgedTime + p_DeltaTime
+	if p_Bot._ChopperWedgedTime > CHOPPER_WEDGED_TIME then
+		p_Bot._ChopperWedgedTime = 0.0
+		p_Bot._ChopperBackOffTime = CHOPPER_BACK_OFF_TIME
+	end
 end
 
 ---The highest ground under the way of the chopper the next CHOPPER_LOOKAHEAD metres towards its target, looked for every
@@ -114,6 +146,10 @@ function VehicleChopperControl:GroundAhead(p_DeltaTime, p_Bot, p_Position, p_Del
 		return p_Bot._GroundAhead
 	end
 	p_Bot._GroundProbeTime = CHOPPER_PROBE_INTERVAL
+	-- Right above the target: what was there a moment ago (it sank onto the roof or mast at the target).
+	if p_Lookahead == nil and p_Distance < CHOPPER_PROBE_MIN then
+		return p_Bot._GroundAhead
+	end
 	local s_Flags = RayCastFlags.DontCheckCharacter | RayCastFlags.DontCheckRagdoll | RayCastFlags.DontCheckWater
 	---@cast s_Flags RayCastFlags
 	local s_Highest = nil
@@ -129,6 +165,22 @@ function VehicleChopperControl:GroundAhead(p_DeltaTime, p_Bot, p_Position, p_Del
 			Vec3(s_X, p_Position.y - CHOPPER_PROBE_DEPTH, s_Z), 1, 0, s_Flags)[1]
 		if s_Hit ~= nil and (s_Highest == nil or s_Hit.position.y > s_Highest) then
 			s_Highest = s_Hit.position.y
+		end
+	end
+	if p_Lookahead == nil then
+		local s_Range = math.min(CHOPPER_OBSTACLE_RANGE, p_Distance)
+		local s_DirX, s_DirZ = p_DeltaX / p_Distance, p_DeltaZ / p_Distance
+		local s_Hit = RaycastManager:CollisionRaycast(
+			Vec3(p_Position.x + s_DirX * CHOPPER_PROBE_MIN, p_Position.y, p_Position.z + s_DirZ * CHOPPER_PROBE_MIN),
+			Vec3(p_Position.x + s_DirX * s_Range, p_Position.y, p_Position.z + s_DirZ * s_Range), 1, 0, s_Flags)[1]
+		if s_Hit ~= nil then
+			local s_X = s_Hit.position.x + s_DirX * CHOPPER_OBSTACLE_DEPTH
+			local s_Z = s_Hit.position.z + s_DirZ * CHOPPER_OBSTACLE_DEPTH
+			local s_Top = RaycastManager:CollisionRaycast(Vec3(s_X, p_Position.y + CHOPPER_PROBE_ABOVE, s_Z),
+				Vec3(s_X, p_Position.y, s_Z), 1, 0, s_Flags)[1]
+			-- Its top is thinner than the ray is off: at least over the height of the hit.
+			local s_Height = s_Top and s_Top.position.y or s_Hit.position.y
+			s_Highest = math.max(s_Highest or s_Height, s_Height)
 		end
 	end
 	p_Bot._GroundAhead = s_Highest
@@ -240,6 +292,12 @@ function VehicleChopperControl:UpdateYawChopperPilot(p_Bot, p_Attacking, p_Delta
 		s_Delta_Height = math.max(s_Delta_Height, CHOPPER_CLIMB_FIRST)
 	end
 
+	local s_BackingOff = p_Bot._ChopperBackOffTime > 0.0
+	if s_BackingOff then
+		p_Bot._ChopperBackOffTime = p_Bot._ChopperBackOffTime - p_DeltaTime
+		s_Delta_Height = math.max(s_Delta_Height, CHOPPER_CLIMB_FIRST)
+	end
+
 	local s_Output_Throttle = p_Bot._Pid_Drv_Height:Update(s_Delta_Height, p_DeltaTime, s_Height)
 	if s_Output_Throttle > 0 then
 		s_Input:SetLevel(EntryInputActionEnum.EIAThrottle, s_Output_Throttle)
@@ -252,7 +310,9 @@ function VehicleChopperControl:UpdateYawChopperPilot(p_Bot, p_Attacking, p_Delta
 	-- FORWARD: fly with a constant forward tilt (scaling it by the distance between points didn't work well). Far below
 	-- the height it has to be at (a slope ahead, just took off): mostly up first.
 	local s_Target_Tilt = s_Delta_Height > CHOPPER_CLIMB_FIRST and CHOPPER_TILT_CLIMBING or CHOPPER_TILT
-	if s_Recovering then
+	if s_BackingOff then
+		s_Target_Tilt = CHOPPER_BACK_OFF_TILT
+	elseif s_Recovering then
 		s_Target_Tilt = CHOPPER_RECOVER_TILT
 	elseif p_Attacking then
 		s_Target_Tilt = math.max(CHOPPER_ATTACK_TILT_MIN, math.min(CHOPPER_ATTACK_TILT_MAX, p_Bot._TargetPitch))

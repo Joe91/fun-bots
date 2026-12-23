@@ -256,6 +256,8 @@ function Bot:ResetSpawnVars()
 	self._GroundAhead = nil
 	self._GroundProbeTime = 0.0
 	self._ChopperRecoverTime = 0.0
+	self._ChopperWedgedTime = 0.0
+	self._ChopperBackOffTime = 0.0
 	self._PassengerExitTime = nil
 	self._LeftVehicle = nil
 	self._LeftVehicleUntil = 0.0
