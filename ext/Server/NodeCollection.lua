@@ -805,6 +805,21 @@ function NodeCollection:Loops(p_PathIndex)
 	return s_Waypoints[1].Position:Distance(s_Waypoints[#s_Waypoints].Position) <= LOOP_CLOSE
 end
 
+---Whether the path is a road for land vehicles (soldiers walk on it as well).
+---@param p_PathIndex integer
+---@return boolean
+function NodeCollection:IsLandRoad(p_PathIndex)
+	local s_Waypoints = self._WaypointsByPathIndex[p_PathIndex]
+	local s_Data = s_Waypoints ~= nil and s_Waypoints[1] ~= nil and s_Waypoints[1].Data or nil
+	local s_Kinds = s_Data ~= nil and s_Data.Vehicles or nil
+	for l_Index = 1, s_Kinds ~= nil and #s_Kinds or 0 do
+		if s_Kinds[l_Index]:lower() == 'land' then
+			return true
+		end
+	end
+	return false
+end
+
 ---@param p_PathIndex? integer
 ---@return Waypoint|boolean
 function NodeCollection:GetLast(p_PathIndex)

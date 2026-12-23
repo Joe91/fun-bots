@@ -296,8 +296,9 @@ function Bot:ResetSpawnVars()
 	self._ActiveAction = BotActionFlags.NoActionActive
 	self._KnifeWayPositions = {}
 
-	-- New side for the path-offset every life. Starts centered and fades in.
-	self.m_PathSide = nil
+	-- New lane for the path-offset every life. Starts centered and fades in.
+	self.m_PathLane = nil
+	self.m_OffsetDistance = 0.0
 	self.m_OffsetFactor = 0.0
 	self.m_OffsetCenterTimer = 0.0
 	self.m_PathOffsetCache = {}

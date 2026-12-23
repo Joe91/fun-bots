@@ -121,6 +121,23 @@ class CensusTest(unittest.TestCase):
             self.assertEqual(merge(dict(new, mode="ConquestLarge0"), file)["nodes"], {})
             self.assertEqual(merge(dict(new, parts=["entities", "nodes", "areas"]), file)["nodes"], {})
 
+    def test_unknown_part_keeps_the_file(self):
+        # A debug-server older than the mod: a census of a part it doesn't know overwrote the file with an empty one.
+        import gzip
+        import json
+        from funbots_debug.census.store import merge
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "MP_001_ConquestLarge0.json.gz"
+            old = {"level": "Levels/MP_001/MP_001", "mode": "ConquestLarge0", "parts": ["entities", "nodes", "areas"],
+                   "entities": {"mcoms": []}, "nodes": {"1": {}}, "links": [], "areas": [{"name": "a"}]}
+            with gzip.open(file, "wt", encoding="utf-8") as stream:
+                json.dump(old, stream)
+            data = merge({"level": old["level"], "mode": old["mode"], "parts": ["something"], "areas": [], "nodes": {}}, file)
+            self.assertEqual((data["areas"], data["nodes"]), (old["areas"], old["nodes"]))
+            data = merge({"level": old["level"], "mode": old["mode"], "parts": ["rooms"], "areas": [], "nodes": {},
+                          "rooms": {"1": {"left": [2], "right": [0], "sum": 1.0}}}, file)
+            self.assertEqual((data["areas"], data["rooms"]["1"]["left"]), (old["areas"], [2]))
+
     def test_out_of_area(self):
         # Each team gets the smallest shape around its HQ, the big one (aircraft) counts for nobody.
         big = {"points": [[-500, 0, -500], [500, 0, -500], [500, 0, 500], [-500, 0, 500]]}
@@ -256,6 +273,27 @@ class NavzonesTest(unittest.TestCase):
         self.assertTrue(crossings)
         for z in crossings:
             self.assertTrue(4.75 <= z <= 5.25, z)
+
+    def test_free_ground_beside_a_connection(self):
+        # From z = 2 m to 8 m in the left room, the wall at x = 10 m is on its right.
+        from funbots_debug.census import navzones
+        grid = navzones._Merged([_rooms_area(True)])
+        clearance = navzones._clearance(grid)
+
+        def widths(x):
+            a, b = (grid.by_cell[(row, round(x / 0.5))][0] for row in (4, 16))
+            return [navzones._side_width(grid, clearance, a, b, side) * navzones.WIDTH_STEP for side in (-1, 1)]
+
+        left, right = widths(7.0)
+        self.assertTrue(1.0 <= right <= 2.5, right)
+        self.assertTrue(5.0 <= left <= navzones.WIDTH_MAX, left)
+        # Right at the wall: nothing on that side, but the ground on the other one.
+        left, right = widths(9.5)
+        self.assertEqual(right, 0)
+        self.assertGreaterEqual(left, 4.0)
+        # Two digits for each straight piece, from corner to corner.
+        zone = self._build(door=True)
+        self.assertEqual(len(zone["widths"]), sum(2 * len(edge[3]) + 2 for edge in zone["edges"]))
 
     def test_connection_blocked_with_moved_corners_gets_the_census_corners(self):
         from funbots_debug.census import navzones

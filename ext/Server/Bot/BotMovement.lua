@@ -12,19 +12,31 @@ local m_NavRoutes = require('NavRoutes')
 
 
 -- >>> SMART PATH OFFSET
--- Every bot walks with a lateral offset (left, center or right) next to the recorded path.
--- - The side is chosen once per life, not per path: a new side on every path-switch made the bots cross the path.
+-- Every bot walks with a lateral offset next to the recorded path: in its lane, as on the mesh (NavZones:Lane), about a
+-- metre aside or, where the census or the mesh around the path shows more room, up to Registry.BOT.ZONE_LANES metres.
+-- - The lane is chosen once per life, not per path: a new side on every path-switch made the bots cross the path.
 -- - The offset direction comes from the path tangent over a few meters: recorded paths are noisy, and the normal of a
 --   single segment swung the offset points from one side to the other.
 -- - The offset fades in and out instead of switching on and off, so the target point never jumps sideways.
 local OFFSET_TANGENT_DISTANCE = 3.0  -- Meters of path before and after a node used for its tangent.
 local OFFSET_TANGENT_MAX_NODES = 5   -- Max nodes walked to each side for the tangent.
-local OFFSET_STEP_HEIGHT = 0.35      -- Height difference between two nodes that counts as stairs / step.
+local OFFSET_STEP_HEIGHT = 0.35      -- Height difference between two nodes that counts as stairs / step...
+local OFFSET_STEP_SLOPE = 0.35       -- ...as steep as this at least (metres per metre): on roads the nodes are 5 m apart.
 local OFFSET_FADE_IN_SPEED = 0.8     -- Offset-factor per second.
 local OFFSET_FADE_OUT_SPEED = 3.0    -- Offset-factor per second. Fast: the path ahead needs the center soon.
 local OFFSET_CENTER_TIME_STEEP = 2.0 -- Seconds to stay centered after stairs, so landings are not offset.
 local OFFSET_CENTER_TIME_OBSTACLE = 3.0
 local OFFSET_CACHE_SIZE = 4
+local OFFSET_BASE = 1.2              -- Metres aside at most where nothing is known about the room...
+local OFFSET_BASE_ROAD = 2.5         -- ...and on a road for land vehicles.
+local OFFSET_SPEED_OUT = 0.8         -- Metres per second the offset grows...
+local OFFSET_SPEED_IN = 2.5          -- ...and shrinks where the room gets less.
+local OFFSET_SWAY = 0.3              -- Share of the room a bot sways to and fro along the path...
+local OFFSET_SWAY_LENGTH = 0.25      -- ...radians per waypoint.
+
+-- waypoint -> { left, right }: the room beside it (_GetRoom), by all bots, for the mesh of this version.
+local s_Rooms = setmetatable({}, { __mode = 'k' })
+local s_RoomsVersion = nil
 
 -- Obstacle detection.
 local OBSTACLE_STANDSTILL_SPEED = 0.3  -- Horizontal m/s below which the bot counts as standing.
@@ -99,6 +111,19 @@ local function _GetPathNeighbour(p_Node, p_Step)
 	return s_Nodes[s_Index]
 end
 
+---Stairs or a step between two points of a path.
+---@param p_From Vec3
+---@param p_To Vec3
+---@return boolean
+local function _IsStep(p_From, p_To)
+	local s_Height = math.abs(p_To.y - p_From.y)
+	if s_Height <= OFFSET_STEP_HEIGHT then
+		return false
+	end
+	local s_X, s_Z = p_To.x - p_From.x, p_To.z - p_From.z
+	return s_Height > OFFSET_STEP_SLOPE * math.sqrt(s_X * s_X + s_Z * s_Z)
+end
+
 ---Walks the path from p_Node until OFFSET_TANGENT_DISTANCE is reached.
 ---@return number x, number z of the last position
 ---@return boolean true if a step / stairs was found next to the node
@@ -116,7 +141,7 @@ local function _WalkPath(p_Node, p_Step)
 		end
 
 		local s_Pos = s_Neighbour.Position
-		if i == 1 and math.abs(s_Pos.y - s_LastPos.y) > OFFSET_STEP_HEIGHT then
+		if i == 1 and _IsStep(s_LastPos, s_Pos) then
 			s_Steep = true
 		end
 
@@ -164,7 +189,7 @@ function Bot:_GetPathOffsetEntry(p_Node, p_Direction, p_FallbackNext)
 		local s_NextPos = p_FallbackNext.Position
 		s_TangentX = s_NextPos.x - s_Pos.x
 		s_TangentZ = s_NextPos.z - s_Pos.z
-		s_Steep = s_Steep or math.abs(s_NextPos.y - s_Pos.y) > OFFSET_STEP_HEIGHT
+		s_Steep = s_Steep or _IsStep(s_Pos, s_NextPos)
 	end
 
 	local s_Length = math.sqrt(s_TangentX * s_TangentX + s_TangentZ * s_TangentZ)
@@ -187,6 +212,54 @@ function Bot:_GetPathOffsetEntry(p_Node, p_Direction, p_FallbackNext)
 	end
 
 	return s_Entry
+end
+
+---How far to the left and right of a waypoint (seen along the path) there is room to walk: as the census measured it, else
+---from the mesh around it, at least OFFSET_BASE.
+---@param p_Node table
+---@return number left, number right
+local function _GetRoom(p_Node)
+	local s_Version = g_NavZones:GetVersion()
+	if s_RoomsVersion ~= s_Version then
+		s_RoomsVersion = s_Version
+		s_Rooms = setmetatable({}, { __mode = 'k' })
+	end
+	local s_Room = s_Rooms[p_Node]
+	if s_Room == nil then
+		local s_Left, s_Right = g_NavZones:PathRoom(p_Node)
+		if s_Left == nil or s_Right == nil then
+			local s_Free = math.max(g_NavZones:FreeRadius(p_Node.Position),
+				m_NodeCollection:IsLandRoad(p_Node.PathIndex) and OFFSET_BASE_ROAD or OFFSET_BASE)
+			s_Left, s_Right = s_Free, s_Free
+		end
+		s_Room = { s_Left, s_Right }
+		s_Rooms[p_Node] = s_Room
+	end
+	return s_Room[1], s_Room[2]
+end
+
+---Metres to the right (negative: left) the bot wants to walk at between two waypoints: its lane, spread over the room there
+---is at both.
+---@param p_Entry table from _GetPathOffsetEntry
+---@param p_NextEntry table
+---@param p_Lane number -1 .. 1
+---@param p_Seed number
+---@param p_Direction integer 1 = forward along the path, -1 = inverted
+---@return number
+local function _GetLaneOffset(p_Entry, p_NextEntry, p_Lane, p_Seed, p_Direction)
+	local s_Left, s_Right = OFFSET_BASE, OFFSET_BASE
+	local s_Node, s_NextNode = p_Entry.Node, p_NextEntry.Node
+	if Registry.BOT.ZONE_LANES > OFFSET_BASE and s_Node.PathIndex ~= nil and s_NextNode.PathIndex ~= nil then
+		s_Left, s_Right = _GetRoom(s_Node)
+		local s_NextLeft, s_NextRight = _GetRoom(s_NextNode)
+		s_Left = math.min(s_Left, s_NextLeft, Registry.BOT.ZONE_LANES)
+		s_Right = math.min(s_Right, s_NextRight, Registry.BOT.ZONE_LANES)
+		if p_Direction < 0 then
+			s_Left, s_Right = s_Right, s_Left
+		end
+	end
+	local s_Sway = OFFSET_SWAY * math.sin((s_Node.PointIndex or 0) * OFFSET_SWAY_LENGTH + p_Seed)
+	return (s_Left + s_Right) * (math.max(-1.0, math.min(1.0, p_Lane + s_Sway)) + 1.0) / 2.0 - s_Left
 end
 
 ---@param p_Entry table from _GetPathOffsetEntry
@@ -223,14 +296,9 @@ end
 ---@param p_NextToNextPoint table
 ---@param p_DeltaTime number
 function Bot:ApplyPathOffset(p_OriginalPoint, p_NextPoint, p_NextToNextPoint, p_DeltaTime)
-	-- Side and distance once per life.
-	if self.m_PathSide == nil then
-		self.m_PathSide = MathUtils:GetRandomInt(-1, 1)          -- -1 left, 0 center, 1 right
-		self.m_OffsetDistance = MathUtils:GetRandom(0.8, 1.2) -- meters
-	end
-
-	if self.m_PathSide == 0 then
-		return p_OriginalPoint, p_NextPoint
+	-- The lane once per life.
+	if self.m_PathLane == nil then
+		self.m_PathLane = g_NavZones:Lane(self.m_RouteSeed)
 	end
 
 	-- Action-nodes are reached exactly.
@@ -265,8 +333,14 @@ function Bot:ApplyPathOffset(p_OriginalPoint, p_NextPoint, p_NextToNextPoint, p_
 		self.m_OffsetFactor = math.max(s_TargetFactor, self.m_OffsetFactor - OFFSET_FADE_OUT_SPEED * p_DeltaTime)
 	end
 
-	-- Rounded to cm: the offset points are only rebuilt when the offset changes.
-	local s_Offset = math.floor(self.m_PathSide * self.m_OffsetDistance * self.m_OffsetFactor * 100 + 0.5) / 100
+	-- As far aside as there is room at both points, there and back in a slant.
+	local s_Wanted = _GetLaneOffset(s_Entry, s_NextEntry, self.m_PathLane, self.m_RouteSeed, s_Direction)
+	local s_Change = s_Wanted - self.m_OffsetDistance
+	local s_Speed = math.abs(s_Wanted) > math.abs(self.m_OffsetDistance) and OFFSET_SPEED_OUT or OFFSET_SPEED_IN
+	self.m_OffsetDistance = self.m_OffsetDistance + math.max(-s_Speed * p_DeltaTime, math.min(s_Speed * p_DeltaTime, s_Change))
+
+	-- In steps of 5 cm: the offset points are only rebuilt when the offset changes.
+	local s_Offset = math.floor(self.m_OffsetDistance * self.m_OffsetFactor * 20 + 0.5) / 20
 
 	return _GetOffsetPoint(s_Entry, s_Offset), _GetOffsetPoint(s_NextEntry, s_Offset)
 end

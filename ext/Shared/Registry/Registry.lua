@@ -289,6 +289,12 @@ Registry = {
 		-- Share by which a navigation path may seem longer to a bot (random per bot and life): the bots spread over
 		-- the routes to their objective instead of all taking the shortest one. 0: all take the shortest.
 		NAV_ROUTE_SPREAD = 0.25,
+		-- Metres a way over a point of the mesh seems longer while a mate walks there or did a few seconds ago (fading):
+		-- the bots go next to each other and take other ways, not one behind the other. 0: off.
+		NAV_TRAIL = 2.5,
+		-- Metres a bot walks beside the points of the mesh at most, to its own side, as far as there is room: they don't
+		-- walk in the tracks of each other. 0: all over the points.
+		ZONE_LANES = 4.0,
 		-- Deathmatch on a mesh with recorded paths (Bot:_ZoneRoam): probabilities (%) that a bot next goes to an enemy
 		-- (ROAM_HUNT), else that it walks on along the recorded paths (ROAM_RECORDED), else to any point of the arena.
 		-- ROAM_OTHER_WAYS: on the way to a point the ways off the recorded paths seem this many times as long (1: the

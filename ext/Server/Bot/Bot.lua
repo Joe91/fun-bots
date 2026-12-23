@@ -185,8 +185,8 @@ function Bot:__init(p_Player)
 	self.m_StrafeValue = 0.0
 
 	-- Path-offset (see Bot:ApplyPathOffset).
-	---@type integer|nil
-	self.m_PathSide = nil
+	---@type number|nil
+	self.m_PathLane = nil
 	self.m_OffsetDistance = 0.0
 	self.m_OffsetFactor = 0.0
 	self.m_OffsetCenterTimer = 0.0

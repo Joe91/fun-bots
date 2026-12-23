@@ -62,6 +62,8 @@ ROAD_ATTACH_HEIGHT = 3.0  # ...a waypoint of a land vehicle path (where the vehi
 STEP_HEIGHT = 0.6         # Same as report.STEP_HEIGHT: what a straight line may step up or down per cell.
 CORNER_SHIFT = 2          # Cells a corner of a way may move to where it has more room (_center_corners).
 CORNER_ROOM = 1.0         # A corner with this much room (metres, also along its lines) stays where it is.
+WIDTH_MAX = 6.0           # Metres to both sides of a connection that are checked for free ground (_widths)...
+WIDTH_STEP = 0.5          # ...in steps of this, one digit each (0 to WIDTH_MAX / WIDTH_STEP, as a letter from 10 on).
 MERGE_HEIGHT = 0.5        # Surfaces of the same cell from overlapping areas this close in height are the same.
 MESH_ONLY = ("spawn", "way")  # Kinds of areas that are no zones, only mesh (spawns, the ways from them to the targets).
 
@@ -454,6 +456,89 @@ def _zone_test(census: dict, area: dict):
 
 def _round(pos) -> list[float]:
     return [round(value, 2) for value in pos]
+
+
+def _least_clearance(grid: _Area, clearance: dict[Surface, float], a: Surface, b: Surface) -> float | None:
+    """The least clearance on the straight line from a to b, both ends included; None where a soldier can't walk it."""
+    ax, _, az = grid.pos(a)
+    bx, _, bz = grid.pos(b)
+    samples = max(1, math.ceil(math.hypot(bx - ax, bz - az) / (grid.step / 2)))
+    current = a
+    least = clearance.get(a, 0.0)
+    for index in range(1, samples + 1):
+        t = index / samples
+        cell = grid.cell_of(ax + (bx - ax) * t, az + (bz - az) * t)
+        if cell == (current[0], current[1]):
+            continue
+        y = grid.surfaces[current][0]
+        links = grid.links.get(current, [])
+        nxt = next((key for key in grid.by_cell.get(cell, [])
+                    if key in links or (abs(grid.surfaces[key][0] - y) <= STEP_HEIGHT and _diagonal(grid, current, key))),
+                   None)
+        if nxt is None:
+            return None
+        least = min(least, clearance.get(nxt, 0.0))
+        current = nxt
+    return least if current == b else None
+
+
+def _side_width(grid: _Area, clearance: dict[Surface, float], a: Surface, b: Surface, side: int) -> int:
+    """How far the whole line from a to b can be moved to one side (1: right, -1: left, seen from a) over free ground,
+    in WIDTH_STEP. Right at the wall a line touches the cells next to it, the ones farther away don't."""
+    ax, _, az = grid.pos(a)
+    bx, _, bz = grid.pos(b)
+    length = math.hypot(bx - ax, bz - az)
+    if length < grid.step:
+        return 0
+    # Right of the direction (dx, dz) is (dz, -dx).
+    nx, nz = side * (bz - az) / length * WIDTH_STEP, -side * (bx - ax) / length * WIDTH_STEP
+
+    def beside(key: Surface, x: float, z: float) -> Surface | None:
+        """The surface of the cell at x, z, on from key (a neighbour, on its floor)."""
+        cell = grid.cell_of(x, z)
+        if cell == (key[0], key[1]):
+            return key
+        for other in grid.by_cell.get(cell, []):
+            if other in grid.links.get(key, []) or (abs(grid.surfaces[other][0] - grid.surfaces[key][0]) <= STEP_HEIGHT
+                                                    and _diagonal(grid, key, other)):
+                return other
+        return None
+
+    first, second = a, b
+    steps = 0
+    for step in range(1, int(WIDTH_MAX / WIDTH_STEP) + 1):
+        first = beside(first, ax + nx * step, az + nz * step)
+        second = beside(second, bx + nx * step, bz + nz * step) if first is not None else None
+        least = _least_clearance(grid, clearance, first, second) if first is not None and second is not None else None
+        if least is None or (least <= 0.0 and steps > 0):
+            break
+        if least > 0.0:
+            steps = step
+    return steps
+
+
+def _widths(grid: _Area, clearance: dict[Surface, float], points: list, edges: list) -> str:
+    """The free ground beside each connection: two digits (left and right, seen from its first point) for each straight
+    piece of it, from corner to corner. The bots walk next to each other on it and straight over open ground
+    (NavZones.lua, _Lanes)."""
+    keys = [grid.surface_at(point[:3], 0.2) for point in points]
+    result = []
+    for edge in edges:
+        way = [keys[edge[0]], *(grid.surface_at(corner, 0.2) for corner in edge[3]), keys[edge[1]]]
+        for a, b in zip(way, way[1:]):
+            if a is None or b is None or _least_clearance(grid, clearance, a, b) is None:
+                result.append("00")
+                continue
+            for side in (-1, 1):
+                result.append("0123456789abcdefghijklmnopqrstuvwxyz"[_side_width(grid, clearance, a, b, side)])
+    return "".join(result)
+
+
+def rooms(census: dict) -> dict:
+    """What the census measured beside the waypoints (MapCensus.lua, _ProbeRoom), for the mesh file: path -> [sum of x + z
+    of its waypoints, two digits per waypoint]."""
+    return {path: [entry["sum"], "".join(f"{left}{right}" for left, right in zip(entry["left"], entry["right"]))]
+            for path, entry in (census.get("rooms") or {}).items()}
 
 
 def _network(grid: _Area, clearance: dict[Surface, float], allowed: set[Surface],
@@ -1264,6 +1349,7 @@ def build(census: dict, attach: dict | None = None, checks: dict | None = None, 
     if loose:
         soldier = _attach_loose(soldier, loose, checks)
     data.update(points=soldier["points"], edges=soldier["edges"], attach=soldier["attach"],
+                widths=_widths(grid, clearance, soldier["points"], soldier["edges"]),
                 centered=soldier.get("centered") or [],
                 stats=dict(soldier["stats"], surfaces=len(grid.surfaces)))
 
@@ -1288,6 +1374,8 @@ def build(census: dict, attach: dict | None = None, checks: dict | None = None, 
             zone["vehicleInside"] = [index for index, point in enumerate(data["vehicle"]["points"])
                                      if inside(point[0], point[2])]
         data["zones"].append(zone)
+    if census.get("rooms"):
+        data["rooms"] = rooms(census)
     # The areas that are only mesh, with their points: the paths are cut there as well (navpaths.py), the mod doesn't
     # load them.
     for area in areas:
@@ -1300,6 +1388,22 @@ def build(census: dict, attach: dict | None = None, checks: dict | None = None, 
                     entry[key] = area[key]
             data["areas"].append(entry)
     return data
+
+
+def add_ground(data: dict, census: dict) -> dict:
+    """The free ground beside the connections (_widths) and the waypoints (rooms) into a mesh as it is."""
+    areas = [area for area in census.get("areas") or [] if area.get("cells")]
+    result = {}
+    for key, value in data.items():
+        if key == "widths" and areas or key == "rooms" and census.get("rooms"):
+            continue
+        result[key] = value
+    if areas and data.get("edges"):
+        grid = _Merged(areas)
+        result["widths"] = _widths(grid, _clearance(grid), data["points"], data["edges"])
+    if census.get("rooms"):
+        result["rooms"] = rooms(census)
+    return result
 
 
 def summary(data: dict) -> str:

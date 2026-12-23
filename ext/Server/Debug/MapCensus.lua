@@ -43,6 +43,18 @@ local SEGMENT_HEIGHTS = { 0.4, 1.0, 1.6 } -- Prone, crouched, standing: rays to 
 local MIN_LINK_LENGTH = 1.0       -- Shorter links are not checked.
 local NODES_PER_EVENT = 250
 
+-- Room beside the waypoints (part "rooms"): where a soldier can walk next to the path.
+local ROOM_MAX = 6                -- Metres to each side, one step per metre.
+local ROOM_TANGENT = 3.0          -- Metres of path before and after a waypoint for its direction, as Bot:ApplyPathOffset.
+local ROOM_STEP = 0.5             -- The ground rises or falls at most this much per step...
+local ROOM_NORMAL_Y = 0.75        -- ...and is not steeper than this.
+local ROOM_BODY = 0.4             -- Room for the body beyond the step.
+local ROOM_HEIGHTS = { 0.4, 1.0, 1.6 } -- Rays to the side...
+local ROOM_AHEAD_HEIGHTS = { 0.5, 1.3 } -- ...and along the path, beside it, to the next waypoint.
+local ROOM_HEADROOM = 1.9
+local ROOM_WATER = 1.0            -- Deeper water is no ground.
+local ROOMS_PER_EVENT = 500
+
 -- Grids around the objectives.
 local AREA_MARGIN = 15.0          -- Metres around the capture-radius.
 local AREA_MCOM_RADIUS = 30.0
@@ -61,7 +73,10 @@ local ARENA_BORDER = 2.0          -- Deathmatch: the mesh ends this far inside o
 local ARENA_SPAWNS = 0.7          -- The combat area must hold this share of the spawns, else it's another shape,
 local ARENA_PATHS = 0.9           -- ...and this share of the recorded waypoints on foot.
 local ARENA_DISC_RADIUS = 15.0    -- A level without such a shape (XP1): discs of this radius around the spawns and...
-local ARENA_RUSH_RADIUS = 30.0   -- Rush with a wide mesh (census run --arena): discs of this radius along the paths.
+local ARENA_WIDE_RADIUS = 30.0    -- Rush and conquest with a wide mesh (census run --arena): discs of this radius along the
+local ARENA_WIDE_MIN = 4.0        -- paths (--arena-radius), smaller ones towards the border of the combat area, not below this.
+-- Rush: also this far to both sides of the roads for land vehicles, the attackers walk along them on open maps.
+local ARENA_ROAD_RADIUS = 15.0
 local ARENA_DISC_STEP = 9.0       -- ...along the recorded foot paths, about this far apart...
 local ARENA_SPAWN_RANGE = 100.0   -- ...and from a spawn to the closest path, if it isn't further away than this.
 local AREA_CORRIDOR_RADIUS = 5.0  -- Corridors along the foot paths outside of the other areas: discs of this radius...
@@ -797,7 +812,7 @@ end
 
 ---@param p_Bridge DebugBridge
 ---@param p_CommandId any
----@param p_Args table { parts = { "entities", "nodes", "areas" }, budgetMs, areas = { { name, kind, pos, radius } },
+---@param p_Args table { parts = { "entities", "nodes", "rooms", "areas" }, budgetMs, areas = { { name, kind, pos, radius } },
 ---                     areaMargin, mcomRadius, areaStep, areaLayers, hq = false, detailMesh = false }
 ---@return table info about the census
 function MapCensus:Start(p_Bridge, p_CommandId, p_Args)
@@ -809,7 +824,7 @@ function MapCensus:Start(p_Bridge, p_CommandId, p_Args)
 	self:Stop(p_Bridge)
 
 	local s_Parts = {}
-	local s_PartList = type(p_Args.parts) == 'table' and p_Args.parts or { 'entities', 'nodes', 'areas' }
+	local s_PartList = type(p_Args.parts) == 'table' and p_Args.parts or { 'entities', 'nodes', 'rooms', 'areas' }
 	for l_Index = 1, #s_PartList do
 		s_Parts[s_PartList[l_Index]] = true
 	end
@@ -1091,6 +1106,125 @@ function CensusTask:_UpdateNodes(p_Bridge, p_EndMs)
 			self.Point = 1
 		elseif #self.Chunk.points >= NODES_PER_EVENT then
 			self:_SendChunk(p_Bridge, false)
+		end
+	end
+	return false
+end
+
+---The direction of a path at a waypoint, over ROOM_TANGENT metres to both sides (one segment alone is noisy).
+---@return number x, number z, number length
+local function _RoomDirection(p_Nodes, p_Index, p_Loops)
+	local s_Ends = {}
+	for l_End = 1, 2 do
+		local s_Step = l_End == 1 and -1 or 1
+		local s_Position = p_Nodes[p_Index].Position
+		local s_Walked = 0.0
+		for l_Count = 1, 5 do
+			local s_Next = p_Index + s_Step * l_Count
+			if p_Loops then
+				s_Next = (s_Next - 1) % #p_Nodes + 1
+			end
+			if p_Nodes[s_Next] == nil or s_Walked >= ROOM_TANGENT then
+				break
+			end
+			s_Walked = s_Walked + s_Position:Distance(p_Nodes[s_Next].Position)
+			s_Position = p_Nodes[s_Next].Position
+		end
+		s_Ends[l_End] = s_Position
+	end
+	local s_X, s_Z = s_Ends[2].x - s_Ends[1].x, s_Ends[2].z - s_Ends[1].z
+	return s_X, s_Z, math.sqrt(s_X * s_X + s_Z * s_Z)
+end
+
+---How many metres beside a waypoint, to the left and to the right, a soldier can walk along the path: ground without a
+---step or a cliff, no wall in between, and nothing in the way to the next waypoint at the same distance.
+---@param p_Nodes Waypoint[]
+---@param p_Index integer
+---@param p_Loops boolean
+---@return integer left, integer right
+function CensusTask:_ProbeRoom(p_Nodes, p_Index, p_Loops)
+	local s_Position = p_Nodes[p_Index].Position
+	local s_X, s_Y, s_Z = s_Position.x, s_Position.y, s_Position.z
+	local s_DeltaX, s_DeltaZ, s_Length = _RoomDirection(p_Nodes, p_Index, p_Loops)
+	local s_Hit = self:_Ray(Vec3(s_X, s_Y + GROUND_UP, s_Z), Vec3(s_X, s_Y - GROUND_DOWN, s_Z))
+	if s_Length < 0.5 or s_Hit == nil then
+		return 0, 0
+	end
+	local s_Base = s_Hit.position.y
+	local s_Next = p_Nodes[p_Index + 1] or (p_Loops and p_Nodes[1]) or nil
+	local s_Rooms = { 0, 0 }
+	for l_Side = 1, 2 do
+		local s_Sign = l_Side == 1 and -1 or 1
+		-- right = (dir.z, 0, -dir.x)
+		local s_SideX, s_SideZ = s_Sign * s_DeltaZ / s_Length, -s_Sign * s_DeltaX / s_Length
+		local s_Ground = s_Base
+		for l_Step = 1, ROOM_MAX do
+			local s_StepX, s_StepZ = s_X + s_SideX * l_Step, s_Z + s_SideZ * l_Step
+			local s_Below = self:_Ray(Vec3(s_StepX, s_Ground + 1.2, s_StepZ), Vec3(s_StepX, s_Ground - 1.2, s_StepZ))
+			if s_Below == nil or math.abs(s_Below.position.y - s_Ground) > ROOM_STEP or s_Below.normal.y < ROOM_NORMAL_Y then
+				break
+			end
+			local s_StepY = s_Below.position.y
+			local s_Free = self:_Ray(Vec3(s_StepX, s_StepY + 0.2, s_StepZ), Vec3(s_StepX, s_StepY + ROOM_HEADROOM, s_StepZ)) == nil
+				and self:_Ray(Vec3(s_StepX, s_StepY + 2.0, s_StepZ), Vec3(s_StepX, s_StepY + ROOM_WATER, s_StepZ), RAY_FLAGS_WATER) == nil
+			for l_Index = 1, s_Free and #ROOM_HEIGHTS or 0 do
+				local l_Height = ROOM_HEIGHTS[l_Index]
+				if self:_Ray(Vec3(s_StepX - s_SideX, s_Ground + l_Height, s_StepZ - s_SideZ),
+						Vec3(s_StepX + s_SideX * ROOM_BODY, s_StepY + l_Height, s_StepZ + s_SideZ * ROOM_BODY)) ~= nil then
+					s_Free = false
+					break
+				end
+			end
+			for l_Index = 1, s_Free and s_Next ~= nil and #ROOM_AHEAD_HEIGHTS or 0 do
+				local l_Height = ROOM_AHEAD_HEIGHTS[l_Index]
+				local s_Ahead = s_Next.Position
+				if self:_Ray(Vec3(s_StepX, s_StepY + l_Height, s_StepZ), Vec3(s_Ahead.x + s_SideX * l_Step,
+						s_Ahead.y - s_Y + s_StepY + l_Height, s_Ahead.z + s_SideZ * l_Step)) ~= nil then
+					s_Free = false
+					break
+				end
+			end
+			if not s_Free then
+				break
+			end
+			s_Rooms[l_Side] = l_Step
+			s_Ground = s_StepY
+		end
+	end
+	return s_Rooms[1], s_Rooms[2]
+end
+
+---The room beside the waypoints of all paths soldiers walk: event census_rooms { census, path, first, left, right, sum }
+---(sum of x + z of these waypoints: whether the path is still the same).
+---@return boolean done
+function CensusTask:_UpdateRooms(p_Bridge, p_EndMs)
+	while _NowMs() < p_EndMs do
+		local s_PathIndex = self.PathIndices[self.PathSlot]
+		if s_PathIndex == nil then
+			return true
+		end
+		local s_Nodes = self.Paths[s_PathIndex] or {}
+		local s_Vehicles = s_Nodes[1] ~= nil and s_Nodes[1].Data ~= nil and s_Nodes[1].Data.Vehicles or {}
+		if #s_Nodes < 2 or (#s_Vehicles > 0 and not m_NodeCollection:IsLandRoad(s_PathIndex)) then
+			self.PathSlot = self.PathSlot + 1
+			self.Point = 1
+		else
+			self.Rooms = self.Rooms or { census = self.Census, path = s_PathIndex, first = self.Point, left = {}, right = {},
+				sum = 0.0 }
+			local s_Rooms = self.Rooms
+			local s_Slot = #s_Rooms.left + 1
+			s_Rooms.left[s_Slot], s_Rooms.right[s_Slot] = self:_ProbeRoom(s_Nodes, self.Point, m_NodeCollection:Loops(s_PathIndex))
+			s_Rooms.sum = s_Rooms.sum + s_Nodes[self.Point].Position.x + s_Nodes[self.Point].Position.z
+			self.NodeCount = self.NodeCount + 1
+			self.Point = self.Point + 1
+			if self.Point > #s_Nodes or s_Slot >= ROOMS_PER_EVENT then
+				p_Bridge:Event('census_rooms', s_Rooms)
+				self.Rooms = nil
+			end
+			if self.Point > #s_Nodes then
+				self.PathSlot = self.PathSlot + 1
+				self.Point = 1
+			end
 		end
 	end
 	return false
@@ -1652,8 +1786,9 @@ end
 ---Deathmatch: the whole combat area as one area (kind "spawn": only mesh), the bots roam all of it (Bot:_ZoneRoam).
 ---Its border is the smallest shape of the combat areas (linked, or in their layer) that holds the spawns and the recorded
 ---foot paths. nil if there is none.
+---@param p_Cut boolean|nil also the paths that were cut at the mesh (census navpaths)
 ---@return table|nil
-local function _ArenaArea()
+local function _ArenaArea(p_Cut)
 	local s_Positions = _SpawnPositions()
 	local s_CombatAreas = _CombatAreas()
 	local s_Best = nil
@@ -1662,7 +1797,7 @@ local function _ArenaArea()
 	end
 	local s_Waypoints = {}
 	for _, l_Waypoints in pairs(m_NodeCollection:GetPaths() or {}) do
-		if #l_Waypoints >= 2 and _IsFootPath(l_Waypoints) then
+		if #l_Waypoints >= 2 and _IsFootPath(l_Waypoints, p_Cut) then
 			for l_Index = 1, #l_Waypoints do
 				s_Waypoints[#s_Waypoints + 1] = l_Waypoints[l_Index].Position
 			end
@@ -1734,8 +1869,10 @@ end
 ---the spawns, as one area. The paths were walked inside of the combat area. nil without spawns or paths.
 ---@param p_Radius number of the discs
 ---@param p_Cut boolean|nil also along the paths that were cut at the mesh (census navpaths)
+---@param p_Border table[]|nil polygon of the combat area: the discs end at it
+---@param p_RoadRadius number|nil also along the roads for land vehicles, discs of this radius (soldiers walk there too)
 ---@return table|nil
-local function _ArenaDiscs(p_Radius, p_Cut)
+local function _ArenaDiscs(p_Radius, p_Cut, p_Border, p_RoadRadius)
 	local s_Positions = _SpawnPositions()
 	local s_Discs = {}
 	local s_Spawns = {}
@@ -1743,7 +1880,8 @@ local function _ArenaDiscs(p_Radius, p_Cut)
 	local s_Low, s_High = math.huge, -math.huge
 
 	---@param p_Position Vec3
-	local function _Add(p_Position)
+	---@param p_DiscRadius? number
+	local function _Add(p_Position, p_DiscRadius)
 		s_Low, s_High = math.min(s_Low, p_Position.y), math.max(s_High, p_Position.y)
 		for l_Index = 1, #s_Discs do
 			local s_DeltaX, s_DeltaZ = s_Discs[l_Index][1] - p_Position.x, s_Discs[l_Index][2] - p_Position.z
@@ -1751,7 +1889,12 @@ local function _ArenaDiscs(p_Radius, p_Cut)
 				return
 			end
 		end
-		s_Discs[#s_Discs + 1] = { _Round(p_Position.x), _Round(p_Position.z), p_Radius }
+		local s_Radius = p_DiscRadius or p_Radius
+		while p_Border ~= nil and s_Radius > ARENA_WIDE_MIN
+			and not _InPolygon(p_Border, p_Position.x, p_Position.z, s_Radius + ARENA_BORDER) do
+			s_Radius = math.max(ARENA_WIDE_MIN, s_Radius - ARENA_BORDER)
+		end
+		s_Discs[#s_Discs + 1] = { _Round(p_Position.x), _Round(p_Position.z), s_Radius }
 		s_MinX, s_MaxX = math.min(s_MinX, p_Position.x), math.max(s_MaxX, p_Position.x)
 		s_MinZ, s_MaxZ = math.min(s_MinZ, p_Position.z), math.max(s_MaxZ, p_Position.z)
 	end
@@ -1763,6 +1906,12 @@ local function _ArenaDiscs(p_Radius, p_Cut)
 			for l_Index = 1, #l_Waypoints do
 				_Add(l_Waypoints[l_Index].Position)
 			end
+		end
+	end
+	for l_Path in pairs(p_RoadRadius ~= nil and m_NodeCollection:GetPaths() or {}) do
+		local s_Waypoints = m_NodeCollection:IsLandRoad(l_Path) and m_NodeCollection:Get(nil, l_Path) or {}
+		for l_Index = 1, #s_Waypoints do
+			_Add(s_Waypoints[l_Index].Position, p_RoadRadius)
 		end
 	end
 	-- The spawns, and the way from one off the paths to the closest path (else its mesh is an island).
@@ -1815,9 +1964,14 @@ function CensusTask:_StartAreas()
 		or Globals.IsCtf and self.Args.arena == true
 	local s_Arena = s_Wanted
 		and (_ArenaArea() or _ArenaDiscs(ARENA_DISC_RADIUS)) or nil
-	-- Rush: a wide mesh along the paths, on request as well. The combat area grows with the stages, there is no shape of
-	-- all of it; the spawns keep their own areas.
-	local s_Wide = Globals.IsRush and self.Args.arena == true and _ArenaDiscs(ARENA_RUSH_RADIUS, true) or nil
+	-- The other modes with objectives: a wide mesh along the paths, on request as well. Conquest: inside of the combat
+	-- area. In rush it grows with the stages, there is no shape of all of it. The spawns keep their own areas.
+	local s_Wide = nil
+	if self.Args.arena == true and not s_Deathmatch and not Globals.IsCtf then
+		local s_Border = not Globals.IsRush and _ArenaArea(true) or nil
+		s_Wide = _ArenaDiscs(tonumber(self.Args.arenaRadius) or ARENA_WIDE_RADIUS, true, s_Border and s_Border.polygon or nil,
+			Globals.IsRush and ARENA_ROAD_RADIUS or nil)
+	end
 	if s_Wide ~= nil then
 		self.Areas[#self.Areas + 1] = s_Wide
 	end
@@ -2042,6 +2196,14 @@ function CensusTask:Update(p_Bridge)
 
 	if self.Phase == 'nodes' then
 		if not self.Parts.nodes or self:_UpdateNodes(p_Bridge, s_EndMs) then
+			self.Phase = 'rooms'
+			self:_StartNodes()
+		end
+		return false
+	end
+
+	if self.Phase == 'rooms' then
+		if not self.Parts.rooms or self:_UpdateRooms(p_Bridge, s_EndMs) then
 			self.Phase = 'areas'
 			self:_StartAreas()
 		end

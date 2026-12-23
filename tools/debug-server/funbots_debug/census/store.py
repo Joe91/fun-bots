@@ -6,6 +6,7 @@ A census file (census/<level>_<mode>.json.gz) holds:
      "entities": {capturePoints, spawns, vehicleSpawns, combatAreas, mcoms, vehicles, objectives, entityTypes, ...},
      "nodes": {"<path>": {"loops", "objectives", "vehicles", "points", "inputs", "ground", "normal", "water",
                           "ceiling", "left", "right", "next", "nextHit", "actions"}},
+     "rooms": {"<path>": {"left", "right", "sum"}},
      "links": [[path, point, path, point, [fraction | false, ...], kind | false], ...],
      "areas": [{"name", "kind", "center", "radius", "x0", "z0", "step", "columns", "rows", "layers",
                 "cells": [[cell, ...] per row]}]}
@@ -42,6 +43,8 @@ class Census:
         self.entities: dict | None = None
         self.nodes: dict[int, dict] = {}
         self.links: list[list] = []
+        # Metres a soldier can walk beside each waypoint, sum: of x + z of the waypoints.
+        self.rooms: dict[int, dict] = {}
         self.areas: dict[int, dict] = {}
         self.summary: dict | None = None
         self.error: str | None = None
@@ -67,6 +70,12 @@ class Census:
         for link in as_list(event.get("links")):
             point, other_path, other_point, fractions, kind = as_list(link)
             self.links.append([path, int(point), int(other_path), int(other_point), as_list(fractions), kind])
+
+    def add_rooms(self, event: dict) -> None:
+        entry = self.rooms.setdefault(int(event["path"]), {"left": [], "right": [], "sum": 0.0})
+        entry["left"].extend(int(value) for value in as_list(event.get("left")))
+        entry["right"].extend(int(value) for value in as_list(event.get("right")))
+        entry["sum"] = round(entry["sum"] + float(event.get("sum") or 0.0), 2)
 
     def add_area(self, event: dict) -> dict:
         area = {key: event.get(key) for key in ("name", "kind", "center", "radius", "x0", "z0", "step", "columns",
@@ -116,20 +125,22 @@ class Census:
             "entities": self.entities or {},
             "nodes": {str(path): entry for path, entry in sorted(self.nodes.items())},
             "links": self.links,
+            "rooms": {str(path): entry for path, entry in sorted(self.rooms.items())},
             "areas": [area for _, area in sorted(self.areas.items())],
             "zones": self.zones,
         }
 
 
-PARTS = ("entities", "nodes", "areas")
+PARTS = ("entities", "nodes", "rooms", "areas")
 
 
 def merge(data: dict, file: Path) -> dict:
     """A census of some parts only (--parts areas): the other parts from the census file there is, if it is of the same
     level. The census of the paths stays the one of the paths as recorded (taken before the cut), the grids are made
     again (more floors per cell)."""
+    # Also with a part this version doesn't know (a debug-server older than the mod): nothing of the old file gets lost.
     parts = [part for part in as_list(data.get("parts")) if part in PARTS]
-    if not parts or set(parts) == set(PARTS) or not file.is_file():
+    if set(parts) == set(PARTS) or not file.is_file():
         return data
     try:
         with gzip.open(file, "rt", encoding="utf-8") as stream:
@@ -144,6 +155,8 @@ def merge(data: dict, file: Path) -> dict:
     if "nodes" not in parts:
         merged["nodes"] = old.get("nodes") or {}
         merged["links"] = old.get("links") or []
+    if "rooms" not in parts:
+        merged["rooms"] = old.get("rooms") or {}
     if "areas" not in parts:
         merged["areas"] = old.get("areas") or []
     # The capture zones: measured again, else as measured before (the zone probe found nobody this time).
@@ -183,6 +196,8 @@ class CensusStore:
             census.entities = as_dict(event.get("data"))
         elif kind == "census_nodes":
             census.add_nodes(event)
+        elif kind == "census_rooms":
+            census.add_rooms(event)
         elif kind == "census_area":
             census.add_area(event)
         elif kind == "census_area_row":

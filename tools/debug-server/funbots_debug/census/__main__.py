@@ -372,6 +372,8 @@ def command_run(options) -> int:
         args["parts"] = options.parts.split(",")
     if options.arena:
         args["arena"] = True
+    if options.arena_radius:
+        args["arenaRadius"] = options.arena_radius
     if options.area_step:
         args["areaStep"] = options.area_step
     if options.area_layers:
@@ -546,6 +548,26 @@ def command_check(options) -> int:
         restore_bots(server, settings)
         print("the bots fight and take vehicles again, they spawn again with the next level")
     return 1 if failed else 0
+
+
+def command_ground(options) -> int:
+    """census ground: widths and rooms into navzones/<map>.json, nothing else changes."""
+    for name in options.maps:
+        file = options.navzones / f"{name}.json"
+        census_file = options.census / f"{name}.json.gz"
+        if not file.is_file() or not census_file.is_file():
+            print(f"{name}: no mesh or no census", file=sys.stderr)
+            continue
+        data = navzones.add_ground(json.loads(file.read_text(encoding="utf-8")), load(census_file))
+        digits = [int(digit, 36) * navzones.WIDTH_STEP for digit in data.get("widths") or ""]
+        both = sorted(a + b for a, b in zip(digits[::2], digits[1::2]))
+        beside = sorted(int(entry[1][i]) + int(entry[1][i + 1]) for entry in (data.get("rooms") or {}).values()
+                        for i in range(0, len(entry[1]), 2))
+        print(f"{name}: free ground beside the connections {both[len(both) // 2] if both else '-'} m, beside the waypoints "
+              f"{beside[len(beside) // 2] if beside else '-'} m (median, both sides)")
+        if options.write:
+            navzones.save(data, file)
+    return 0
 
 
 def command_navpaths(options) -> int:
@@ -995,9 +1017,11 @@ def main() -> int:
     run.add_argument("--apply", action="store_true", help="send the zone networks to the mod and save them")
     run.add_argument("--restart-command", metavar="CMD",
                      help="shell-command that starts the game-server again after a crash (the level is tried again)")
-    run.add_argument("--parts", help="entities,nodes,areas (default: all)")
+    run.add_argument("--parts", help="entities,nodes,rooms,areas (default: all)")
     run.add_argument("--arena", action="store_true",
-                     help="capture the flag: mesh of the whole combat area, as in a deathmatch")
+                     help="capture the flag: mesh of the whole combat area, as in a deathmatch; rush, conquest: a wide mesh "
+                          "along the paths")
+    run.add_argument("--arena-radius", type=float, help="metres to each side of the paths (default 30)")
     run.add_argument("--budget-ms", type=float, default=20.0,
                      help="ms of raycasts per update of the server (100k raycasts/s at most, from about 20 ms)")
     run.add_argument("--area-step", type=float, help="cell-size of the grids around the objectives (default 0.5)")
@@ -1049,6 +1073,14 @@ def main() -> int:
     paths.add_argument("--db", type=Path, metavar="MOD_DB", help="with --write: also into the tables of this mod.db")
     paths.add_argument("-v", "--verbose", action="store_true", help="list the dropped paths")
     paths.set_defaults(handler=command_navpaths)
+
+    grounds = commands.add_parser("ground", help="the free ground beside the ways into the meshes as they are: beside their "
+                                  "connections, and beside the waypoints (census run --parts rooms)")
+    grounds.add_argument("maps", nargs="+", help="<Level>_<Mode>")
+    grounds.add_argument("--navzones", type=Path, default=NAVZONES)
+    grounds.add_argument("--census", type=Path, default=CENSUS)
+    grounds.add_argument("--write", action="store_true")
+    grounds.set_defaults(handler=command_ground)
 
     roadss = commands.add_parser("roads", help="vehicle paths from the roads of other layouts of the level, driven by "
                                  "bots (roads.py)")

@@ -935,9 +935,13 @@ function Bot:_ZoneRouteTo(p_Goal, p_Route)
 		-- Away from where its team was killed lately (not in a vehicle: the danger is on the mesh of the soldiers).
 		local s_Danger = not s_State.Vehicle and m_NavRoutes:Danger(self.m_RouteSeed, self.m_Player.teamId) or nil
 		local s_Route = p_Route or m_NavZones:Route(s_State.Zone, s_State.Point, p_Goal, self.m_RouteSeed, s_Danger,
-			self:_ZoneOtherWays())
+			self:_ZoneOtherWays(), not s_State.Vehicle and m_NavZones:GetTrail(self.m_Player.teamId) or nil)
 		if s_Route ~= nil then
-			s_State.Targets = m_NavZones:Positions(s_State.Zone, s_Route)
+			if not s_State.Vehicle then
+				m_NavZones:MarkTrail(s_State.Zone, s_Route, self.m_Player.teamId, self.m_RouteSeed)
+			end
+			s_State.Targets = m_NavZones:Positions(s_State.Zone, s_Route,
+				not s_State.Vehicle and self.m_RouteSeed or nil)
 		end
 	end
 	-- The route starts at the point of the bot: if it isn't there (spawned up to ZONE_SPAWN_RANGE away, halfway to the
@@ -1529,7 +1533,8 @@ function Bot:_ZoneSmooth(p_State, p_Target, p_TargetPoint, p_Distance, p_Reach, 
 		return p_Reach
 	end
 	local s_NextPoint = p_State.Zone.Points[s_Next.Point]
-	local s_Room = math.min(ZONE_SMOOTH_ROOM, p_TargetPoint.Clearance, s_NextPoint and s_NextPoint.Clearance or 0.0)
+	local s_Room = math.min(ZONE_SMOOTH_ROOM, p_TargetPoint.Clearance - (p_Target.Shift or 0.0),
+		s_NextPoint and s_NextPoint.Clearance - (s_Next.Shift or 0.0) or 0.0)
 	if s_Room <= p_Reach then
 		return p_Reach
 	end
@@ -1573,8 +1578,9 @@ function Bot:_ZoneInLine(p_State, p_Target, p_TargetPoint, p_Position, p_Distanc
 	if s_NextPoint == nil then
 		return false
 	end
-	local s_Radius = p_TargetPoint.Clearance * ZONE_INLINE_SHARE - ZONE_INLINE_MARGIN
-	local s_NextRadius = s_NextPoint.Clearance * ZONE_INLINE_SHARE - ZONE_INLINE_MARGIN
+	-- In a lane (NavZones _Lanes) the target lies beside its point.
+	local s_Radius = p_TargetPoint.Clearance * ZONE_INLINE_SHARE - ZONE_INLINE_MARGIN - (p_Target.Shift or 0.0)
+	local s_NextRadius = s_NextPoint.Clearance * ZONE_INLINE_SHARE - ZONE_INLINE_MARGIN - (s_Next.Shift or 0.0)
 	if s_Radius < ZONE_INLINE_MIN or s_NextRadius < ZONE_INLINE_MIN or p_Distance > s_Radius then
 		return false
 	end

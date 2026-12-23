@@ -12,6 +12,9 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 ### New features / improvements
 * **Deathmatch** (Team Deathmatch, Squad Deathmatch, Gun Master): a navigation mesh of the whole arena on all levels. Bots
   roam it freely and along the recorded paths (stairs, small passages, jumps)
+* **Soldiers no longer walk in lines**: each bot walks in its own lane, as wide as the ground beside the way allows, on
+  the mesh and next to the recorded paths and roads. Over open ground they walk straight instead of turning at every
+  point of the mesh, and they avoid the way a teammate just took
 * **Vehicles find their way**: drivers take the shortest way over the roads to their objective and stay around it. Until
   now they drove their road to and fro, with a new road only by chance at a link
 * The crossing roads of all Conquest, Conquest Assault and Tank Superiority levels are connected (on most of them the
@@ -37,11 +40,16 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * Debug-server: `census autoroads` finds the vehicle roads a layout misses, has bots drive them with a tank and a light
   vehicle and links them (`--links`: only links the crossings); `census run --arena` for a mesh of the whole area in Capture the Flag; `tools/build_mod_db.py`
   makes a mod.db from the map files and meshes
+* Debug-server: the census measures how much free ground is beside each waypoint (`census run --parts rooms`), `census
+  ground` puts it into the meshes; `census run --arena` for Rush and Conquest makes a wide mesh along the paths, in Rush
+  along the roads as well
 * Debug-bridge: own permission (`DebugBridge`), commands only with the secret of the debug-server
 * Debug-server: the census supports Capture the Flag (mesh at the flag stands) and modes of other mods with their own
   name (BFLAG); bots record longer ways between far-apart bases and a second way between them
 
 ### Bug fixes
+* Soldiers walked exactly on the recorded path wherever it went up or down a little (taken for stairs)
+* Shorter hitches on the server when the routes to the objectives are measured anew (in small pieces over many frames)
 * Conquest, Domination, Air and Tank Superiority: a round without players ends again when a team gets to its last
   ticket (the bot killed on it takes it, bots don't spawn on it; the round stuck at 1 ticket)
 * Bots in a badly damaged vehicle no longer get out almost surely: the chance (60 %) is rolled once, not every 0.7 s

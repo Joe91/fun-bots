@@ -51,6 +51,11 @@ local NO_ENTER_RANGE = 10.0
 local NO_ENTER_SOFT_COST = 30.0
 -- A field is measured anew when the mesh or the penalties changed, but at most this often (seconds).
 local FIELD_REFRESH = 5.0
+-- Steps of a search per frame while a field is built anew in the background (about 1 ms).
+local FIELD_PIECE = 150
+-- To a target with an action over the mesh alone if the way is at most this many times the straight line and some metres.
+local DIRECT_FACTOR = 1.5
+local DIRECT_SLACK = 30.0
 
 ---@class NavTarget
 ---@field Zone NavZone|nil the zone of the objective (nil: an objective with paths of its own)
@@ -101,6 +106,7 @@ local ACTION_MIN_PART = 10
 
 -- Points whose ways to the junctions are kept (_JunctionCosts), at most this many (then anew).
 local JUNCTION_COST_CACHE = 1500
+local JUNCTION_COST_BESIDE = 8.0  -- From a point this close (metres to walk) the costs are taken over.
 
 -- Metres a path seems longer for each bot of the team on it or on the way to it (_Crowd): the bots spread over the ways
 -- to their objective (the other staircase, the next street) instead of all taking the shortest one.
@@ -190,11 +196,15 @@ function NavRoutes:Clear()
 	self._Fields = {}
 	---target -> { Topology, Cost = point -> metres over the mesh alone }
 	self._MeshFields = {}
+	---the fields built anew in the background (_Rebuild)
+	self._Builds = {}
 	---team -> { Fields = target -> field, MeshFields = target -> field }: the same with the danger of the team (where
 	---its soldiers were killed lately, NavZones:GetDanger), for the bots that avoid it (_Cautious)
 	self._TeamFields = {}
 	---point -> the metres over the mesh to the junction-nodes in its part (_JunctionCosts)
 	self._JunctionCostCache = {}
+	---the ones searched, not taken from a point next to it
+	self._JunctionCostExact = {}
 	self._JunctionCostCount = 0
 	self._JunctionCostTopology = -1
 	---team -> { Time, Count = path -> bots of the team on it or on the way to it } (_Crowd)
@@ -756,9 +766,23 @@ function NavRoutes:_MeshField(p_Target, p_Team, p_Danger)
 	local s_Now = SharedUtils:GetTime()
 	local s_Known = s_Cache[p_Target]
 	if s_Known ~= nil and s_Known.Topology == s_Topology
-		and (s_Known.Danger == s_DangerVersion or s_Now - s_Known.Time < FIELD_REFRESH) then
+		and (s_Known.Danger == s_DangerVersion or s_Now - s_Known.Time < FIELD_REFRESH
+			or self:_Rebuild(s_Cache, p_Target, self._SolveMeshField, p_Danger)) then
 		return s_Known.Cost
 	end
+	s_Known = self:_SolveMeshField(p_Target, p_Danger, false)
+	s_Cache[p_Target] = s_Known
+	return s_Known.Cost
+end
+
+---@param p_Target NavTarget
+---@param p_Danger table<integer, number>|nil
+---@param p_Pieces boolean in a coroutine (_Rebuild)
+---@return table
+function NavRoutes:_SolveMeshField(p_Target, p_Danger, p_Pieces)
+	local s_Topology = m_NavZones:GetTopology()
+	local s_DangerVersion = p_Danger ~= nil and m_NavZones:GetDangerVersion() or nil
+	local s_Now = SharedUtils:GetTime()
 	local s_Mesh = m_NavZones:GetMesh()
 	---@cast s_Mesh -nil
 	local s_Cost = {}
@@ -768,7 +792,12 @@ function NavRoutes:_MeshField(p_Target, p_Team, p_Danger)
 		s_Cost[l_Point] = 0.0
 		m_Heap.Push(s_Heap, 0.0, l_Point)
 	end
+	local s_Steps = 0
 	while s_Heap.Size > 0 do
+		s_Steps = s_Steps + 1
+		if p_Pieces and s_Steps % FIELD_PIECE == 0 then
+			coroutine.yield()
+		end
 		local s_Distance, s_Current = m_Heap.Pop(s_Heap)
 		if s_Distance <= s_Cost[s_Current] then
 			local s_Neighbours = s_Mesh.Neighbours[s_Current]
@@ -782,8 +811,51 @@ function NavRoutes:_MeshField(p_Target, p_Team, p_Danger)
 			end
 		end
 	end
-	s_Cache[p_Target] = { Topology = s_Topology, Danger = s_DangerVersion, Time = s_Now, Cost = s_Cost }
-	return s_Cost
+	return { Topology = s_Topology, Danger = s_DangerVersion, Time = s_Now, Cost = s_Cost }
+end
+
+---A field is out of date (the danger or a penalty changed): builds it anew in the background, FIELD_PIECE steps per
+---frame, the bots use the old one until it is done. All at once it took up to 40 ms on a mesh of 4000 points.
+---@param p_Cache table target -> field
+---@param p_Target NavTarget
+---@param p_Solve function _SolveField or _SolveMeshField
+---@param p_Danger table<integer, number>|nil
+---@return boolean
+function NavRoutes:_Rebuild(p_Cache, p_Target, p_Solve, p_Danger)
+	local s_Known = p_Cache[p_Target]
+	if not s_Known.Building then
+		s_Known.Building = true
+		self._Builds[#self._Builds + 1] = {
+			Cache = p_Cache,
+			Target = p_Target,
+			Old = s_Known,
+			Run = coroutine.create(function() return p_Solve(self, p_Target, p_Danger, true) end),
+		}
+	end
+	return true
+end
+
+---The fields being built (_Rebuild), one piece per frame.
+function NavRoutes:OnEngineUpdate()
+	local s_Build = self._Builds[1]
+	if s_Build == nil then
+		return
+	end
+	local s_Ok, s_Field = true, nil
+	-- Not if the target was dropped or its field solved anew meanwhile.
+	if s_Build.Cache[s_Build.Target] == s_Build.Old then
+		s_Ok, s_Field = coroutine.resume(s_Build.Run)
+		if s_Ok and s_Field == nil then
+			return
+		end
+	end
+	table.remove(self._Builds, 1)
+	if not s_Ok then
+		m_Logger:Error('field: ' .. tostring(s_Field))
+		s_Build.Cache[s_Build.Target] = nil
+	elseif s_Field ~= nil then
+		s_Build.Cache[s_Build.Target] = s_Field
+	end
 end
 
 ---The metres from every point of the mesh and every node of the paths to the target, over both (given-up connections
@@ -803,9 +875,25 @@ function NavRoutes:_Field(p_Target, p_Team, p_Danger)
 	local s_Known = s_Cache[p_Target]
 	if s_Known ~= nil and ((s_Known.Topology == s_Topology and s_Known.Penalties == self._PenaltyVersion
 				and s_Known.MeshPenalties == s_MeshPenalties and s_Known.Danger == s_DangerVersion)
-			or s_Now - s_Known.Time < FIELD_REFRESH) then
+			or s_Now - s_Known.Time < FIELD_REFRESH
+			or (s_Known.Topology == s_Topology and self:_Rebuild(s_Cache, p_Target, self._SolveField, p_Danger))) then
 		return s_Known
 	end
+	s_Known = self:_SolveField(p_Target, p_Danger, false)
+	s_Cache[p_Target] = s_Known
+	return s_Known
+end
+
+---@param p_Target NavTarget
+---@param p_Danger table<integer, number>|nil
+---@param p_Pieces boolean in a coroutine (_Rebuild)
+---@return table
+function NavRoutes:_SolveField(p_Target, p_Danger, p_Pieces)
+	local s_Topology = m_NavZones:GetTopology()
+	local s_Now = SharedUtils:GetTime()
+	local s_MeshPenalties = m_NavZones:GetPenalties()
+	local s_Penalties = self._PenaltyVersion
+	local s_DangerVersion = p_Danger ~= nil and m_NavZones:GetDangerVersion() or nil
 	local s_Mesh = m_NavZones:GetMesh()
 	---@cast s_Mesh -nil
 	local s_MeshCost = {}
@@ -825,7 +913,12 @@ function NavRoutes:_Field(p_Target, p_Team, p_Danger)
 		end
 	end
 
+	local s_Steps = 0
 	while s_Heap.Size > 0 do
+		s_Steps = s_Steps + 1
+		if p_Pieces and s_Steps % FIELD_PIECE == 0 then
+			coroutine.yield()
+		end
 		local s_Cost, s_Id = m_Heap.Pop(s_Heap)
 		if s_Id > 0 then
 			if s_Cost <= s_MeshCost[s_Id] then
@@ -872,10 +965,8 @@ function NavRoutes:_Field(p_Target, p_Team, p_Danger)
 		end
 	end
 
-	local s_Field = { Topology = s_Topology, Penalties = self._PenaltyVersion, MeshPenalties = s_MeshPenalties,
+	return { Topology = s_Topology, Penalties = s_Penalties, MeshPenalties = s_MeshPenalties,
 		Danger = s_DangerVersion, Time = s_Now, Mesh = s_MeshCost, Node = s_NodeCost }
-	s_Cache[p_Target] = s_Field
-	return s_Field
 end
 
 ---The metres over the mesh from the point to the junction-nodes in its part, the way the bots walk there (given-up
@@ -886,6 +977,7 @@ function NavRoutes:_JunctionCosts(p_Point)
 	local s_Topology = m_NavZones:GetTopology()
 	if self._JunctionCostTopology ~= s_Topology or self._JunctionCostCount >= JUNCTION_COST_CACHE then
 		self._JunctionCostCache = {}
+		self._JunctionCostExact = {}
 		self._JunctionCostCount = 0
 		self._JunctionCostTopology = s_Topology
 	end
@@ -896,6 +988,26 @@ function NavRoutes:_JunctionCosts(p_Point)
 	local s_Mesh = m_NavZones:GetMesh()
 	---@cast s_Mesh -nil
 	local s_Result = {}
+	-- From a point next to it searched before: that way and the few metres in between. A search over a mesh of 4000 points
+	-- takes about 25 ms.
+	local s_Beside = s_Mesh.Neighbours[p_Point]
+	for l_Index = 1, #s_Beside do
+		local l_Edge = s_Beside[l_Index]
+		local s_Costs = self._JunctionCostExact[l_Edge.To]
+		if s_Costs ~= nil and l_Edge.Cost <= JUNCTION_COST_BESIDE and l_Edge.Penalty == 0.0
+			and not l_Edge.Removed and not l_Edge.Against and not l_Edge.OneWay then
+			for l_Node, l_Cost in pairs(s_Costs) do
+				s_Result[l_Node] = l_Cost + l_Edge.Cost
+			end
+			local s_Nodes = self._JunctionNodes[p_Point] or {}
+			for l_Own = 1, #s_Nodes do
+				s_Result[s_Nodes[l_Own]] = 0.0
+			end
+			self._JunctionCostCache[p_Point] = s_Result
+			self._JunctionCostCount = self._JunctionCostCount + 1
+			return s_Result
+		end
+	end
 	local s_Cost = { [p_Point] = 0.0 }
 	local s_Heap = m_Heap.New()
 	m_Heap.Push(s_Heap, 0.0, p_Point)
@@ -920,6 +1032,7 @@ function NavRoutes:_JunctionCosts(p_Point)
 		end
 	end
 	self._JunctionCostCache[p_Point] = s_Result
+	self._JunctionCostExact[p_Point] = s_Result
 	self._JunctionCostCount = self._JunctionCostCount + 1
 	return s_Result
 end
@@ -971,6 +1084,21 @@ function NavRoutes:Next(p_Point, p_Objective, p_Seed, p_Team, p_Avoid, p_Used)
 		return nil
 	end
 	local s_Danger = self:Danger(p_Seed, p_Team)
+	-- To a vehicle or an MCOM on the same part of the mesh and not far round: straight over the mesh, one search for this
+	-- way only. The fields below measure the ways from everywhere, for each new target (a vehicle that moved) up to 100 ms
+	-- on a mesh of 5000 points.
+	local s_Action = s_Target.Action
+	if s_Action ~= nil then
+		local s_Direct = _TargetIn(s_Target, s_Mesh.Part[p_Point], s_Action.Stand or s_Action.Position)
+		if s_Direct ~= nil then
+			local s_From, s_To = s_Mesh.Points[p_Point], s_Mesh.Points[s_Direct]
+			local s_Straight = math.sqrt((s_From.X - s_To.X) ^ 2 + (s_From.Z - s_To.Z) ^ 2)
+			local _, s_Cost = m_NavZones:Route(s_Mesh, p_Point, s_Direct, nil, s_Danger)
+			if s_Cost <= DIRECT_FACTOR * s_Straight + DIRECT_SLACK then
+				return { Zone = s_Target.Zone or m_NavZones:ZoneAtPoint(s_Direct, nil), Point = s_Direct, Action = s_Action }
+			end
+		end
+	end
 	local s_Field = self:_Field(s_Target, p_Team, s_Danger)
 	if s_Field.Mesh[p_Point] == nil then
 		return nil
@@ -1006,7 +1134,6 @@ function NavRoutes:Next(p_Point, p_Objective, p_Seed, p_Team, p_Avoid, p_Used)
 	end
 
 	-- To a vehicle, an MCOM: the point closest to it (not to the bot, that one may be behind a wall).
-	local s_Action = s_Target.Action
 	local s_Towards = s_Action ~= nil and (s_Action.Stand or s_Action.Position) or s_Mesh.Points[p_Point].Position
 	local s_Found = _TargetIn(s_Target, s_Mesh.Part[p_Point], s_Towards)
 	local s_MeshCost = self:_MeshField(s_Target, p_Team, s_Danger)[p_Point]

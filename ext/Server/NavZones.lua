@@ -14,6 +14,10 @@ NavZones = class('NavZones')
 --           (Neighbours: OneWay on the entry of the way it leads, Against on the other; searches from a point skip Against,
 --           the ones out from a target - the costs to get there - skip OneWay)
 --   attach  { { path, point, mesh-point, distance, { x, y, z }, { corner, ... } } }  junctions with the waypoints
+--   widths  two digits per straight piece of each edge, from corner to corner (base 36, half metres): the free ground to
+--           its left and right, seen from a (_Lanes)
+--   rooms   { path: [ sum, digits ] }: two digits per waypoint, the metres a soldier can walk to its left and right;
+--           sum of x + z of all its waypoints (PathRoom)
 --   vehicle { points, edges, attach }                 the mesh of the land vehicles (wide and open ground)
 --   zones   { { name, kind, center, radius, inside = { points }, vehicleInside = { vehicle-points } } }
 -- Zones overlap (rush: the bases of one stage lie at the MCOMs of another), the mesh doesn't: a zone is a view on the
@@ -126,6 +130,10 @@ function NavZones:Clear()
 	-- Where soldiers of each team were killed lately (OnKilled): team -> point -> metres the ways there cost more.
 	self._Danger = {}
 	self._DangerTime = nil
+	-- path (as a string) -> { sum, digits }, false: of other waypoints (PathRoom).
+	self._Rooms = {}
+	---@type table<integer, table<integer, NavTrail>> per team and point (MarkTrail)
+	self._Trails = {}
 	-- Counts up whenever the danger changed (NavRoutes measures the ways of the team anew then).
 	self._DangerVersion = (self._DangerVersion or 0) + 1
 	-- Counts up whenever the mesh or its junctions change (NavRoutes builds its graph anew then).
@@ -352,10 +360,19 @@ local function _ParseMesh(p_Data)
 	s_Mesh.Grid = _BuildGrid(s_Mesh.Points)
 
 	local s_Edges = p_Data.edges or {}
+	-- Of another version of the edges, or an old mesh: without.
+	local s_Pieces = 0
+	for l_Index = 1, #s_Edges do
+		s_Pieces = s_Pieces + #(s_Edges[l_Index][4] or {}) + 1
+	end
+	local s_Widths = type(p_Data.widths) == 'string' and #p_Data.widths == 2 * s_Pieces and p_Data.widths or nil
+	local s_Digit = 0
 	for l_Index = 1, #s_Edges do
 		local l_Edge = s_Edges[l_Index]
 		local s_A = math.floor(l_Edge[1]) + 1
 		local s_B = math.floor(l_Edge[2]) + 1
+		local s_FirstDigit = s_Digit
+		s_Digit = s_Digit + 2 * #(l_Edge[4] or {}) + 2
 		if s_Mesh.Points[s_A] ~= nil and s_Mesh.Points[s_B] ~= nil then
 			local s_Corners = {}
 			local s_Reversed = {}
@@ -384,11 +401,22 @@ local function _ParseMesh(p_Data)
 			-- Along the waypoints of a recorded path.
 			local s_Recorded = tonumber(l_Edge[5]) == 1
 			local s_Paths = type(l_Edge[8]) == 'table' and l_Edge[8] or nil
+			local s_Sides, s_SidesReversed = nil, nil
+			if s_Widths ~= nil then
+				s_Sides, s_SidesReversed = {}, {}
+				local s_Digits = 2 * #s_Corners + 2
+				for l_Side = 1, s_Digits do
+					s_Sides[l_Side] = (tonumber(s_Widths:sub(s_FirstDigit + l_Side, s_FirstDigit + l_Side), 36) or 0) / 2.0
+					s_SidesReversed[s_Digits + 1 - l_Side] = s_Sides[l_Side]
+				end
+			end
 			table.insert(s_Mesh.Neighbours[s_A], { To = s_B, Cost = s_Cost, Corners = s_Corners, Jumps = s_Jumps, Penalty = 0.0,
-				Recorded = s_Recorded, Paths = s_Paths, OneWay = s_OneWay == 1 or nil, Against = s_OneWay == -1 or nil })
+				Recorded = s_Recorded, Paths = s_Paths, OneWay = s_OneWay == 1 or nil, Against = s_OneWay == -1 or nil,
+				Sides = s_Sides })
 			table.insert(s_Mesh.Neighbours[s_B],
 				{ To = s_A, Cost = s_Cost, Corners = s_Reversed, Jumps = s_JumpsReversed, Penalty = 0.0,
-					Recorded = s_Recorded, Paths = s_Paths, OneWay = s_OneWay == -1 or nil, Against = s_OneWay == 1 or nil })
+					Recorded = s_Recorded, Paths = s_Paths, OneWay = s_OneWay == -1 or nil, Against = s_OneWay == 1 or nil,
+					Sides = s_SidesReversed })
 		end
 	end
 
@@ -507,6 +535,7 @@ end
 ---@param p_Data table the mesh as in the table (version 2)
 function NavZones:_Build(p_Data)
 	self._Mesh = _ParseMesh(p_Data)
+	self._Rooms = type(p_Data.rooms) == 'table' and p_Data.rooms or {}
 	if type(p_Data.vehicle) == 'table' then
 		local s_Vehicle = _ParseMesh(p_Data.vehicle)
 		if #s_Vehicle.Points > 0 then
@@ -1179,6 +1208,52 @@ local function _RegionSpread(p_Seed, p_X, p_Z)
 	return 1.0 + Registry.BOT.NAV_ROUTE_SPREAD * (s_Hash - math.floor(s_Hash))
 end
 
+-- Trails (Registry.BOT.NAV_TRAIL): a point a mate goes over makes the ways of the others there longer, for this many
+-- seconds (less and less), for this many mates at most: they come next to each other, not in the tracks of the first.
+local TRAIL_TIME = 25.0
+local TRAIL_MATES = 2
+
+---@class NavTrail
+---@field Time number seconds, of the last mate
+---@field Seed number of that mate
+---@field Mates number
+
+---A bot goes this way now.
+---@param p_Zone NavZone
+---@param p_Route integer[]
+---@param p_Team integer
+---@param p_Seed number the bot's
+function NavZones:MarkTrail(p_Zone, p_Route, p_Team, p_Seed)
+	if Registry.BOT.NAV_TRAIL <= 0.0 or p_Zone.Mesh ~= self._Mesh then
+		return
+	end
+	local s_Trail = self._Trails[p_Team]
+	if s_Trail == nil then
+		s_Trail = {}
+		self._Trails[p_Team] = s_Trail
+	end
+	local s_Now = SharedUtils:GetTime()
+	for l_Index = 2, #p_Route - 1 do
+		local s_Entry = s_Trail[p_Route[l_Index]]
+		if s_Entry == nil then
+			s_Trail[p_Route[l_Index]] = { Time = s_Now, Seed = p_Seed, Mates = 1.0 }
+		else
+			if s_Entry.Seed ~= p_Seed then
+				local s_Left = math.max(0.0, 1.0 - (s_Now - s_Entry.Time) / TRAIL_TIME)
+				s_Entry.Mates = math.min(TRAIL_MATES, s_Entry.Mates * s_Left + 1.0)
+				s_Entry.Seed = p_Seed
+			end
+			s_Entry.Time = s_Now
+		end
+	end
+end
+
+---@param p_Team integer
+---@return table<integer, NavTrail>|nil the points mates went over (MarkTrail)
+function NavZones:GetTrail(p_Team)
+	return Registry.BOT.NAV_TRAIL > 0.0 and self._Trails[p_Team] or nil
+end
+
 ---Shortest way through the network (A*).
 ---@param p_Zone NavZone
 ---@param p_From integer
@@ -1186,15 +1261,18 @@ end
 ---@param p_Seed? number the bot's: its own way among similar ones (_RegionSpread), nil: the shortest
 ---@param p_Danger? table<integer, number> metres added per point (GetDanger: where its team was killed lately)
 ---@param p_OtherWays? number how many times as long the connections off the recorded paths seem (at least 1)
+---@param p_Trail? table<integer, NavTrail> where mates went lately (GetTrail)
 ---@return integer[]|nil points from p_From to p_To
 ---@return number cost of the way (with the spread)
-function NavZones:Route(p_Zone, p_From, p_To, p_Seed, p_Danger, p_OtherWays)
+function NavZones:Route(p_Zone, p_From, p_To, p_Seed, p_Danger, p_OtherWays, p_Trail)
 	if p_From == p_To then
 		return { p_From }, 0.0
 	end
 
 	local s_Points = p_Zone.Points
 	local s_GoalX, s_GoalY, s_GoalZ = s_Points[p_To].X, s_Points[p_To].Y, s_Points[p_To].Z
+	local s_Now = p_Trail ~= nil and SharedUtils:GetTime() or 0.0
+	local s_TrailCost = Registry.BOT.NAV_TRAIL
 	local s_Costs = { [p_From] = 0.0 }
 	local s_Came = {}
 	local s_Closed = {}
@@ -1236,6 +1314,10 @@ function NavZones:Route(p_Zone, p_From, p_To, p_Seed, p_Danger, p_OtherWays)
 					local s_Cost = s_CurrentCost + s_Step + l_Edge.Penalty
 					if p_Danger ~= nil then
 						s_Cost = s_Cost + (p_Danger[s_To] or 0.0)
+					end
+					local s_Entry = p_Trail ~= nil and p_Trail[s_To] or nil
+					if s_Entry ~= nil and s_Entry.Seed ~= p_Seed and s_Now - s_Entry.Time < TRAIL_TIME then
+						s_Cost = s_Cost + s_TrailCost * s_Entry.Mates * (1.0 - (s_Now - s_Entry.Time) / TRAIL_TIME)
 					end
 					if s_Cost < (s_Costs[s_To] or math.huge) then
 						s_Costs[s_To] = s_Cost
@@ -1361,11 +1443,324 @@ function NavZones:Stroll(p_Zone, p_From, p_Stroll, p_Length, p_Seed, p_OtherWays
 	return s_Route
 end
 
+-- Lanes (Registry.BOT.ZONE_LANES): the points of the mesh lie about 5 m apart, all bots walked over the same ones, one in
+-- the tracks of the other. Each bot walks to one side of them, as far as there is free ground beside the connections
+-- (widths of the mesh). In a mesh without them: the free radius around a point is its clearance times this (measured along
+-- the grid, more than straight) less this many metres.
+local LANE_SHARE = 0.7
+local LANE_MARGIN = 0.75
+-- Not where the ground between two points rises or falls more than this (metres): stairs, ramps.
+local LANE_STEP = 0.8
+-- How much of its lane a bot sways to and fro along the way.
+local LANE_SWAY = 0.35
+local LANE_SWAY_LENGTH = 0.4
+-- With the free ground beside a connection known (widths): not where it rises or falls more than this (metres).
+local LANE_STEP_MAX = 2.0
+-- Straight ways: over at most this many points at once, moved this share of the room next to them at most.
+local STRAIGHT_POINTS = 14
+local STRAIGHT_SHARE = 0.8
+-- Metres the lane goes aside per metre along the way at most, and how often the way is rounded.
+local LANE_SLANT = 0.5
+local ROUND_PASSES = 2
+-- Metres around a waypoint the points of the mesh are looked up for the room beside it (FreeRadius).
+local LANE_SEARCH = 6.0
+
+---The lane of a bot, from its seed: -1 (left) to 1 (right).
+---@param p_Seed number
+---@return number
+function NavZones:Lane(p_Seed)
+	local s_Hash = math.sin(p_Seed * 33.7719 + 5.13) * 43758.5453
+	return 2.0 * (s_Hash - math.floor(s_Hash)) - 1.0
+end
+
+---How far beside a waypoint a soldier can walk along the path (census part "rooms"). nil: not measured, or the path was
+---changed since.
+---@param p_Waypoint Waypoint
+---@return number|nil left metres
+---@return number|nil right metres
+function NavZones:PathRoom(p_Waypoint)
+	local s_Key = tostring(p_Waypoint.PathIndex)
+	local s_Room = self._Rooms[s_Key]
+	if type(s_Room) ~= 'table' then
+		return nil, nil
+	end
+	if not s_Room.Checked then
+		local s_Waypoints = g_NodeCollection:Get(nil, p_Waypoint.PathIndex)
+		local s_Sum = 0.0
+		for l_Index = 1, #s_Waypoints do
+			s_Sum = s_Sum + s_Waypoints[l_Index].Position.x + s_Waypoints[l_Index].Position.z
+		end
+		if type(s_Room[2]) ~= 'string' or #s_Room[2] ~= 2 * #s_Waypoints
+			or math.abs(s_Sum - (tonumber(s_Room[1]) or math.huge)) > 1.0 + 0.02 * #s_Waypoints then
+			self._Rooms[s_Key] = false
+			return nil, nil
+		end
+		s_Room.Checked = true
+	end
+	local s_Digit = 2 * p_Waypoint.PointIndex
+	return tonumber(s_Room[2]:sub(s_Digit - 1, s_Digit - 1)), tonumber(s_Room[2]:sub(s_Digit, s_Digit))
+end
+
+---The free radius around a waypoint of a recorded path, from the points of the mesh around it.
+---@param p_Position Vec3
+---@return number metres, 0.0: no mesh there or no room
+function NavZones:FreeRadius(p_Position)
+	local s_Best = 0.0
+	if self._Mesh == nil then
+		return s_Best
+	end
+	local s_X, s_Y, s_Z = p_Position.x, p_Position.y, p_Position.z
+	local s_Around = _PointsAround(self._Mesh.Grid, p_Position, LANE_SEARCH)
+	for l_Entry = 1, #s_Around do
+		local s_Point = self._Mesh.Points[s_Around[l_Entry]]
+		if math.abs(s_Point.Y - s_Y) <= LANE_STEP then
+			local s_DeltaX, s_DeltaZ = s_Point.X - s_X, s_Point.Z - s_Z
+			s_Best = math.max(s_Best, s_Point.Clearance * LANE_SHARE - LANE_MARGIN
+				- math.sqrt(s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ))
+		end
+	end
+	return s_Best
+end
+
+---The height of the ground beside a point of the mesh, from its neighbour closest to that direction.
+---@param p_Zone NavZone
+---@param p_Point integer
+---@param p_X number metres from the point
+---@param p_Z number
+---@return number
+local function _HeightBeside(p_Zone, p_Point, p_X, p_Z)
+	local s_Here = p_Zone.Points[p_Point]
+	local s_Length = math.sqrt(p_X * p_X + p_Z * p_Z)
+	local s_Neighbours = p_Zone.Neighbours[p_Point]
+	local s_Best, s_Height = 0.7, s_Here.Y
+	for l_Edge = 1, #s_Neighbours do
+		local s_Point = p_Zone.Points[s_Neighbours[l_Edge].To]
+		local s_X, s_Z = s_Point.X - s_Here.X, s_Point.Z - s_Here.Z
+		local s_Distance = math.sqrt(s_X * s_X + s_Z * s_Z)
+		local s_Along = s_Distance > 0.1 and (s_X * p_X + s_Z * p_Z) / (s_Distance * s_Length) or 0.0
+		if s_Along > s_Best then
+			s_Best = s_Along
+			s_Height = s_Here.Y + (s_Point.Y - s_Here.Y) * math.min(1.0, s_Length / s_Distance)
+		end
+	end
+	return s_Height
+end
+
+---How far aside of the straight connection two points leave room: the circles of free ground around both cover it.
+---@param p_From NavZonePoint
+---@param p_To NavZonePoint
+---@return number metres
+local function _LaneRoom(p_From, p_To)
+	if math.abs(p_From.Y - p_To.Y) > LANE_STEP then
+		return 0.0
+	end
+	local s_Radius = math.min(p_From.Clearance, p_To.Clearance) * LANE_SHARE - LANE_MARGIN
+	local s_DeltaX, s_DeltaZ = p_From.X - p_To.X, p_From.Z - p_To.Z
+	local s_Square = s_Radius * s_Radius - (s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ) / 4.0
+	return s_Radius > 0.0 and s_Square > 0.0 and math.sqrt(s_Square) or 0.0
+end
+
+---The free ground beside the straight pieces of the connection between two points: left, right, left, right, ... in
+---metres. nil: not known (a mesh without the widths).
+---@param p_Zone NavZone
+---@param p_From integer
+---@param p_To integer
+---@return number[]|nil
+local function _Sides(p_Zone, p_From, p_To)
+	local s_Neighbours = p_Zone.Neighbours[p_From]
+	for l_Edge = 1, #s_Neighbours do
+		local l_Neighbour = s_Neighbours[l_Edge]
+		if l_Neighbour.To == p_To then
+			if l_Neighbour.Sides ~= nil then
+				return l_Neighbour.Sides
+			elseif #l_Neighbour.Corners == 0 then
+				local s_Room = _LaneRoom(p_Zone.Points[p_From], p_Zone.Points[p_To])
+				return { s_Room, s_Room }
+			end
+			return nil
+		end
+	end
+	return nil
+end
+
+---Whether a point of a route can be moved by this much: within the free ground beside both connections.
+---@param p_Leg table { X, Z, Left, Right }: direction and free ground of the connection
+---@param p_X number
+---@param p_Z number
+---@param p_Share number of the free ground
+---@return boolean
+local function _FitsLeg(p_Leg, p_X, p_Z, p_Share)
+	-- Metres to the right.
+	local s_Aside = p_X * p_Leg.Z - p_Z * p_Leg.X
+	return s_Aside <= p_Leg.Right * p_Share + 0.05 and -s_Aside <= p_Leg.Left * p_Share + 0.05
+end
+
+---Straight ways over open ground and the lane of the bot. The points lie about 5 m apart: a way over them turned a little
+---at each one, and all bots walked the same. A run of points with free ground beside their connections is laid on the
+---straight line between its ends, then moved to the lane of the bot, corners too (away from their wall). Not the ends of
+---the route, jumps and crouching. The route itself stays the same.
+---@param p_Zone NavZone
+---@param p_Targets { Position: Vec3, Flags: integer, Point: integer|nil, Shift: number|nil }[]
+---@param p_First integer the point the route starts at
+---@param p_Seed number the bot's
+local function _Lanes(p_Zone, p_Targets, p_First, p_Seed)
+	local s_Special = NavZoneFlags.Jump | NavZoneFlags.Crouch
+	local s_Count = #p_Targets
+	-- The points and corners, where they are walked over (0: the start), and the free ground beside the way to each from the
+	-- one before (nil: stays as it is).
+	local s_Start0 = p_Zone.Points[p_First]
+	local s_Homes, s_X, s_Z, s_Legs = { [0] = s_Start0 }, { [0] = s_Start0.X }, { [0] = s_Start0.Z }, {}
+	local s_LastPoint, s_LastTarget = p_First, 0
+	for l_Index = 1, s_Count do
+		local l_Target = p_Targets[l_Index]
+		local s_Point = l_Target.Point ~= nil and p_Zone.Points[l_Target.Point] or nil
+		s_Homes[l_Index] = s_Point or { X = l_Target.Position.x, Y = l_Target.Position.y, Z = l_Target.Position.z }
+		s_X[l_Index], s_Z[l_Index] = s_Homes[l_Index].X, s_Homes[l_Index].Z
+		if s_Point ~= nil then
+			local s_Sides = _Sides(p_Zone, s_LastPoint, l_Target.Point)
+			for l_Piece = s_LastTarget + 1, s_Sides ~= nil and l_Index or 0 do
+				---@cast s_Sides -nil
+				local s_From, s_To = s_Homes[l_Piece - 1], s_Homes[l_Piece]
+				local s_LegX, s_LegZ = s_To.X - s_From.X, s_To.Z - s_From.Z
+				local s_Length = math.sqrt(s_LegX * s_LegX + s_LegZ * s_LegZ)
+				local s_Side = 2 * (l_Piece - s_LastTarget) - 1
+				if s_Length > 0.3 and math.abs(s_To.Y - s_From.Y) <= LANE_STEP_MAX and p_Targets[l_Piece].Flags & s_Special == 0
+					and (l_Piece == 1 or p_Targets[l_Piece - 1].Flags & s_Special == 0) then
+					s_Legs[l_Piece] = { X = s_LegX / s_Length, Z = s_LegZ / s_Length,
+						Left = s_Sides[s_Side] or 0.0, Right = s_Sides[s_Side + 1] or 0.0 }
+				end
+			end
+			s_LastPoint, s_LastTarget = l_Target.Point, l_Index
+		end
+	end
+
+	-- Straight: from each end of a run as far on as the points in between can be moved onto the line.
+	local s_Start = 0
+	while s_Start < s_Count do
+		local s_End = s_Start + 1
+		local s_BestX, s_BestZ, s_BestSquare = 0.0, 0.0, 0.0
+		for l_End = s_Start + 2, math.min(s_Count, s_Start + STRAIGHT_POINTS) do
+			if s_Legs[l_End - 1] == nil or s_Legs[l_End] == nil then
+				break
+			end
+			local s_LineX, s_LineZ = s_X[l_End] - s_X[s_Start], s_Z[l_End] - s_Z[s_Start]
+			local s_Square = s_LineX * s_LineX + s_LineZ * s_LineZ
+			local s_Fits = s_Square > 1.0
+			for l_Index = s_Start + 1, l_End - 1 do
+				if not s_Fits then
+					break
+				end
+				local s_FromX, s_FromZ = s_X[l_Index] - s_X[s_Start], s_Z[l_Index] - s_Z[s_Start]
+				local s_Along = (s_FromX * s_LineX + s_FromZ * s_LineZ) / s_Square
+				local s_MoveX, s_MoveZ = s_LineX * s_Along - s_FromX, s_LineZ * s_Along - s_FromZ
+				s_Fits = s_Along > 0.0 and s_Along < 1.0 and _FitsLeg(s_Legs[l_Index], s_MoveX, s_MoveZ, STRAIGHT_SHARE)
+					and _FitsLeg(s_Legs[l_Index + 1], s_MoveX, s_MoveZ, STRAIGHT_SHARE)
+			end
+			if s_Fits then
+				s_End, s_BestX, s_BestZ, s_BestSquare = l_End, s_LineX, s_LineZ, s_Square
+			end
+		end
+		for l_Index = s_Start + 1, s_End - 1 do
+			local s_Along = ((s_X[l_Index] - s_X[s_Start]) * s_BestX + (s_Z[l_Index] - s_Z[s_Start]) * s_BestZ) / s_BestSquare
+			s_X[l_Index] = s_X[s_Start] + s_BestX * s_Along
+			s_Z[l_Index] = s_Z[s_Start] + s_BestZ * s_Along
+		end
+		s_Start = s_End
+	end
+
+	-- The lane beside the straight line, on the free ground beside both connections...
+	local s_Lane = g_NavZones:Lane(p_Seed)
+	local s_Asides, s_RightX, s_RightZ, s_Lengths = { [0] = 0.0, [s_Count] = 0.0 }, {}, {}, {}
+	for l_Index = 1, s_Count do
+		s_Asides[l_Index] = 0.0
+		local s_Leg, s_NextLeg = s_Legs[l_Index], s_Legs[l_Index + 1]
+		if s_X[l_Index] ~= nil and s_X[l_Index - 1] ~= nil then
+			local s_StepX, s_StepZ = s_X[l_Index] - s_X[l_Index - 1], s_Z[l_Index] - s_Z[l_Index - 1]
+			s_Lengths[l_Index] = math.sqrt(s_StepX * s_StepX + s_StepZ * s_StepZ)
+		end
+		if s_Leg ~= nil and s_NextLeg ~= nil then
+			local s_AlongX, s_AlongZ = s_X[l_Index + 1] - s_X[l_Index - 1], s_Z[l_Index + 1] - s_Z[l_Index - 1]
+			local s_Length = math.sqrt(s_AlongX * s_AlongX + s_AlongZ * s_AlongZ)
+			if s_Length > 1.0 then
+				s_RightX[l_Index], s_RightZ[l_Index] = s_AlongZ / s_Length, -s_AlongX / s_Length
+				local s_Wanted = math.max(-1.0, math.min(1.0, s_Lane + LANE_SWAY * math.sin(l_Index * LANE_SWAY_LENGTH + p_Seed)))
+				local s_MoveX, s_MoveZ = s_X[l_Index] - s_Homes[l_Index].X, s_Z[l_Index] - s_Homes[l_Index].Z
+				-- Spread over the free ground: along a wall on the left all of them to the right of it.
+				local s_Moved = s_MoveX * s_RightX[l_Index] + s_MoveZ * s_RightZ[l_Index]
+				local s_ToLeft = math.min(Registry.BOT.ZONE_LANES, math.max(0.0, math.min(s_Leg.Left, s_NextLeg.Left) + s_Moved))
+				local s_ToRight = math.min(Registry.BOT.ZONE_LANES, math.max(0.0, math.min(s_Leg.Right, s_NextLeg.Right) - s_Moved))
+				local s_Aside = (s_ToLeft + s_ToRight) * (s_Wanted + 1.0) / 2.0 - s_ToLeft
+				for _ = 1, 8 do
+					local s_NewX, s_NewZ = s_MoveX + s_RightX[l_Index] * s_Aside, s_MoveZ + s_RightZ[l_Index] * s_Aside
+					if math.abs(s_Aside) < 0.25 then
+						break
+					end
+					if _FitsLeg(s_Leg, s_NewX, s_NewZ, 1.0) and _FitsLeg(s_NextLeg, s_NewX, s_NewZ, 1.0) then
+						s_Asides[l_Index] = s_Aside
+						break
+					end
+					s_Aside = s_Aside * 0.75
+				end
+			end
+		end
+	end
+	-- ...and in a slant where that changes (LANE_SLANT), from both sides.
+	for l_Step = 1, 2 * s_Count do
+		local s_Index = l_Step <= s_Count and l_Step or 2 * s_Count - l_Step
+		local s_Before = l_Step <= s_Count and s_Index - 1 or s_Index + 1
+		local s_Most = math.abs(s_Asides[s_Before] or 0.0) + LANE_SLANT * (s_Lengths[math.max(s_Index, s_Before)] or 0.0)
+		s_Asides[s_Index] = math.max(-s_Most, math.min(s_Most, s_Asides[s_Index] or 0.0))
+	end
+	for l_Index = 1, s_Count - 1 do
+		if s_RightX[l_Index] ~= nil then
+			s_X[l_Index] = s_X[l_Index] + s_RightX[l_Index] * s_Asides[l_Index]
+			s_Z[l_Index] = s_Z[l_Index] + s_RightZ[l_Index] * s_Asides[l_Index]
+		end
+	end
+
+	-- Rounded: each point towards the line between its neighbours, within the free ground.
+	for _ = 1, ROUND_PASSES do
+		for l_Index = 1, s_Count - 1 do
+			local s_Leg, s_NextLeg = s_Legs[l_Index], s_Legs[l_Index + 1]
+			if s_Leg ~= nil and s_NextLeg ~= nil then
+				local s_FromX, s_FromZ = s_X[l_Index - 1], s_Z[l_Index - 1]
+				local s_LineX, s_LineZ = s_X[l_Index + 1] - s_FromX, s_Z[l_Index + 1] - s_FromZ
+				local s_Square = s_LineX * s_LineX + s_LineZ * s_LineZ
+				if s_Square > 1.0 then
+					local s_Along = ((s_X[l_Index] - s_FromX) * s_LineX + (s_Z[l_Index] - s_FromZ) * s_LineZ) / s_Square
+					s_Along = math.max(0.2, math.min(0.8, s_Along))
+					local s_NewX = (s_X[l_Index] + s_FromX + s_LineX * s_Along) / 2.0
+					local s_NewZ = (s_Z[l_Index] + s_FromZ + s_LineZ * s_Along) / 2.0
+					local s_MoveX, s_MoveZ = s_NewX - s_Homes[l_Index].X, s_NewZ - s_Homes[l_Index].Z
+					if _FitsLeg(s_Leg, s_MoveX, s_MoveZ, 1.0) and _FitsLeg(s_NextLeg, s_MoveX, s_MoveZ, 1.0) then
+						s_X[l_Index], s_Z[l_Index] = s_NewX, s_NewZ
+					end
+				end
+			end
+		end
+	end
+
+	for l_Index = 1, s_Count - 1 do
+		if s_Legs[l_Index] ~= nil and s_Legs[l_Index + 1] ~= nil then
+			local s_Here = s_Homes[l_Index]
+			local s_MoveX, s_MoveZ = s_X[l_Index] - s_Here.X, s_Z[l_Index] - s_Here.Z
+			local s_Shift = math.sqrt(s_MoveX * s_MoveX + s_MoveZ * s_MoveZ)
+			if s_Shift > 0.1 then
+				p_Targets[l_Index].Position = Vec3(s_X[l_Index],
+					p_Targets[l_Index].Point ~= nil and _HeightBeside(p_Zone, p_Targets[l_Index].Point, s_MoveX, s_MoveZ)
+						or s_Here.Y, s_Z[l_Index])
+				p_Targets[l_Index].Shift = s_Shift
+			end
+		end
+	end
+end
+
 ---The positions to walk along a route: the corners of each connection and the points, without the first point.
 ---@param p_Zone NavZone
 ---@param p_Route integer[]
----@return { Position: Vec3, Flags: integer }[]
-function NavZones:Positions(p_Zone, p_Route)
+---@param p_Seed? number the bot's: its lane next to the points (_Lanes), nil: over the points
+---@return { Position: Vec3, Flags: integer, Point: integer|nil, Shift: number|nil }[]
+function NavZones:Positions(p_Zone, p_Route, p_Seed)
 	local s_Result = {}
 	for l_Index = 2, #p_Route do
 		local s_From = p_Route[l_Index - 1]
@@ -1386,6 +1781,9 @@ function NavZones:Positions(p_Zone, p_Route)
 		end
 		local s_Point = p_Zone.Points[s_To]
 		s_Result[#s_Result + 1] = { Position = s_Point.Position, Flags = s_Point.Flags, Point = s_To }
+	end
+	if p_Seed ~= nil and Registry.BOT.ZONE_LANES > 0.0 and #s_Result > 1 then
+		_Lanes(p_Zone, s_Result, p_Route[1], p_Seed)
 	end
 	return s_Result
 end

@@ -20,7 +20,7 @@ local TARGETS = {
 		'_ZoneDecide', '_ZoneRejoin', '_ZoneReplan', '_ZoneRouteTo', '_ZoneBestExit', '_ZoneSmooth', '_ZoneAction',
 		'UpdateBorder', '_TryBreach',
 	} },
-	{ 'NavRoutes', 'g_NavRoutes', { '_Ensure', '_MeshField', '_Field', '_JunctionCosts', '_Crowd', 'Next', 'Step' } },
+	{ 'NavRoutes', 'g_NavRoutes', { '_Ensure', '_MeshField', '_Field', '_JunctionCosts', '_Crowd', 'Next', 'Step', 'OnEngineUpdate' } },
 	{ 'NavZones', 'g_NavZones', { 'Closest', 'ZoneAtVisible', 'Route' } },
 	{ 'PathSwitcher', 'g_PathSwitcher', { 'GetNewPath' } },
 	{ 'VehicleMovement', 'g_VehicleMovement', {

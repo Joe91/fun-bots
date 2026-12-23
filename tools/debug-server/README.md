@@ -578,6 +578,17 @@ one taken on the paths as recorded, before the cut. It measures the floors anew 
 probe, no spawn areas of its own): a capture zone measured a few metres smaller left path ends outside of the mesh.
 The measured capture zones of the file are kept, and used when the zone probe of a new census measures nothing.
 
+**Free ground beside the ways** (the bots walk in their own lanes, not one behind the other): the mesh holds how far each
+of its connections can be moved to the left and right (`widths`, from the areas of the census). The part `rooms` measures
+the same beside the recorded waypoints, about 30 s per level. `census ground` puts both into a mesh as it is:
+
+```
+python -m funbots_debug.census run --parts rooms --no-probe --map "MP_018 ConquestSmall0"
+python -m funbots_debug.census ground MP_018_ConquestSmall0 --write
+```
+
+After an update of the mod restart the debug-server before a census: an older one doesn't know new parts.
+
 `check --junctions` casts only the rays of the junctions (seconds instead of minutes): a cut attaches the loose ends of
 the paths after the check (`navzones._attach_loose`), those were never checked. Repeat check and cut until nothing new is
 blocked; what can't be freed stays a `blocked-junction` warning of the lint. Hits within 4.5 m of a parked vehicle (9 m
