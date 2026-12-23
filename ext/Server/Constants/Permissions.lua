@@ -36,6 +36,9 @@ Permissions = {
 	'ChatCommands.PrintTransform',
 	'ChatCommands.TraceSave',
 
+	-- The bridge to the debug-server, which can run any RCON command (!debugbridge).
+	'DebugBridge',
+
 	-- CommScreen.
 	'Comm',
 

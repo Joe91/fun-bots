@@ -455,6 +455,9 @@ Registry = {
 		DEBUG_BRIDGE = false,
 		-- Address of the debug-server.
 		DEBUG_BRIDGE_URL = "http://127.0.0.1:8765",
+		-- Commands of the debug-server only run with this secret in its answers. '': the one it sets itself over RCON
+		-- ("funbots.debugBridgeSecret"). Only needed for a debug-server without RCON (its option --secret).
+		DEBUG_BRIDGE_SECRET = "",
 		-- Seconds between two snapshots sent to the debug-server.
 		DEBUG_BRIDGE_INTERVAL = 0.2,
 	},

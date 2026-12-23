@@ -174,6 +174,19 @@ function RCONCommands:__init()
 			end)
 		},
 
+		-- The secret the commands of the debug-server need (DebugBridge), set by the debug-server itself.
+		DEBUG_BRIDGE_SECRET = {
+			Name = 'funbots.debugBridgeSecret',
+			Parameters = { 'Secret' },
+			Callback = (function(p_Command, p_Args)
+				if p_Args == nil or p_Args[1] == nil or #p_Args[1] < 16 then
+					return { 'ERROR', 'Needing <Secret>, at least 16 characters.' }
+				end
+				require('Debug/DebugBridge'):SetSecret(p_Args[1])
+				return { 'OK' }
+			end)
+		},
+
 		-- Spawn <Amount> <Team>
 		SPAWN = {
 			Name = 'funbots.spawn',

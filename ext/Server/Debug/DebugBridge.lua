@@ -6,8 +6,11 @@ DebugBridge = class('DebugBridge')
 -- Enable it with Registry.DEBUG.DEBUG_BRIDGE, "!debugbridge on|off" or RCON "funbots.debugBridge on|off".
 --
 -- Protocol: JSON over HTTP, the mod always starts the request and only one request is in flight.
---   POST <url>/api/ingest   { v, seq, frames = { snapshot }, events = { event }, dropped }
---   response                { commands = { { id, type, args } } }
+--   POST <url>/api/ingest   { v, seq, frames = { snapshot }, events = { event }, dropped, locked }
+--   response                { commands = { { id, type, args } }, secret }
+-- The commands (among them any RCON command) only run if the response has the secret of the debug-server. That one sets
+-- it over RCON (funbots.debugBridgeSecret), so it proved to know the password: not anything that listens on the port.
+-- locked: the mod has no secret yet, or the last response had another one.
 -- A snapshot is { t, <collector-name> = data, ... }, an event is { t, type, ... }.
 -- Each command is answered by the event { type = "command_result", id, ok, data | error }.
 --
@@ -70,6 +73,7 @@ function DebugBridge:__init()
 	self._Tasks = {}
 	self._Url = Registry.DEBUG.DEBUG_BRIDGE_URL
 	self._Interval = Registry.DEBUG.DEBUG_BRIDGE_INTERVAL
+	self._Secret = Registry.DEBUG.DEBUG_BRIDGE_SECRET
 	self:_ResetConnection()
 
 	if Registry.DEBUG.DEBUG_BRIDGE then
@@ -82,6 +86,7 @@ function DebugBridge:_ResetConnection()
 	self._DroppedEvents = 0
 	self._InFlight = false
 	self._Connected = false
+	self._Locked = true
 	self._Timer = 0.0
 	self._Seq = 0
 	self:_UpdateTraceState()
@@ -127,6 +132,12 @@ function DebugBridge:SetUrl(p_Url)
 	self._Url = p_Url
 	self._Connected = false
 	self:_UpdateTraceState()
+end
+
+---@param p_Secret string what the responses of the debug-server need to have for their commands to run. '': none runs
+function DebugBridge:SetSecret(p_Secret)
+	self._Secret = p_Secret
+	self._Locked = true
 end
 
 ---@param p_Seconds number
@@ -336,6 +347,7 @@ function DebugBridge:_Send()
 		frames = s_Frames,
 		events = self._Events,
 		dropped = self._DroppedEvents,
+		locked = self._Locked or nil,
 	})
 	self._Events = {}
 	self._DroppedEvents = 0
@@ -378,12 +390,23 @@ function DebugBridge:_OnResponse(p_Response)
 	end
 
 	local s_Ok, s_Data = pcall(json.decode, p_Response.body)
-	if not s_Ok or type(s_Data) ~= 'table' or type(s_Data.commands) ~= 'table' then
+	if not s_Ok or type(s_Data) ~= 'table' then
+		self._Locked = true
+		return
+	end
+
+	self._Locked = self._Secret == '' or s_Data.secret ~= self._Secret
+	if type(s_Data.commands) ~= 'table' then
 		return
 	end
 
 	for l_Index = 1, #s_Data.commands do
-		self:_ExecuteCommand(s_Data.commands[l_Index])
+		local l_Command = s_Data.commands[l_Index]
+		if not self._Locked then
+			self:_ExecuteCommand(l_Command)
+		elseif type(l_Command) == 'table' then
+			self:Reply(l_Command.id, false, 'refused: not the secret of funbots.debugBridgeSecret')
+		end
 	end
 end
 

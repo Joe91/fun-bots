@@ -22,13 +22,16 @@ mod (ext/Server/Debug)  ── POST /api/ingest (snapshots + events) ──▶  
    ```
 2. Turn on the bridge in the mod. Use any of these:
    - `Registry.DEBUG.DEBUG_BRIDGE = true` in `ext/Shared/Registry/Registry.lua`, which is on from the start
-   - `!debugbridge on` in the chat (needs the `ChatCommands` permission)
+   - `!debugbridge on` in the chat (needs the `DebugBridge` permission)
    - RCON `funbots.debugBridge on [url]`, which works without a client in the game
 3. Open http://127.0.0.1:8765.
 
 If the game server runs on another machine, start with `--host 0.0.0.0` and set `DEBUG_BRIDGE_URL` (or pass the URL
 to the RCON command). There is no authentication, and everyone who reaches the debug-server can run any RCON command on
 the game server (see *Console*), so only do this in a trusted network.
+
+The mod only runs the commands of the debug-server that gave it its secret. The debug-server does that itself, over RCON.
+Without RCON (`--no-rcon`) start it with `--secret <secret>` and set the same `Registry.DEBUG.DEBUG_BRIDGE_SECRET`.
 
 To work on the server or the UI without the game, use the simulator. It speaks the same protocol:
 ```

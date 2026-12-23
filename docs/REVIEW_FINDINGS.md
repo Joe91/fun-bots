@@ -43,11 +43,10 @@ several instances at once, `vu.com+0xd374f` at a level change from MP_012 to XP3
 minute (main thread in an endless loop, no dump; not again in four more rounds there).
 Open: send the dumps to the VU developers.
 
-**X1. The debug-bridge hands out RCON without a login. Medium, S.** The bridge executes the commands the debug-server
-returns, among them `rcon` and `chat` (`Debug/DebugCommands.lua`). It talks plain HTTP to `127.0.0.1:8765` without a
-token, and `!debugbridge on` only needs the permission `ChatCommands` (`Chat.lua`). With the bridge on, whatever
-listens on that port of the host has full RCON. Give the command its own permission (or allow it only with
-`Registry.DEBUG.DEBUG_BRIDGE`), and send a shared secret the debug-server has to return.
+**X1. The debug-bridge ran RCON commands of anything on its port. Done 2026-12-23.** `!debugbridge` has its own
+permission (`DebugBridge`). The mod only runs commands from answers with the secret of the debug-server, which sets it
+over RCON (`funbots.debugBridgeSecret`), new at every start. Left: the web-interface of the debug-server itself has no
+login, so while it runs whoever reaches it can use its console (only `127.0.0.1` by default).
 
 **X2. NetEvents of the clients are not checked for their shape. Low, S.** Each case ends in a Lua error of the handler
 or in wasted time, none in a crash, but any client can send them:

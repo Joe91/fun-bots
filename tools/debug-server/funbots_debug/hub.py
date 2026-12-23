@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import math
 import queue
+import secrets
 import threading
 import time
 from pathlib import Path
@@ -52,6 +53,8 @@ CENSUS_BASE_NAMES = {1: "base us", 2: "base ru"}
 
 class LabelError(Exception):
     """The labeler can't run, or its result can't be applied."""
+# Seconds between two tries to give the mod the secret.
+UNLOCK_INTERVAL = 5.0
 
 
 class Subscriber:
@@ -75,7 +78,8 @@ class Subscriber:
 
 class Hub:
     def __init__(self, analyzers: list[Analyzer], recorder: Recorder | None = None, accept_commands: bool = True,
-                 rcon: RconClient | None = None, mapfiles: Path | None = None, census: Path | None = None):
+                 rcon: RconClient | None = None, mapfiles: Path | None = None, census: Path | None = None,
+                 secret: str | None = None):
         self.lock = threading.RLock()
         self.state = WorldState()
         self.commands = CommandQueue()
@@ -85,6 +89,11 @@ class Hub:
         self.accept_commands = accept_commands
         # Direct connection to the RCON-port of the game-server, None without password.
         self.rcon = rcon
+        # The mod runs the commands only from answers with this secret. It gets it over RCON, or both have it from the
+        # start (--secret, Registry.DEBUG.DEBUG_BRIDGE_SECRET).
+        self.secret = secret or secrets.token_hex(16)
+        self._locked_requests = 0
+        self._unlocked_at = -UNLOCK_INTERVAL
         self._subscribers: set[Subscriber] = set()
         self._subscribers_lock = threading.Lock()
         self._last_request = 0.0
@@ -190,10 +199,32 @@ class Hub:
                 self._last_analysis = now
                 messages.append(("analysis", self._analysis()))
 
-            answer = {"commands": self.commands.take_pending() if self.accept_commands else []}
+            # The first answer shows the mod the secret, it may know it already. Commands wait until it does.
+            locked = self.accept_commands and bool(payload.get("locked"))
+            self._locked_requests = self._locked_requests + 1 if locked else 0
+            unlock = self._locked_requests > 1 and now - self._unlocked_at >= UNLOCK_INTERVAL
+            if unlock:
+                self._unlocked_at = now
+            answer = {"commands": self.commands.take_pending() if self.accept_commands and not locked else [],
+                      "secret": self.secret}
 
+        if unlock:
+            threading.Thread(target=self._send_secret, name="secret", daemon=True).start()
         self._publish(messages)
         return answer
+
+    def _send_secret(self) -> None:
+        """Sets the secret in the mod over RCON (funbots.debugBridgeSecret)."""
+        if self.rcon is None:
+            print("the mod refuses commands: without RCON, start with --secret and the same Registry.DEBUG."
+                  "DEBUG_BRIDGE_SECRET", flush=True)
+            return
+        try:
+            answer = self.rcon.command(["funbots.debugBridgeSecret", self.secret], quiet=True)
+        except RconError as error:
+            answer = [str(error)]
+        if answer[0] != "OK":
+            print(f"the mod refuses commands, setting the secret over RCON failed: {' '.join(answer)}", flush=True)
 
     def add_game_log(self, events: list[dict]) -> None:
         """Lines of the console of the game-server (gamelog.py): into the recording, also while the mod hangs or after

@@ -45,6 +45,9 @@ def main() -> None:
     parser.add_argument("--rcon-password", metavar="PASSWORD",
                         help="RCON-password (default: $FUNBOTS_RCON_PASSWORD, else admin.password of the Startup.txt "
                              "this folder lies in)")
+    parser.add_argument("--secret", metavar="SECRET",
+                        help="secret the mod needs to run commands, as Registry.DEBUG.DEBUG_BRIDGE_SECRET (default: a "
+                             "new one, given to the mod over RCON)")
     parser.add_argument("--no-rcon", action="store_true", help="no direct RCON-connection")
     parser.add_argument("--mapfiles", type=Path, metavar="DIR", default=MAPFILES,
                         help="waypoint-files the labeler writes into (default: mapfiles/ of this repository)")
@@ -68,7 +71,8 @@ def main() -> None:
     analyzers = create_analyzers(set(args.disable))
     recorder = Recorder(args.record) if args.record else None
     hub = Hub(analyzers, recorder=recorder, accept_commands=args.replay is None, rcon=create_rcon(args),
-              mapfiles=args.mapfiles if args.mapfiles and args.mapfiles.is_dir() else None, census=args.census)
+              mapfiles=args.mapfiles if args.mapfiles and args.mapfiles.is_dir() else None, census=args.census,
+              secret=args.secret)
 
     if args.navzones:
         print(f"zone networks: {hub.navzones_from(args.navzones)}")
