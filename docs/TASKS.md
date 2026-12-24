@@ -5,8 +5,8 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 ## To do
 
 - [ ] Rush: wide meshes (`census run --arena`) for the other levels, where they play as well as the old one or better.
-      Not better: XP1_002, XP4_FD, XP4_Quake (two rounds each), XP3_Alborz, XP5_004, MP_Subway, MP_011 (one). Open:
-      MP_001 (6 MCOMs against 2 in one pair), XP1_003, XP1_004, XP4_Rubble, MP_013, MP_017
+      Not better: XP1_002, XP4_FD, XP4_Quake, MP_001, XP1_003, XP5_004 (two rounds each), XP3_Alborz, MP_Subway, MP_011,
+      XP4_Rubble (one). Open: XP1_004, MP_013, MP_017
 - [ ] The ground between the paths into the wide meshes (`--arena-fill 100`): compare XP5_002 and MP_007 (scanned).
       No better on XP5_003 and XP3_Shield
 - [ ] `census learn` over recorded rounds of all layouts, repair the spots without another way (MP_007 Rush: two, MP_003 Rush: one)
@@ -45,6 +45,8 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 - [x] Routes measured in the background (longest hitch 218 -> about 60-100 ms)
 - [x] Vehicles take the shortest way over the roads to their objective; crossings linked on all Conquest and Tank
       Superiority levels, the stages in Rush; new roads for MP_007, XP1_004 and XP4_Rubble (`census autoroads`)
+- [x] Capture the Flag: both carriers at their stands: after 45 s all mates go for their own flag (standoffs up to 218 s
+      before; at most 91 s with the rule forced on in a test round)
 - [x] Capture the Flag: the team no longer follows its flag carrier to the own stand and blocks it (longest wait there 80 s
       in 8 rounds, 177-266 s in the bad ones before; about as many scores)
 - [x] Capture the Flag: spawn on the squad mate closest to the enemy flag (XP5_001: 2 scores against 0 in one pair)

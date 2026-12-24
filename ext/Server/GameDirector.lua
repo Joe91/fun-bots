@@ -161,6 +161,9 @@ function GameDirector:RegisterVars()
 	-- Capture the flag: the flag of each team (_InitFlags), by TeamId.
 	self.m_Flags = {}
 	self.m_FlagTimer = 0.0
+	-- Since when both carriers wait at their stands (_UpdateFlagStandoff).
+	---@type number|nil
+	self.m_FlagStandoff = nil
 	self.m_FlagFindTime = 0.0
 
 	self._AllCapturePoints = {}
@@ -734,6 +737,8 @@ local FLAG_STAND_RANGE = 1.5    -- A carrier this close to its own stand (own fl
 local FLAG_SCORE_TIME = 3.0     -- ... within this time, else it doesn't carry the flag (taken for the carrier wrongly).
 local FLAG_ESCORT_SHARE = 0.25  -- Both flags are away: this share of the team stays with its carrier (_FlagAssigns).
 local FLAG_ESCORT_END = 40.0    -- The carrier this close to its own stand needs nobody with it any more (_FlagForward).
+local FLAG_STANDOFF_RANGE = 25.0 -- Both carriers this close to their stands, nobody can score: after this many seconds
+local FLAG_STANDOFF_TIME = 45.0  -- their mates leave them alone and all go for their own flag.
 local FLAG_REVIVE_RANGE = 5.0   -- A carrier that is alive again this close to where it was shot was revived.
 
 ---@class CtfFlag
@@ -887,6 +892,7 @@ end
 ---How many bots of the team go for the flag of the others and how many for their own, while a flag is away. A bot of the
 ---team has the flag of the others: a few go with it, the others get their own flag back, else the carrier can't score
 ---(both teams stood around the carriers at their stands until the end of the round).
+---Both carriers wait at their stands (XP5_004: for six minutes, five mates around each): nobody stays with them.
 ---@param p_Team TeamId|integer
 ---@param p_Bots integer bots of the team
 ---@return integer|nil escort nil: as usual
@@ -896,6 +902,9 @@ function GameDirector:_FlagAssigns(p_Team, p_Bots)
 	local s_Other = self.m_Flags[p_Team == TeamId.Team1 and TeamId.Team2 or TeamId.Team1]
 	if s_Own == nil or s_Other == nil or s_Own.State == 'home' or s_Other.State ~= 'carried' then
 		return nil, nil
+	end
+	if self.m_FlagStandoff ~= nil and m_Utilities:GetTime() - self.m_FlagStandoff > FLAG_STANDOFF_TIME then
+		return 0, p_Bots
 	end
 	local s_Escort = math.max(1, math.floor(p_Bots * FLAG_ESCORT_SHARE))
 	return s_Escort, math.max(1, p_Bots - s_Escort)
@@ -992,6 +1001,21 @@ function GameDirector:_SetFlagState(p_Flag, p_State, p_CarrierId)
 	end
 end
 
+---Since when both carriers are at their stands with the flag of the others (m_FlagStandoff), nil if not.
+---@param p_Now number
+function GameDirector:_UpdateFlagStandoff(p_Now)
+	for _, l_Team in pairs({ TeamId.Team1, TeamId.Team2 }) do
+		local s_Own = self.m_Flags[l_Team]
+		local s_Other = self.m_Flags[l_Team == TeamId.Team1 and TeamId.Team2 or TeamId.Team1]
+		if s_Own == nil or s_Other == nil or s_Other.State ~= 'carried'
+			or s_Other.Position:Distance(s_Own.Stand) > FLAG_STANDOFF_RANGE then
+			self.m_FlagStandoff = nil
+			return
+		end
+	end
+	self.m_FlagStandoff = self.m_FlagStandoff or p_Now
+end
+
 ---Where the flags are and who carries them, from their markers (they move when a flag is picked up, dropped or back).
 ---@param p_DeltaTime number
 function GameDirector:_UpdateFlags(p_DeltaTime)
@@ -1001,6 +1025,7 @@ function GameDirector:_UpdateFlags(p_DeltaTime)
 	end
 	self.m_FlagTimer = 0.0
 	local s_Now = m_Utilities:GetTime()
+	self:_UpdateFlagStandoff(s_Now)
 
 	for _, l_Flag in pairs(self.m_Flags) do
 		local s_Position = nil
