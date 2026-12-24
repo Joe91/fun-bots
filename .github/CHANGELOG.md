@@ -15,8 +15,8 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * **Soldiers no longer walk in lines**: each bot walks in its own lane, as wide as the ground beside the way allows, on
   the mesh and next to the recorded paths and roads. Over open ground they walk straight instead of turning at every
   point of the mesh, and they avoid the way a teammate just took
-* **Rush on open ground** (XP3_Valley, XP5_003): the mesh covers the whole area along the paths and roads, attackers come
-  over a wide front instead of in one line
+* **Rush on open ground** (XP3_Valley, XP5_003, XP5_002, MP_012, MP_018): the mesh covers the whole area along the paths and
+  roads, on XP3_Valley also all ground between them: attackers come over a wide front instead of in one line
 * Fewer stuck bots: places where they got stuck in every round are out of the mesh (XP5_001 Capture the Flag, XP5_003 Rush,
   XP2_Factory Domination, MP_003 Conquest)
 * Shorter hitches on the server: the routes over large meshes are measured in the background

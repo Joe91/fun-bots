@@ -5,8 +5,8 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 ## To do
 
 - [ ] Rush: wide meshes (`census run --arena`) for the other levels, where they play better than the old one
-- [ ] The ground between the paths into the wide meshes (`--arena-fill 100`): XP3_Valley, XP5_003, XP3_Desert, XP3_Alborz,
-      XP3_Shield, XP5_002, MP_007, MP_003 Rush
+- [ ] The ground between the paths into the wide meshes (`--arena-fill 100`): XP3_Desert, XP3_Alborz,
+      XP3_Shield, XP5_002, MP_007, MP_003 Rush (XP5_003: no better than the wide mesh it has)
 - [ ] `census learn` over recorded rounds of all layouts, repair the spots without another way
 - [ ] Rank all layouts by how well the bots get around (59 of 106 done), repair the worst spots with bot-recorded paths
 - [ ] Tank Superiority XP3_Alborz: the exit of the RU base jams
@@ -31,7 +31,7 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 
 - [x] `census learn`: places where bots get stuck round after round, from recordings (4 layouts so far, 35-40 % less stuck)
 - [x] Soldiers walk in lanes as wide as the free ground, not in the tracks of each other (all meshes measured)
-- [x] Rush on a wide mesh: XP3_Valley, XP5_003
+- [x] Rush on a wide mesh: XP3_Valley (with the ground between the paths), XP5_003, XP5_002, MP_012, MP_018
 - [x] Routes measured in the background (longest hitch 218 -> about 60-100 ms)
 - [x] Vehicles take the shortest way over the roads to their objective; crossings linked on all Conquest and Tank
       Superiority levels, the stages in Rush; new roads for MP_007, XP1_004 and XP4_Rubble (`census autoroads`)
