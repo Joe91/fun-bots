@@ -55,6 +55,7 @@ MCOM_ZONE = 20.0          # Metres around an MCOM that count as its zone.
 BASE_ZONE = 40.0          # Metres around an HQ that count as the base.
 SPAWN_ZONE = 25.0         # Metres around the spawns of a spawn area that count as its zone.
 SPAWN_HEIGHT = 1.0        # A spawn (on the ground) is on the surface this close above or below it.
+SPAWN_ALIVE = 8.0         # A part of the mesh this close to a spawn stays (_drop_dead_parts).
 CROUCH_HEADROOM = 1.7     # Less headroom: crouching.
 COVER_RANGE = 3           # Cells in each of the 8 directions that are checked for cover.
 ATTACH_HEIGHT = 1.0       # A waypoint belongs to a surface this close below or above it...
@@ -558,6 +559,8 @@ def _network(grid: _Area, clearance: dict[Surface, float], allowed: set[Surface]
         key = grid.surface_at(pos, SPAWN_HEIGHT)
         if key is not None:
             seeds.add(key)
+    if cover:
+        seeds |= _path_end_seeds(grid, components, seeds, [(walked, nodes)] + ([attached] if attached else []), profile)
     kept = [component for component in components if component & seeds]
     if not kept and components and cover:
         kept = [max(components, key=len)]
@@ -668,6 +671,24 @@ def _network(grid: _Area, clearance: dict[Surface, float], allowed: set[Surface]
     }
 
 
+def _path_end_seeds(grid: _Area, components: list[set[Surface]], seeds: set[Surface], paths: list, profile: Profile
+                    ) -> set[Surface]:
+    """The parts of the ground a path ends at without a kept part in reach. A path cut at the mesh no longer walks over
+    the ground there: after a new census the platform at the top of a ladder was gone (MP_012 rush, above MCOM 3)."""
+    kept = set().union(*(component for component in components if component & seeds))
+    ground = set().union(*components)
+    result = set()
+    for walked, nodes in paths:
+        for path, point, pos, _ in walked:
+            if point not in (1, len(nodes.paths[path]["points"])) \
+                    or _nearest_owned(grid, kept, pos, profile.attach_range) is not None:
+                continue
+            key = _nearest_owned(grid, ground, pos, profile.attach_range)
+            if key is not None:
+                result.add(key)
+    return result
+
+
 def _closest_point(grid: _Area, clearance: dict[Surface, float], points: list[Surface], pos: list[float],
                    distance: float) -> int | None:
     """The point of the network closest to the position on its floor (FALLBACK_HEIGHT) with room around it
@@ -751,6 +772,8 @@ def _drop(positions: list) -> int | None:
 
 # Paths of the census from this number on were recorded since the last cut (navpaths.recorded_nodes).
 RECORDED_OFFSET = 100000
+# From this one on: from before the cut, kept over a new census (store.recorded_paths).
+BEFORE_OFFSET = 50000
 # Two points this far apart in height that a path walks between (stairs, a ramp): the connection takes the way of the
 # person also where the grid connects them. The straight line of the grid runs into the stairs, the check left it out
 # and cut the floors apart (XP2_Factory Domination: b and c unreachable, once the census kept the floors of the steps).
@@ -1028,7 +1051,7 @@ def _reattach(network: dict, checks: dict | None = None) -> dict:
     return network
 
 
-def _drop_dead_parts(network: dict, nav_paths: set[int]) -> dict:
+def _drop_dead_parts(network: dict, nav_paths: set[int], spawns: list | None = None) -> dict:
     """Without the parts of the mesh that have no point in a zone and no junction of a navigation path: no way leads
     out of them (a strip beside a tunnel the stub of a beacon path attaches to), a bot that gets there stays. Their
     junctions go as well. Only for cut paths (nav_paths: the navigation paths)."""
@@ -1045,6 +1068,12 @@ def _drop_dead_parts(network: dict, nav_paths: set[int]) -> dict:
         parent[find(int(edge[0]))] = find(int(edge[1]))
     alive = {find(index) for index, point in enumerate(points) if int(point[5]) & IN_ZONE}
     alive |= {find(int(entry[2])) for entry in network.get("attach") or [] if int(entry[0]) in nav_paths}
+    # Where soldiers spawn the ground stays (the deck of a ship: they walk to its boats).
+    for spawn in spawns or []:
+        near = [(math.dist(point[:3], spawn[:3]), index) for index, point in enumerate(points)
+                if abs(point[1] - spawn[1]) <= SPAWN_HEIGHT]
+        if near and min(near)[0] <= SPAWN_ALIVE:
+            alive.add(find(min(near)[1]))
     kept = [index for index in range(len(points)) if find(index) in alive]
     if len(kept) == len(points):
         return network
@@ -1345,7 +1374,7 @@ def build(census: dict, attach: dict | None = None, checks: dict | None = None, 
     soldier = _reattach(check_apply(soldier, checks, spawn_positions(census) + flag_stands), checks)
     nav_paths = {int(path) for path, entry in (attach or {}).items() if entry.get("nav")}
     if nav_paths:
-        soldier = _drop_dead_parts(soldier, nav_paths)
+        soldier = _drop_dead_parts(soldier, nav_paths, spawn_positions(census))
     if loose:
         soldier = _attach_loose(soldier, loose, checks)
     data.update(points=soldier["points"], edges=soldier["edges"], attach=soldier["attach"],

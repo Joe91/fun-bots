@@ -259,6 +259,9 @@ class TrimTest(unittest.TestCase):
         self.assertEqual(list(nodes), [str(navpaths.RECORDED_OFFSET + 2)])
         census = navpaths.with_recorded({"nodes": {"1": {"points": []}}}, MapData({2: recorded}))
         self.assertEqual(sorted(census["nodes"]), ["1", str(navpaths.RECORDED_OFFSET + 2)])
+        # The paths from before the cut, kept over a new census, teach it as well.
+        census = navpaths.with_recorded({"nodes": {"1": {}}, "recorded": {"7": {"points": []}}}, MapData({1: cut}))
+        self.assertEqual(sorted(census["nodes"]), ["1", str(navpaths.BEFORE_OFFSET + 7)])
 
     def test_thin_junctions(self):
         walk = _path(1, _line(0, 40, 0))

@@ -48,7 +48,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..paths.mapfile import MapData, Node, PathData
-from .navzones import RECORDED_OFFSET, in_polygon
+from .navzones import BEFORE_OFFSET, RECORDED_OFFSET, in_polygon
 
 MESH_DISTANCE = 4.0       # A waypoint this close to a point of the mesh (horizontally)...
 FLOOR_HEIGHT = 1.5        # ...and on its floor is on the mesh...
@@ -209,11 +209,13 @@ def recorded_nodes(data: MapData) -> dict[str, dict]:
 
 
 def with_recorded(census: dict, data: MapData) -> dict:
-    """The census with the paths recorded since the last cut among its waypoints (recorded_nodes)."""
+    """The census with the paths recorded since the last cut among its waypoints (recorded_nodes), and the ones from
+    before the cut (census["recorded"], store.recorded_paths)."""
+    before = {str(BEFORE_OFFSET + int(path)): entry for path, entry in (census.get("recorded") or {}).items()}
     recorded = recorded_nodes(data)
-    if not recorded:
+    if not recorded and not before:
         return census
-    return dict(census, nodes={**(census.get("nodes") or {}), **recorded})
+    return dict(census, nodes={**(census.get("nodes") or {}), **before, **recorded})
 
 
 def trim(data: MapData, navzones: dict) -> Result:

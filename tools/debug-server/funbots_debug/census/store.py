@@ -6,6 +6,7 @@ A census file (census/<level>_<mode>.json.gz) holds:
      "entities": {capturePoints, spawns, vehicleSpawns, combatAreas, mcoms, vehicles, objectives, entityTypes, ...},
      "nodes": {"<path>": {"loops", "objectives", "vehicles", "points", "inputs", "ground", "normal", "water",
                           "ceiling", "left", "right", "next", "nextHit", "actions"}},
+     "recorded": {"<path>": ...},   (foot paths of the census before, as recorded, if they are cut by now)
      "rooms": {"<path>": {"left", "right", "sum"}},
      "links": [[path, point, path, point, [fraction | false, ...], kind | false], ...],
      "areas": [{"name", "kind", "center", "radius", "x0", "z0", "step", "columns", "rows", "layers",
@@ -140,7 +141,7 @@ def merge(data: dict, file: Path) -> dict:
     again (more floors per cell)."""
     # Also with a part this version doesn't know (a debug-server older than the mod): nothing of the old file gets lost.
     parts = [part for part in as_list(data.get("parts")) if part in PARTS]
-    if set(parts) == set(PARTS) or not file.is_file():
+    if not file.is_file():
         return data
     try:
         with gzip.open(file, "rt", encoding="utf-8") as stream:
@@ -150,6 +151,11 @@ def merge(data: dict, file: Path) -> dict:
     if old.get("level") != data.get("level") or old.get("mode") != data.get("mode"):
         return data
     merged = dict(data)
+    recorded = recorded_paths(data, old) if "nodes" in parts else as_dict(old.get("recorded"))
+    if recorded:
+        merged["recorded"] = recorded
+    if set(parts) == set(PARTS):
+        return merged
     if "entities" not in parts:
         merged["entities"] = old.get("entities") or {}
     if "nodes" not in parts:
@@ -168,6 +174,22 @@ def merge(data: dict, file: Path) -> dict:
     merged["parts"] = [part for part in PARTS if part in parts or part in as_list(old.get("parts"))]
     merged["merged"] = {"parts": parts, "into": old.get("created"), "summary": old.get("summary")}
     return merged
+
+
+def recorded_paths(data: dict, old: dict) -> dict:
+    """The foot paths as recorded, for a new census of a level whose paths are cut by now (they end at the mesh): the
+    ones the census before kept, else its own if it saw more of them. The mesh gets the stairs, jumps and upper floors
+    from them (navpaths.with_recorded), a new census alone lost them (MP_018 rush: the floor above MCOM 7 and 8)."""
+    if old.get("recorded"):
+        return as_dict(old["recorded"])
+
+    def foot(census: dict) -> dict:
+        return {path: entry for path, entry in as_dict(census.get("nodes")).items() if not entry.get("vehicles")}
+
+    before, now = foot(old), foot(data)
+    if sum(len(entry["points"]) for entry in before.values()) <= sum(len(entry["points"]) for entry in now.values()):
+        return {}
+    return before
 
 
 class CensusStore:

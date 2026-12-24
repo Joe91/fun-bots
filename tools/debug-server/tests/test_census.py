@@ -121,6 +121,24 @@ class CensusTest(unittest.TestCase):
             self.assertEqual(merge(dict(new, mode="ConquestLarge0"), file)["nodes"], {})
             self.assertEqual(merge(dict(new, parts=["entities", "nodes", "areas"]), file)["nodes"], {})
 
+    def test_new_census_keeps_the_recorded_paths(self):
+        # The paths are cut at the mesh by now: the ones of the census before stay, also over the census after that.
+        import gzip
+        import json
+        from funbots_debug.census.store import merge
+        level = {"level": "Levels/MP_001/MP_001", "mode": "RushLarge0", "parts": ["entities", "nodes", "areas", "rooms"]}
+        long = {"1": {"points": [[x, 0, 0] for x in range(30)]}, "2": {"points": [[0, 0, 0]] * 50, "vehicles": ["land"]}}
+        cut = {"1": {"points": [[x, 0, 0] for x in range(5)]}}
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "MP_001_RushLarge0.json.gz"
+            for round_ in range(2):
+                with gzip.open(file, "wt", encoding="utf-8") as stream:
+                    json.dump(dict(level, nodes=long) if round_ == 0 else merged, stream)
+                merged = merge(dict(level, nodes=cut), file)
+                self.assertEqual(merged["nodes"], cut)
+                self.assertEqual(merged["recorded"], {"1": long["1"]})
+            self.assertNotIn("recorded", merge(dict(level, nodes=long, mode="ConquestLarge0"), file))
+
     def test_unknown_part_keeps_the_file(self):
         # A debug-server older than the mod: a census of a part it doesn't know overwrote the file with an empty one.
         import gzip
@@ -455,6 +473,19 @@ class DeadPartsTest(unittest.TestCase):
         self.assertEqual([point[0] for point in result["points"]], [0, 5, 50, 55])
         self.assertEqual([entry[0] for entry in result["attach"]], [5])
         self.assertEqual(result["edges"], [[0, 1, 5.0, []], [2, 3, 5.0, []]])
+        # Soldiers spawn on part 4-5 (the deck of a ship): it stays.
+        result = _drop_dead_parts(network, {5}, [[93.0, 0.5, 0.0]])
+        self.assertEqual(len(result["points"]), 6)
+
+    def test_ground_at_the_end_of_a_path_stays(self):
+        # A ladder path ends 2 m before the second room, nothing walks in it: its ground stays. Not if it ends elsewhere.
+        from funbots_debug.census import navzones
+        for end, kept in (([10.5, 0.0, 5.0], True), ([10.5, 30.0, 5.0], False)):
+            walk = [[2.0, 0.0, 5.0], [4.0, 0.0, 5.0]]
+            census = {"paths": "MP_001_ConquestLarge0", "areas": [dict(_rooms_area(False), kind="spawn")], "entities": {},
+                      "nodes": {"3": _nodes_event(3, walk), "4": _nodes_event(4, [[30.0, 0.0, 30.0], end])}}
+            zone = navzones.build(census)
+            self.assertEqual(any(point[0] > 11.0 for point in zone["points"]), kept, end)
 
 
 class RecordedTraceTest(unittest.TestCase):
