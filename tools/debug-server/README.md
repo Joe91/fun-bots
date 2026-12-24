@@ -589,6 +589,22 @@ python -m funbots_debug.census ground MP_018_ConquestSmall0 --write
 
 After an update of the mod restart the debug-server before a census: an older one doesn't know new parts.
 
+**A mesh over open ground** in Rush and Conquest (otherwise it covers the objectives and spawns, recorded paths lead between
+them): `census run --arena` measures 30 m to each side of the foot paths (`--arena-radius`) and 15 m along the roads,
+`--arena-fill 100` also the ground between the paths where the gap is up to 200 m wide. Nothing outside of the paths: Rush
+has no shape of its combat area. 5 to 40 minutes per level. The waypoints stay the same, only the mesh grows.
+
+**Learning from played rounds**: bots that get stuck give the connection up for the rest of the round, in the next one they
+run into it again. `census learn` counts in recordings (`--record`) how often they failed on each connection and how often
+soldiers got past it. The bad ones are left out, the ones that work in one direction only (ledges) become one-way, a spot
+without another way is only reported. It goes into `check_overrides.json` (for each later build) and into the mesh as it is.
+At least two rounds, played on that very mesh; bots alone are enough:
+
+```
+python -m funbots_debug.census learn recordings/*XP5_001*.jsonl.gz            # shows what it found
+python -m funbots_debug.census learn recordings/*XP5_001*.jsonl.gz --write
+```
+
 `check --junctions` casts only the rays of the junctions (seconds instead of minutes): a cut attaches the loose ends of
 the paths after the check (`navzones._attach_loose`), those were never checked. Repeat check and cut until nothing new is
 blocked; what can't be freed stays a `blocked-junction` warning of the lint. Hits within 4.5 m of a parked vehicle (9 m

@@ -80,7 +80,8 @@ def load_checks(census_file: Path) -> dict | None:
 
 
 OVERRIDES = Path(__file__).with_name("check_overrides.json")
-FINDINGS = ("blockedEdges", "blockedCentered", "blockedTraces", "blockedJunctions", "lowPoints", "insidePoints")
+# oneWay: from the first point to the second only (census learn: a ledge the bots only get down).
+FINDINGS = ("blockedEdges", "blockedCentered", "blockedTraces", "blockedJunctions", "lowPoints", "insidePoints", "oneWay")
 
 
 def apply_overrides(name: str, checks: dict | None, overrides: dict | None = None) -> dict | None:
@@ -322,7 +323,7 @@ def both(first: dict, second: dict) -> dict:
     for a moment (XP1_003 rush: 3 of 5 connections blocked once were free in the running round): the check casts its
     rays twice, a while apart, and a block has to hold."""
     result = dict(second)
-    for key in ("blockedEdges", "blockedCentered", "blockedTraces", "blockedJunctions", "lowPoints", "insidePoints"):
+    for key in FINDINGS:
         seen = {tuple(entry) for entry in first.get(key) or []}
         result[key] = [entry for entry in second.get(key) or [] if tuple(entry) in seen]
     return result
@@ -333,7 +334,7 @@ def merge(old: dict | None, new: dict) -> dict:
     if not old:
         return new
     merged = dict(new)
-    for key in ("blockedEdges", "blockedCentered", "blockedTraces", "blockedJunctions", "lowPoints", "insidePoints"):
+    for key in FINDINGS:
         seen = {tuple(entry) for entry in old.get(key) or []}
         merged[key] = list(old.get(key) or []) + [entry for entry in new.get(key) or [] if tuple(entry) not in seen]
     return merged
@@ -404,6 +405,14 @@ def apply(network: dict, checks: dict | None, spawns: list | None = None) -> dic
     edges = [edge for edge in network["edges"] if int(edge[0]) not in removed and int(edge[1]) not in removed
              and (not is_blocked(points[int(edge[0])], points[int(edge[1])]) if not _along_waypoints(edge)
                   else not trace_blocked(points[int(edge[0])], points[int(edge[1])]))]
+    # One way only: 7th entry, 1 from the first point of the connection to the second, -1 back.
+    for entry in checks.get("oneWay") or []:
+        for index, edge in enumerate(edges):
+            a, b = points[int(edge[0])], points[int(edge[1])]
+            for first, second, way in ((a, b, 1), (b, a, -1)):
+                if math.dist(entry[:3], first[:3]) <= MATCH and math.dist(entry[3:], second[:3]) <= MATCH:
+                    edges[index] = (list(edge) + [[], 0, []][len(edge) - 3:] if len(edge) < 6 else list(edge[:6])) \
+                        + [way] + list(edge[7:])
     junctions = [tuple(entry) for entry in checks.get("blockedJunctions") or []]
 
     def junction_blocked(entry: list) -> bool:

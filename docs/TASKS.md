@@ -5,6 +5,9 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 ## To do
 
 - [ ] Rush: wide meshes (`census run --arena`) for the other levels, where they play better than the old one
+- [ ] The ground between the paths into the wide meshes (`--arena-fill 100`): XP3_Valley, XP5_003, XP3_Desert, XP3_Alborz,
+      XP3_Shield, XP5_002, MP_007, MP_003 Rush
+- [ ] `census learn` over recorded rounds of all layouts, repair the spots without another way
 - [ ] Rank all layouts by how well the bots get around (59 of 106 done), repair the worst spots with bot-recorded paths
 - [ ] Tank Superiority XP3_Alborz: the exit of the RU base jams
 
@@ -15,6 +18,7 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 - Rush: attackers wait for each other before the MCOM (branch `rush-gather`).
 - Rush: attackers avoid the paths where their team was killed lately (branch `rush-routes`).
 
+- Half a team takes the same route: a little closer together, twice as often in the tracks of each other, no more MCOMs.
 - Danger of a death reaches 20 m instead of 6 m on open ground: no better on XP3_Valley and XP5_003 Rush.
 - Capture the Flag: soldiers on lanes to the side of the direct way: no pickup on XP5_002 and XP5_004. Vehicles over new
   roads: 9 of 152 trips reached the flag, XP5_001 fell from 14-18 flag events a round to none.
@@ -25,6 +29,7 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 
 ## Done
 
+- [x] `census learn`: places where bots get stuck round after round, from recordings (4 layouts so far, 35-40 % less stuck)
 - [x] Soldiers walk in lanes as wide as the free ground, not in the tracks of each other (all meshes measured)
 - [x] Rush on a wide mesh: XP3_Valley, XP5_003
 - [x] Routes measured in the background (longest hitch 218 -> about 60-100 ms)

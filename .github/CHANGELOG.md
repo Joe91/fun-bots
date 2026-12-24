@@ -17,6 +17,8 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
   point of the mesh, and they avoid the way a teammate just took
 * **Rush on open ground** (XP3_Valley, XP5_003): the mesh covers the whole area along the paths and roads, attackers come
   over a wide front instead of in one line
+* Fewer stuck bots: places where they got stuck in every round are out of the mesh (XP5_001 Capture the Flag, XP5_003 Rush,
+  XP2_Factory Domination, MP_003 Conquest)
 * Shorter hitches on the server: the routes over large meshes are measured in the background
 * **Vehicles find their way**: drivers take the shortest way over the roads to their objective and stay around it. Until
   now they drove their road to and fro, with a new road only by chance at a link
@@ -45,7 +47,9 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
   makes a mod.db from the map files and meshes
 * Debug-server: the census measures how much free ground is beside each waypoint (`census run --parts rooms`), `census
   ground` puts it into the meshes; `census run --arena` for Rush and Conquest makes a wide mesh along the paths, in Rush
-  along the roads as well
+  along the roads as well, with `--arena-fill` also over the ground between the paths
+* Debug-server: `census learn` finds the places where bots get stuck round after round in recordings of rounds and corrects
+  the mesh, no player needed
 * Debug-bridge: own permission (`DebugBridge`), commands only with the secret of the debug-server
 * Debug-server: the census supports Capture the Flag (mesh at the flag stands) and modes of other mods with their own
   name (BFLAG); bots record longer ways between far-apart bases and a second way between them

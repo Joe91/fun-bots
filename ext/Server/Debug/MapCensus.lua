@@ -77,6 +77,8 @@ local ARENA_WIDE_RADIUS = 30.0    -- Rush and conquest with a wide mesh (census 
 local ARENA_WIDE_MIN = 4.0        -- paths (--arena-radius), smaller ones towards the border of the combat area, not below this.
 -- Rush: also this far to both sides of the roads for land vehicles, the attackers walk along them on open maps.
 local ARENA_ROAD_RADIUS = 15.0
+local ARENA_FILL_STEP = 15.0      -- The gaps between the paths (--arena-fill): discs this far apart, of this radius.
+local ARENA_FILL_RADIUS = 11.0
 local ARENA_DISC_STEP = 9.0       -- ...along the recorded foot paths, about this far apart...
 local ARENA_SPAWN_RANGE = 100.0   -- ...and from a spawn to the closest path, if it isn't further away than this.
 local AREA_CORRIDOR_RADIUS = 5.0  -- Corridors along the foot paths outside of the other areas: discs of this radius...
@@ -1865,14 +1867,80 @@ local function _ArenaArea(p_Cut)
 	return s_Best
 end
 
+---The gaps between the discs up to twice p_Reach wide, nothing outside around them: what is closer than p_Reach to a
+---disc, without its border p_Reach wide (a closing, on a grid of ARENA_FILL_STEP).
+---@param p_Discs table[] { x, z, radius }
+---@param p_Reach number
+---@return table[] { x, z }
+local function _Gaps(p_Discs, p_Reach)
+	local s_Covered = {}
+	local s_MinX, s_MaxX, s_MinZ, s_MaxZ = math.huge, -math.huge, math.huge, -math.huge
+	for l_Index = 1, #p_Discs do
+		local l_Disc = p_Discs[l_Index]
+		local s_Cells = math.ceil(l_Disc[3] / ARENA_FILL_STEP)
+		local s_X, s_Z = math.floor(l_Disc[1] / ARENA_FILL_STEP + 0.5), math.floor(l_Disc[2] / ARENA_FILL_STEP + 0.5)
+		for l_X = s_X - s_Cells, s_X + s_Cells do
+			for l_Z = s_Z - s_Cells, s_Z + s_Cells do
+				local s_DeltaX, s_DeltaZ = l_X * ARENA_FILL_STEP - l_Disc[1], l_Z * ARENA_FILL_STEP - l_Disc[2]
+				if s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ <= l_Disc[3] * l_Disc[3] then
+					s_Covered[l_X] = s_Covered[l_X] or {}
+					s_Covered[l_X][l_Z] = true
+				end
+			end
+		end
+		s_MinX, s_MaxX = math.min(s_MinX, s_X), math.max(s_MaxX, s_X)
+		s_MinZ, s_MaxZ = math.min(s_MinZ, s_Z), math.max(s_MaxZ, s_Z)
+	end
+	local s_Reach = math.ceil(p_Reach / ARENA_FILL_STEP)
+	local s_Ring = {}
+	for l_X = -s_Reach, s_Reach do
+		for l_Z = -s_Reach, s_Reach do
+			if (l_X * l_X + l_Z * l_Z) * ARENA_FILL_STEP * ARENA_FILL_STEP <= p_Reach * p_Reach then
+				s_Ring[#s_Ring + 1] = { l_X, l_Z }
+			end
+		end
+	end
+	-- What is close to a disc.
+	local s_Near = {}
+	for l_X, l_Column in pairs(s_Covered) do
+		for l_Z in pairs(l_Column) do
+			for l_Index = 1, #s_Ring do
+				local s_X = l_X + s_Ring[l_Index][1]
+				s_Near[s_X] = s_Near[s_X] or {}
+				s_Near[s_X][l_Z + s_Ring[l_Index][2]] = true
+			end
+		end
+	end
+	local s_Gaps = {}
+	for l_X = s_MinX, s_MaxX do
+		for l_Z = s_MinZ, s_MaxZ do
+			if s_Near[l_X] ~= nil and s_Near[l_X][l_Z] and not (s_Covered[l_X] ~= nil and s_Covered[l_X][l_Z]) then
+				local s_Inside = true
+				for l_Index = 1, #s_Ring do
+					local s_Column = s_Near[l_X + s_Ring[l_Index][1]]
+					if s_Column == nil or not s_Column[l_Z + s_Ring[l_Index][2]] then
+						s_Inside = false
+						break
+					end
+				end
+				if s_Inside then
+					s_Gaps[#s_Gaps + 1] = { l_X * ARENA_FILL_STEP, l_Z * ARENA_FILL_STEP }
+				end
+			end
+		end
+	end
+	return s_Gaps
+end
+
 ---Deathmatch on a level without a shape around its spawns (_ArenaArea): what is close to the recorded foot paths and to
 ---the spawns, as one area. The paths were walked inside of the combat area. nil without spawns or paths.
 ---@param p_Radius number of the discs
 ---@param p_Cut boolean|nil also along the paths that were cut at the mesh (census navpaths)
 ---@param p_Border table[]|nil polygon of the combat area: the discs end at it
 ---@param p_RoadRadius number|nil also along the roads for land vehicles, discs of this radius (soldiers walk there too)
+---@param p_Fill number|nil also the gaps between the paths up to twice as wide (_Gaps)
 ---@return table|nil
-local function _ArenaDiscs(p_Radius, p_Cut, p_Border, p_RoadRadius)
+local function _ArenaDiscs(p_Radius, p_Cut, p_Border, p_RoadRadius, p_Fill)
 	local s_Positions = _SpawnPositions()
 	local s_Discs = {}
 	local s_Spawns = {}
@@ -1912,6 +1980,13 @@ local function _ArenaDiscs(p_Radius, p_Cut, p_Border, p_RoadRadius)
 		local s_Waypoints = m_NodeCollection:IsLandRoad(l_Path) and m_NodeCollection:Get(nil, l_Path) or {}
 		for l_Index = 1, #s_Waypoints do
 			_Add(s_Waypoints[l_Index].Position, p_RoadRadius)
+		end
+	end
+	-- The ground between the paths. On the height in the middle: only the walkable ground is taken anyway.
+	if p_Fill ~= nil and p_Fill > 0.0 then
+		local s_Gaps = _Gaps(s_Discs, p_Fill)
+		for l_Index = 1, #s_Gaps do
+			_Add(Vec3(s_Gaps[l_Index][1], (s_Low + s_High) / 2, s_Gaps[l_Index][2]), ARENA_FILL_RADIUS)
 		end
 	end
 	-- The spawns, and the way from one off the paths to the closest path (else its mesh is an island).
@@ -1970,7 +2045,7 @@ function CensusTask:_StartAreas()
 	if self.Args.arena == true and not s_Deathmatch and not Globals.IsCtf then
 		local s_Border = not Globals.IsRush and _ArenaArea(true) or nil
 		s_Wide = _ArenaDiscs(tonumber(self.Args.arenaRadius) or ARENA_WIDE_RADIUS, true, s_Border and s_Border.polygon or nil,
-			Globals.IsRush and ARENA_ROAD_RADIUS or nil)
+			Globals.IsRush and ARENA_ROAD_RADIUS or nil, tonumber(self.Args.arenaFill))
 	end
 	if s_Wide ~= nil then
 		self.Areas[#self.Areas + 1] = s_Wide

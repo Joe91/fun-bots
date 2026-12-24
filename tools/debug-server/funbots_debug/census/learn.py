@@ -1,0 +1,241 @@
+"""Connections of the mesh bots don't get along, learned from recordings of rounds (debug-server --record).
+
+A bot that doesn't get on writes the event "zone_stuck" with the connection it was on (from, to). In the game the
+connection is given up for the rest of the round only, in the next round the bots run into the same fence again. Here the
+failures of all recordings are counted per connection, against how often soldiers got past it:
+
+- failed in at least MIN_FAILS cases, in at least MIN_ROUNDS recordings, and in MIN_SHARE of all tries: left out of
+  the mesh ("blockedEdges", along recorded waypoints "blockedTraces" from TRACE_SHARE on: a person walked there);
+- only one way fails, the other one is walked (a ledge): one way only ("oneWay", from the first point to the second);
+- there is no other way of at most DETOUR metres: only reported, a mesh in two pieces is worse.
+
+The findings go into check_overrides.json (check.apply_overrides), each new build of the mesh leaves them out, and
+the mesh as it is gets them right away (patch).
+
+    python -m funbots_debug.census learn recordings/*XP5_001*.jsonl.gz --write
+"""
+
+from __future__ import annotations
+
+import gzip
+import heapq
+import json
+import math
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Iterable, Iterator
+
+from .check import MATCH, OVERRIDES
+
+MIN_FAILS = 4
+MIN_ROUNDS = 2
+MIN_SHARE = 0.25
+TRACE_SHARE = 0.5
+MIN_WALKED = 3             # Got past this often one way: that way is open.
+DETOUR = 45.0              # Metres of the way round a left out connection at most.
+PASS_ASIDE = 2.0           # A soldier got past a connection: over the line across its middle, this close to it,
+PASS_HEIGHT = 2.0          # ...on its floor.
+EVENT_REACH = 25.0         # Farther from both points of its connection: the event is of another mesh.
+CELL = 4.0
+JUMP = 6.0                 # Metres between two frames: a spawn or a reset, not walked.
+
+
+def read(file: Path) -> Iterator[dict]:
+    """The messages of a recording (its end can be cut off)."""
+    with gzip.open(file, "rt", encoding="utf-8") as stream:
+        try:
+            for line in stream:
+                yield json.loads(line)["payload"]
+        except (EOFError, OSError, ValueError, KeyError):
+            return
+
+
+def layout(message: dict) -> str | None:
+    for frame in message.get("frames") or []:
+        name = (frame.get("meta") or {}).get("paths")
+        if name:
+            return str(name)
+    return None
+
+
+class Tries:
+    """How often bots failed on a connection and got past it, per direction."""
+
+    def __init__(self) -> None:
+        self.fails: Counter = Counter()
+        self.rounds: defaultdict[tuple[int, int], set] = defaultdict(set)
+        self.passes: Counter = Counter()
+
+
+def failures(messages: Iterable[dict], points: list, tries: Tries, name: object) -> list[tuple[int, int]]:
+    """Counts the stuck events of a recording, returns their connections (first point < second)."""
+    found = []
+    for message in messages:
+        for event in message.get("events") or []:
+            if event.get("type") != "zone_stuck" or event.get("crowded") or "(vehicles)" in str(event.get("zone")):
+                continue
+            first, second, pos = event.get("from"), event.get("to"), event.get("pos")
+            if not isinstance(first, int) or not isinstance(second, int) or first == second or not pos \
+                    or not (0 <= first < len(points) and 0 <= second < len(points)):
+                continue
+            if min(math.dist(points[first][:3], pos), math.dist(points[second][:3], pos)) > EVENT_REACH:
+                continue
+            tries.fails[first, second] += 1
+            pair = (min(first, second), max(first, second))
+            tries.rounds[pair].add(name)
+            found.append(pair)
+    return found
+
+
+def passes(messages: Iterable[dict], points: list, pairs: Iterable[tuple[int, int]], tries: Tries) -> None:
+    """Counts the soldiers that got past the connections (over the line across their middle)."""
+    grid: defaultdict[tuple[int, int], list] = defaultdict(list)
+    for first, second in pairs:
+        a, b = points[first], points[second]
+        length = math.hypot(b[0] - a[0], b[2] - a[2])
+        if length < 0.5:
+            continue
+        middle = [(a[axis] + b[axis]) / 2 for axis in range(3)]
+        entry = (first, second, middle, (b[0] - a[0]) / length, (b[2] - a[2]) / length)
+        for x in range(int((middle[0] - JUMP) // CELL), int((middle[0] + JUMP) // CELL) + 1):
+            for z in range(int((middle[2] - JUMP) // CELL), int((middle[2] + JUMP) // CELL) + 1):
+                grid[x, z].append(entry)
+    last: dict[int, list[float]] = {}
+    for message in messages:
+        for frame in message.get("frames") or []:
+            for bot in frame.get("bots") or []:
+                if not bot.get("alive") or bot.get("vehicle"):
+                    last.pop(bot["id"], None)
+                    continue
+                here, before = bot["pos"], last.get(bot["id"])
+                last[bot["id"]] = here
+                if before is None or here == before:
+                    continue
+                for first, second, middle, x, z in grid.get((int(here[0] // CELL), int(here[2] // CELL)), ()):
+                    along = (here[0] - middle[0]) * x + (here[2] - middle[2]) * z
+                    along_before = (before[0] - middle[0]) * x + (before[2] - middle[2]) * z
+                    if (along > 0) == (along_before > 0) or abs(along - along_before) > JUMP \
+                            or abs(here[1] - middle[1]) > PASS_HEIGHT \
+                            or abs((here[2] - middle[2]) * x - (here[0] - middle[0]) * z) > PASS_ASIDE:
+                        continue
+                    tries.passes[(first, second) if along > 0 else (second, first)] += 1
+
+
+def _way(neighbours: dict[int, list[tuple[int, float]]], start: int, goal: int, limit: float,
+         without: set[tuple[int, int]]) -> float | None:
+    """Metres from the start to the goal without these connections, None if more than the limit."""
+    costs = {start: 0.0}
+    heap = [(0.0, start)]
+    while heap:
+        cost, point = heapq.heappop(heap)
+        if point == goal:
+            return cost
+        if cost > costs[point]:
+            continue
+        for other, length in neighbours.get(point, ()):
+            if (min(point, other), max(point, other)) in without:
+                continue
+            total = cost + length
+            if total <= limit and total < costs.get(other, math.inf):
+                costs[other] = total
+                heapq.heappush(heap, (total, other))
+    return None
+
+
+def judge(network: dict, tries: Tries) -> dict[str, list]:
+    """blockedEdges, blockedTraces and oneWay for check_overrides.json, "only": the ones without another way."""
+    points = network["points"]
+    edges = {(min(int(edge[0]), int(edge[1])), max(int(edge[0]), int(edge[1]))): edge for edge in network["edges"]}
+    neighbours: dict[int, list[tuple[int, float]]] = {}
+    for (first, second), edge in edges.items():
+        neighbours.setdefault(first, []).append((second, float(edge[2])))
+        neighbours.setdefault(second, []).append((first, float(edge[2])))
+    result: dict[str, list] = {"blockedEdges": [], "blockedTraces": [], "oneWay": [], "only": []}
+    without: set[tuple[int, int]] = set()
+
+    def fails(pair: tuple[int, int]) -> int:
+        return tries.fails[pair] + tries.fails[pair[1], pair[0]]
+
+    for pair in sorted(tries.rounds, key=lambda known: (-fails(known), known)):
+        edge = edges.get(pair)
+        if edge is None or len(tries.rounds[pair]) < MIN_ROUNDS or fails(pair) < MIN_FAILS:
+            continue
+        there, back = pair, (pair[1], pair[0])
+        traced = len(edge) > 4 and edge[4] == 1
+        share = TRACE_SHARE if traced else MIN_SHARE
+
+        def bad(way: tuple[int, int]) -> bool:
+            return tries.fails[way] > 0 and tries.fails[way] >= share * (tries.fails[way] + tries.passes[way])
+
+        entry = points[pair[0]][:3] + points[pair[1]][:3]
+        numbers = [tries.fails[there], tries.passes[there], tries.fails[back], tries.passes[back]]
+        if not bad(there) and not bad(back):
+            continue
+        for bad_way, open_way in ((there, back), (back, there)):
+            if bad(bad_way) and not bad(open_way) and tries.passes[open_way] >= MIN_WALKED and not traced \
+                    and tries.fails[bad_way] >= MIN_FAILS:
+                if _way(neighbours, *bad_way, float(edge[2]) + DETOUR, without | {pair}) is None:
+                    result["only"].append([entry, numbers])
+                else:
+                    result["oneWay"].append([points[open_way[0]][:3] + points[open_way[1]][:3], numbers])
+                break
+        else:
+            if _way(neighbours, *there, float(edge[2]) + DETOUR, without | {pair}) is None:
+                result["only"].append([entry, numbers])
+            else:
+                without.add(pair)
+                result["blockedTraces" if traced else "blockedEdges"].append([entry, numbers])
+    return result
+
+
+def patch(network: dict, found: dict[str, list]) -> dict:
+    """The finished mesh (navzones/<map>.json) without the blocked connections and with the one-way ones. The points stay
+    where they are: there is another way to each."""
+    blocked = [entry for key in ("blockedEdges", "blockedTraces") for entry, _ in found[key]]
+    one_way = [entry for entry, _ in found["oneWay"]]
+    points, widths = network["points"], network.get("widths")
+
+    def same(entry: list, first: list, second: list) -> bool:
+        return math.dist(entry[:3], first[:3]) <= MATCH and math.dist(entry[3:], second[:3]) <= MATCH
+
+    edges, kept, digit = [], [], 0
+    for edge in network["edges"]:
+        # Two digits for each straight piece of the connection (navzones._widths).
+        size = 2 * len(edge[3] if len(edge) > 3 else []) + 2
+        own = widths[digit:digit + size] if widths else ""
+        digit += size
+        a, b = points[int(edge[0])], points[int(edge[1])]
+        if any(same(entry, a, b) or same(entry, b, a) for entry in blocked):
+            continue
+        way = next((1 if same(entry, a, b) else -1 for entry in one_way if same(entry, a, b) or same(entry, b, a)), 0)
+        if way:
+            edge = (list(edge) + [[], 0, []][len(edge) - 3:] if len(edge) < 6 else list(edge[:6])) + [way] + list(edge[7:])
+        edges.append(edge)
+        kept.append(own)
+    result = dict(network, edges=edges)
+    if widths:
+        result["widths"] = "".join(kept)
+    return result
+
+
+def write(name: str, found: dict[str, list], note: str, file: Path = OVERRIDES) -> int:
+    """Adds the findings to the ones of the level, returns how many are new."""
+    data = json.loads(file.read_text(encoding="utf-8")) if file.is_file() else {"maps": {}}
+    level = data.setdefault("maps", {}).setdefault(name, {})
+    count = 0
+    for key in ("blockedEdges", "blockedTraces", "oneWay"):
+        known = level.get("add", {}).get(key, [])
+        for entry, _ in found[key]:
+            if any(math.dist(entry[:3], other[:3]) <= MATCH and math.dist(entry[3:], other[3:]) <= MATCH for other in known):
+                continue
+            level.setdefault("add", {}).setdefault(key, known).append(entry)
+            known = level["add"][key]
+            count += 1
+    if count:
+        level["why"] = (level["why"] + " " if level.get("why") else "") + note
+        text = json.dumps(data, indent=1, ensure_ascii=False)
+        # One entry (six numbers) per line.
+        import re
+        text = re.sub(r"\[\s+(-?[\d.]+(?:,\s+-?[\d.]+){5})\s+\]", lambda m: "[" + re.sub(r"\s+", " ", m[1]) + "]", text)
+        file.write_text(text + "\n", encoding="utf-8")
+    return count

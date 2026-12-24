@@ -1,0 +1,86 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from funbots_debug.census import check, learn
+
+
+def _square() -> dict:
+    """Four points in a square of 10 m, all sides connected, and a stub from the third one."""
+    return {
+        "points": [[0, 0, 0, 5], [10, 0, 0, 5], [10, 0, 10, 5], [0, 0, 10, 5], [30, 0, 10, 5]],
+        "edges": [[0, 1, 10.0, []], [1, 2, 10.0, [[10, 0, 5]]], [2, 3, 10.0, []], [0, 3, 10.0, []], [2, 4, 20.0, []]],
+        "attach": [],
+        "widths": "11" + "2222" + "33" + "44" + "55",
+    }
+
+
+def _stuck(first: int, second: int, pos: list) -> dict:
+    return {"events": [{"type": "zone_stuck", "zone": "@mesh", "from": first, "to": second, "pos": pos}]}
+
+
+def _walk(bot: int, *positions: list) -> list[dict]:
+    return [{"frames": [{"bots": [{"id": bot, "alive": True, "pos": position}]}]} for position in positions]
+
+
+class LearnTest(unittest.TestCase):
+    def _judge(self, stuck: list, walked: list) -> dict:
+        network, tries = _square(), learn.Tries()
+        for name in ("one", "two"):
+            learn.failures(stuck, network["points"], tries, name)
+            learn.passes(walked, network["points"], list(tries.rounds), tries)
+        return learn.judge(network, tries)
+
+    def test_connection_bots_fail_on_is_left_out(self) -> None:
+        found = self._judge([_stuck(0, 1, [4, 0, 0])] * 3, [])
+        self.assertEqual([[0, 0, 0, 10, 0, 0]], [entry for entry, _ in found["blockedEdges"]])
+        self.assertEqual([], found["oneWay"] + found["only"])
+
+    def test_connection_most_get_past_stays(self) -> None:
+        there = _walk(1, [4, 0, 0], [6, 0, 0], [4, 0, 0], [6, 0, 0]) * 8
+        found = self._judge([_stuck(0, 1, [4, 0, 0])] * 3, there)
+        self.assertEqual({"blockedEdges": [], "blockedTraces": [], "oneWay": [], "only": []}, found)
+
+    def test_ledge_is_one_way(self) -> None:
+        down = [message for bot in range(3) for message in _walk(bot, [6, 0, 0], [4, 0, 0])]
+        found = self._judge([_stuck(0, 1, [4, 0, 0])] * 3, down)
+        self.assertEqual([[10, 0, 0, 0, 0, 0]], [entry for entry, _ in found["oneWay"]])
+        self.assertEqual([], found["blockedEdges"])
+
+    def test_only_way_stays(self) -> None:
+        found = self._judge([_stuck(2, 4, [20, 0, 10])] * 3, [])
+        self.assertEqual([[10, 0, 10, 30, 0, 10]], [entry for entry, _ in found["only"]])
+        self.assertEqual([], found["blockedEdges"])
+
+    def test_other_mesh_crowds_and_vehicles_do_not_count(self) -> None:
+        network, tries = _square(), learn.Tries()
+        crowded, vehicle = _stuck(0, 1, [4, 0, 0]), _stuck(0, 1, [4, 0, 0])
+        crowded["events"][0]["crowded"] = True
+        vehicle["events"][0]["zone"] = "A (vehicles)"
+        self.assertEqual([], learn.failures([crowded, vehicle, _stuck(0, 1, [400, 0, 0]), _stuck(0, 9, [4, 0, 0])],
+                                            network["points"], tries, "one"))
+
+    def test_patch_keeps_the_widths_of_the_others(self) -> None:
+        found = {"blockedEdges": [[[10, 0, 0, 10, 0, 10], []]], "blockedTraces": [], "oneWay": [[[0, 0, 10, 10, 0, 10], []]]}
+        mesh = learn.patch(_square(), found)
+        self.assertEqual([[0, 1], [2, 3], [0, 3], [2, 4]], [edge[:2] for edge in mesh["edges"]])
+        self.assertEqual("11334455", mesh["widths"])
+        self.assertEqual([2, 3, 10.0, [], 0, [], -1], mesh["edges"][1])
+
+    def test_findings_are_added_once_and_the_build_takes_them(self) -> None:
+        found = {"blockedEdges": [[[0, 0, 0, 10, 0, 0], []]], "blockedTraces": [], "oneWay": [[[0, 0, 10, 10, 0, 10], []]]}
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "overrides.json"
+            self.assertEqual(2, learn.write("Level", found, "Rounds.", file))
+            self.assertEqual(0, learn.write("Level", found, "Rounds.", file))
+            maps = json.loads(file.read_text())["maps"]
+        self.assertEqual("Rounds.", maps["Level"]["why"])
+        network = dict(_square(), attach=[[1, 1, 0, 1.0, [0, 0, 0]]])
+        built = check.apply(network, check.apply_overrides("Level", None, maps))
+        self.assertEqual([[1, 2], [2, 3], [0, 3], [2, 4]], [edge[:2] for edge in built["edges"]])
+        self.assertEqual(-1, built["edges"][1][6])
+
+
+if __name__ == "__main__":
+    unittest.main()

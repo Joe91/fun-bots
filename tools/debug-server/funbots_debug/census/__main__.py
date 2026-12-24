@@ -34,7 +34,7 @@ from pathlib import Path
 
 from ..backups import backup
 from ..paths.mapfile import MapData
-from . import autoroads, check, connect, lint, navpaths, navzones, record, roads
+from . import autoroads, check, connect, learn, lint, navpaths, navzones, record, roads
 from .report import build_report
 from .store import load
 
@@ -374,6 +374,8 @@ def command_run(options) -> int:
         args["arena"] = True
     if options.arena_radius:
         args["arenaRadius"] = options.arena_radius
+    if options.arena_fill:
+        args["arenaFill"] = options.arena_fill
     if options.area_step:
         args["areaStep"] = options.area_step
     if options.area_layers:
@@ -525,7 +527,7 @@ def command_check(options) -> int:
                 return check.evaluate(networks, hits, meaning, rays, vehicles)
 
             found = cast()
-            findings = ("blockedEdges", "blockedCentered", "blockedTraces", "blockedJunctions", "lowPoints", "insidePoints")
+            findings = check.FINDINGS
             if options.twice and any(found.get(key) for key in findings):
                 time.sleep(check.RECHECK_WAIT)
                 again = cast()
@@ -567,6 +569,44 @@ def command_ground(options) -> int:
               f"{beside[len(beside) // 2] if beside else '-'} m (median, both sides)")
         if options.write:
             navzones.save(data, file)
+    return 0
+
+
+def command_learn(options) -> int:
+    """census learn: the connections bots failed on in recorded rounds into check_overrides.json."""
+    by_layout: dict[str, list[Path]] = {}
+    for recording in options.recordings:
+        name = options.map or next(filter(None, map(learn.layout, learn.read(recording))), None)
+        if name is None:
+            print(f"{recording}: no layout in it", file=sys.stderr)
+            continue
+        by_layout.setdefault(name, []).append(recording)
+    for name, recordings in sorted(by_layout.items()):
+        file = options.navzones / f"{name}.json"
+        if not file.is_file():
+            print(f"{name}: no mesh", file=sys.stderr)
+            continue
+        network = json.loads(file.read_text(encoding="utf-8"))
+        tries = learn.Tries()
+        for recording in recordings:
+            learn.failures(learn.read(recording), network["points"], tries, recording)
+        # Only the ones that can count: the recordings are read a second time for them.
+        pairs = [pair for pair, rounds in tries.rounds.items() if len(rounds) >= learn.MIN_ROUNDS
+                 and tries.fails[pair] + tries.fails[pair[1], pair[0]] >= learn.MIN_FAILS]
+        for recording in recordings if pairs else []:
+            learn.passes(learn.read(recording), network["points"], pairs, tries)
+        found = learn.judge(network, tries)
+        print(f"{name}: {len(recordings)} rounds, {sum(tries.fails.values())} times stuck on {len(tries.rounds)} connections, "
+              f"{len(pairs)} of them again and again")
+        for key, text in (("blockedEdges", "left out"), ("blockedTraces", "left out, along waypoints"),
+                          ("oneWay", "one way only"), ("only", "no other way, stays: needs a path")):
+            for entry, (there, over, back, over_back) in found[key]:
+                print(f"  {text}: {entry[:3]} - {entry[3:]}: failed {there} and {back} times, got past {over} and {over_back}")
+        if options.write:
+            note = f"census learn, {time.strftime('%Y-%m-%d')}: {len(recordings)} rounds."
+            count = learn.write(name, found, note)
+            navzones.save(learn.patch(network, found), file)
+            print(f"  {count} new in {check.OVERRIDES.name}, the mesh is corrected (into mod.db: import the map)")
     return 0
 
 
@@ -1022,6 +1062,8 @@ def main() -> int:
                      help="capture the flag: mesh of the whole combat area, as in a deathmatch; rush, conquest: a wide mesh "
                           "along the paths")
     run.add_argument("--arena-radius", type=float, help="metres to each side of the paths (default 30)")
+    run.add_argument("--arena-fill", type=float,
+                     help="Rush and Conquest: also the ground between the paths, gaps up to twice this many metres wide")
     run.add_argument("--budget-ms", type=float, default=20.0,
                      help="ms of raycasts per update of the server (100k raycasts/s at most, from about 20 ms)")
     run.add_argument("--area-step", type=float, help="cell-size of the grids around the objectives (default 0.5)")
@@ -1081,6 +1123,14 @@ def main() -> int:
     grounds.add_argument("--census", type=Path, default=CENSUS)
     grounds.add_argument("--write", action="store_true")
     grounds.set_defaults(handler=command_ground)
+
+    learns = commands.add_parser("learn", help="the connections of the mesh bots get stuck on round after round, from "
+                                 "recordings (learn.py): left out of the next build")
+    learns.add_argument("recordings", nargs="+", type=Path, help="recordings of rounds on the mesh as it is now")
+    learns.add_argument("--map", help="<Level>_<Mode> of the recordings (default: from the recording)")
+    learns.add_argument("--navzones", type=Path, default=NAVZONES)
+    learns.add_argument("--write", action="store_true")
+    learns.set_defaults(handler=command_learn)
 
     roadss = commands.add_parser("roads", help="vehicle paths from the roads of other layouts of the level, driven by "
                                  "bots (roads.py)")

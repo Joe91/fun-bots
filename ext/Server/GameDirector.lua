@@ -858,7 +858,6 @@ function GameDirector:_CarrierObjective(p_Bot)
 	return nil
 end
 
----The soldier of the other team closest to where the marker of the flag went: it picked the flag up.
 ---How many bots of the team go for the flag of the others and how many for their own, while a flag is away. A bot of the
 ---team has the flag of the others: a few go with it, the others get their own flag back, else the carrier can't score
 ---(both teams stood around the carriers at their stands until the end of the round).
@@ -876,6 +875,7 @@ function GameDirector:_FlagAssigns(p_Team, p_Bots)
 	return s_Escort, math.max(1, p_Bots - s_Escort)
 end
 
+---The soldier of the other team closest to where the marker of the flag went: it picked the flag up.
 ---@param p_Flag CtfFlag
 ---@param p_Position Vec3
 ---@return Player|nil
