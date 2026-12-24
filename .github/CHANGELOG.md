@@ -20,6 +20,9 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
   attackers come over a wide front instead of in one line
 * On these meshes every second bot keeps to the ground around the recorded paths, the others go straight for the target:
   an attack comes from the front and from the flank
+* **Rush attacks get stuck less often at the last MCOM of a stage**: once the first one is destroyed, half of the defenders
+  hold the ground there. Before, all of them stood around the one that was left, and it mostly held to the end of the round
+* Rush: attackers guard an armed MCOM until it blows up. Before, the ones next to it went off to vehicles
 * Fewer stuck bots: places where they got stuck in every round are out of the mesh (Capture the Flag, several Rush levels,
   XP2_Factory Domination, MP_003 Conquest)
 * Shorter hitches on the server: the routes over large meshes are measured in the background

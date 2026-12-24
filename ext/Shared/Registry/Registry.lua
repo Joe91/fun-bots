@@ -158,6 +158,9 @@ Registry = {
 		WEIGHT_ATTACK_OBJECTIVE = 4.0,
 		--- Weight for defending objectives
 		WEIGHT_DEFEND_OBJECTIVE = 1.0,
+		--- Rush: one MCOM of the stage is destroyed: this share of the defenders holds the ground there, the others the
+		--- MCOM that is left. 0 = all of them at that one.
+		RUSH_FALLEN_MCOM_SHARE = 0.5,
 		--- Levels without a mesh: probability (%) that a bot switches to another path at a link. Vehicles: between
 		--- paths of the same priority.
 		PROBABILITY_SWITCH_SAME_PRIO = 20,
@@ -389,6 +392,8 @@ Registry = {
 		-- Rush: those up to this far (m) get the job to disarm it at once, not only once they are in the zone of the MCOM
 		-- (they got it 10 s after the arm, median; disarms in A/B rounds 22 % instead of 11 %).
 		RUSH_DISARM_JOB_DISTANCE = 40.0,
+		-- Rush: attackers on foot up to this far (m) from an armed MCOM guard it until it blows up. 0 = off.
+		RUSH_GUARD_ARMED_DISTANCE = 60.0,
 		-- Seconds a bot keeps shooting at one target at least (on foot, in a vehicle). Below 2.5 in a vehicle the bots
 		-- switch targets too often.
 		MIN_TIME_SHOOT_AT_PLAYER = 0.7,

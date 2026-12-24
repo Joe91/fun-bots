@@ -37,6 +37,8 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 - [x] Soldiers walk in lanes as wide as the free ground, not in the tracks of each other (all meshes measured)
 - [x] Rush on a wide mesh: MP_003, MP_007, MP_012, MP_018, XP1_001, XP3_Shield, XP5_002, XP5_003, XP3_Valley and
       XP3_Desert (these two with the ground between the paths)
+- [x] Rush: half of the defenders stay at the first destroyed MCOM of a stage, attackers guard an armed one (12 pairs:
+      25 MCOMs against 12). The last MCOM fell within half a minute after the first one or held to the end
 - [x] Rush: half of the bots on the ground of the recorded paths, half straight on (MP_007: 5 MCOMs in 4 rounds, 1 in 4
       without)
 - [x] Routes measured in the background (longest hitch 218 -> about 60-100 ms)

@@ -106,6 +106,9 @@ function GameDirector:RegisterVars()
 	self.m_ArmedMcoms = {}
 	-- Who armed which MCOM ("mcom N" -> player id): the game names that player when it goes off (OnMcomDestroyedBy).
 	self.m_ArmedBy = {}
+	-- Rush: the first destroyed MCOM of the stage and the one that is left (_FallenHolders).
+	---@type { Name: string, Left: string }|nil
+	self.m_FallenMcom = nil
 	-- MCOMs that are gone for certain: the game named the player who armed them (OnMcomDestroyedBy).
 	---@type table<string, boolean>
 	self.m_ConfirmedMcoms = {}
@@ -470,6 +473,9 @@ function GameDirector:OnEngineUpdate(p_DeltaTime)
 		s_ArmedDefenders, s_ArmedDistances = self:_ArmedDefenders(s_BotsByTeam[TeamId.Team2] or {}, s_ArmedMcoms)
 	end
 
+	local s_ArmedGuards = self:_ArmedGuards(s_BotsByTeam[TeamId.Team1] or {}, s_ArmedMcoms)
+	local s_FallenHolders = self:_FallenHolders(s_BotsByTeam[TeamId.Team2] or {}, s_ArmedDefenders)
+
 	for l_BotTeam = 1, Globals.NrOfTeams do
 		local l_Bots = s_BotsByTeam[l_BotTeam] or {}
 		local s_FlagForward = self:_FlagForward(l_BotTeam, l_Bots)
@@ -488,6 +494,16 @@ function GameDirector:OnEngineUpdate(p_DeltaTime)
 			if s_Forward ~= nil then
 				if s_BotObjective ~= s_Forward then
 					l_Bot:SetObjective(s_Forward, BotObjectiveModes.Attack)
+				end
+				goto continue_with_next_bot
+			end
+			if s_ArmedGuards[l_Bot] ~= nil then
+				l_Bot:SetObjective(s_ArmedGuards[l_Bot], BotObjectiveModes.Defend)
+				goto continue_with_next_bot
+			end
+			if s_FallenHolders[l_Bot] ~= nil then
+				if s_BotObjective ~= s_FallenHolders[l_Bot] then
+					l_Bot:SetObjective(s_FallenHolders[l_Bot], BotObjectiveModes.Attack)
 				end
 				goto continue_with_next_bot
 			end
@@ -1902,6 +1918,9 @@ function GameDirector:OnMcomArmed(p_Player)
 			return
 		end
 		m_Logger:Write(s_Objective .. " armed")
+		if m_DebugBridge.m_Enabled then
+			m_DebugBridge:Event('mcom_armed', { objective = s_Objective, player = p_Player.id })
+		end
 
 		self:_UpdateObjective(s_Objective, {
 			team = TeamId.Team1,
@@ -1974,6 +1993,82 @@ function GameDirector:_ArmedDefenders(p_Bots, p_ArmedMcoms)
 	return s_Result, s_Distances
 end
 
+---Rush: the attackers at an armed MCOM guard it until it blows up. An armed MCOM is of their team: they lost it as their
+---objective, the ones next to it went off to vehicles, and the defenders disarmed it.
+---@param p_Bots Bot[] the attackers
+---@param p_ArmedMcoms string[]|nil
+---@return table<Bot, string> bot -> the armed MCOM
+function GameDirector:_ArmedGuards(p_Bots, p_ArmedMcoms)
+	local s_Result = {}
+	if p_ArmedMcoms == nil then
+		return s_Result
+	end
+	for l_Index = 1, #p_Bots do
+		local l_Bot = p_Bots[l_Index]
+		local s_Soldier = l_Bot.m_Player.soldier
+		if s_Soldier ~= nil and g_BotStates:IsSoldierState(l_Bot.m_ActiveState) then
+			local s_Objective = l_Bot:GetObjective() or ''
+			s_Objective = self:_GetObjectiveFromSubObj(s_Objective) or s_Objective
+			for l_Mcom = 1, #p_ArmedMcoms do
+				local l_Name = p_ArmedMcoms[l_Mcom]
+				if (s_Objective == '' or s_Objective == l_Name)
+					and self:_GetDistanceFromObjective(l_Name, s_Soldier.worldTransform.trans) < Registry.BOT.RUSH_GUARD_ARMED_DISTANCE
+					and self:_CanReach(l_Bot, l_Name) then
+					s_Result[l_Bot] = l_Name
+					break
+				end
+			end
+		end
+	end
+	return s_Result
+end
+
+---Rush: one MCOM of the stage is destroyed. A part of the defenders holds the ground there, as before. All of them around
+---the MCOM that is left (15 within 40 m, one attacker gets that close) held it to the end of the round: it fell within
+---half a minute after the first one or not at all.
+---@param p_Bots Bot[] the defenders
+---@param p_ArmedDefenders table<Bot, string>|nil the ones on the way to an armed MCOM
+---@return table<Bot, string> bot -> the destroyed MCOM
+function GameDirector:_FallenHolders(p_Bots, p_ArmedDefenders)
+	local s_Result = {}
+	local s_Fallen = self.m_FallenMcom
+	if s_Fallen == nil or not Globals.IsRush then
+		return s_Result
+	end
+	local s_Left = self:_GetObjectiveObject(s_Fallen.Left)
+	local s_Object = self:_GetObjectiveObject(s_Fallen.Name)
+	if s_Left == nil or not s_Left.active or s_Left.destroyed or s_Object == nil or not s_Object.destroyed then
+		self.m_FallenMcom = nil
+		return s_Result
+	end
+	local s_Free = {}
+	local s_Distances = {}
+	for l_Index = 1, #p_Bots do
+		local l_Bot = p_Bots[l_Index]
+		local s_Objective = l_Bot:GetObjective() or ''
+		if l_Bot.m_Player.soldier ~= nil and g_BotStates:IsSoldierState(l_Bot.m_ActiveState)
+			and (p_ArmedDefenders == nil or p_ArmedDefenders[l_Bot] == nil)
+			and (s_Objective == '' or s_Objective == s_Fallen.Name or s_Objective == s_Fallen.Left) then
+			s_Free[#s_Free + 1] = l_Bot
+			-- The ones that hold it already stay there.
+			s_Distances[l_Bot] = self:_GetDistanceFromObjective(s_Fallen.Name, l_Bot.m_Player.soldier.worldTransform.trans)
+				- (s_Objective == s_Fallen.Name and 1000.0 or 0.0)
+		end
+	end
+	table.sort(s_Free, function(p_A, p_B)
+		if s_Distances[p_A] ~= s_Distances[p_B] then
+			return s_Distances[p_A] < s_Distances[p_B]
+		end
+		return p_A.m_Id < p_B.m_Id
+	end)
+	for l_Index = 1, math.min(#s_Free, math.floor(#p_Bots * Registry.GAME_DIRECTOR.RUSH_FALLEN_MCOM_SHARE)) do
+		if self:_CanReach(s_Free[l_Index], s_Fallen.Name) then
+			s_Result[s_Free[l_Index]] = s_Fallen.Name
+		end
+	end
+	return s_Result
+end
+
 ---@param p_Objective string|nil "mcom N"
 ---@return boolean
 function GameDirector:IsMcomArmed(p_Objective)
@@ -1994,6 +2089,9 @@ function GameDirector:OnMcomDisarmed(p_Player)
 			return
 		end
 		m_Logger:Write(s_Objective .. " disarmed")
+		if m_DebugBridge.m_Enabled then
+			m_DebugBridge:Event('mcom_disarmed', { objective = s_Objective, player = p_Player.id })
+		end
 
 		self:_UpdateObjective(s_Objective, {
 			team = TeamId.TeamNeutral,
@@ -2044,6 +2142,17 @@ function GameDirector:OnMcomDestroyed(p_Objective, p_Source)
 			destroyed = true
 		})
 	end
+
+	-- The ones of the stage that are left.
+	local s_Left = {}
+	for l_Index = 1, #self.m_AllObjectives do
+		local l_Objective = self.m_AllObjectives[l_Index]
+		if l_Objective.active and not l_Objective.destroyed and l_Objective.name:lower():match('^mcom %d+$') then
+			s_Left[#s_Left + 1] = l_Objective.name
+		end
+	end
+	local s_Name = s_TopObjective or p_Objective
+	self.m_FallenMcom = #s_Left == 1 and { Name = s_Name, Left = s_Left[1] } or nil
 end
 
 ---@param p_EntityId integer
