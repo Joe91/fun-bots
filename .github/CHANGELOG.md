@@ -18,6 +18,9 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * **Rush on open ground** (MP_003, MP_007, MP_012, MP_017, MP_018, XP1_001, XP3_Valley, XP3_Desert, XP3_Shield, XP4_Parl,
   XP5_001, XP5_002, XP5_003): the mesh covers the whole area along the paths and roads, on XP3_Valley and XP3_Desert also all
   ground between them: attackers come over a wide front instead of in one line
+* **Conquest on open ground** (Large: MP_001, MP_011, MP_013, MP_017, MP_Subway, XP5_001, XP5_003): the flags are on one
+  connected mesh, bots cross the ground between them freely instead of on the recorded lines (XP5_003: 22 % of their way
+  on a path, 54 % before)
 * On these meshes every second bot keeps to the ground around the recorded paths, the others go straight for the target:
   an attack comes from the front and from the flank
 * **Rush attacks get stuck less often at the last MCOM of a stage**: once the first one is destroyed, half of the defenders

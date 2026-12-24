@@ -4,7 +4,9 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 
 ## To do
 
-- [ ] Conquest on open meshes, as Rush (`census run --arena`): bots walk half of their way on recorded lines
+- [ ] Conquest Large on open meshes (`census run --arena`): the other levels, then Conquest Small and Assault
+- [ ] MP_017 Conquest: the server crashes in about one of eight rounds 86 to 134 s after the start (engine, 0xab404x), so
+      far not without aircraft
 - [ ] `census learn` over recorded rounds of the other modes (Conquest Large done), repair the spots without another way (MP_007 Rush: two, MP_003 Rush: one)
 - [ ] Capture the Flag XP5_002 and XP5_003: 0 to 2 flags are picked up a round, up to 760 m on foot, nobody drives there
 - [ ] MP_017 Rush: a road is missing (`census autoroads`)
@@ -23,6 +25,7 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
   XP4_Quake, XP4_Rubble, XP5_004, MP_001, MP_011, MP_013, MP_Subway (1 to 3 pairs each).
 - The ground between the paths into the wide Rush meshes (`--arena-fill 100`): no better on MP_007, XP3_Shield, XP5_002
   and XP5_003 (it is in on XP3_Valley and XP3_Desert).
+- Conquest Large on an open mesh on XP4_Quake: three times as often stuck, fewer captures (3 pairs).
 - Danger of a death reaches 20 m instead of 6 m on open ground: no better on XP3_Valley and XP5_003 Rush.
 - Capture the Flag: soldiers on lanes to the side of the direct way: no pickup on XP5_002 and XP5_004. Vehicles over new
   roads: 9 of 152 trips reached the flag, XP5_001 fell from 14-18 flag events a round to none.
@@ -33,6 +36,8 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 
 ## Done
 
+- [x] Conquest Large on an open mesh: MP_001, MP_011, MP_013, MP_017, MP_Subway, XP5_001, XP5_003 (2 to 3 pairs each: as
+      many captures, 4 to 22 % of the way on paths instead of 9 to 54 %; a little more often stuck, except MP_017)
 - [x] Bots back onto their way when they are beside the free ground of the mesh, on the ground after a vehicle before they
       choose a way (`ZONE_BACK_ON_WAY`): 104 times stuck on foot in 6 Conquest rounds, 303 without
 - [x] `census learn`: places where bots get stuck round after round, from recordings (4 layouts so far, 35-40 % less stuck)
