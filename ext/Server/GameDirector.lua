@@ -2982,7 +2982,7 @@ function GameDirector:IsStranded(p_Position, p_TeamId, p_Point)
 		if not l_Objective.subObjective and not l_Objective.isBase and not l_Objective.isEnterVehiclePath
 			and l_Objective.active and not l_Objective.destroyed
 			and (l_Objective.team ~= p_TeamId or Config.DefendObjectives)
-			and g_NavRoutes:Next(s_Point, l_Objective.name) ~= nil then
+			and g_NavRoutes:Reaches(s_Point, l_Objective.name) then
 			return false
 		end
 	end

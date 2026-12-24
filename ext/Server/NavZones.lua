@@ -96,6 +96,7 @@ local GRID_MAX_RINGS = 16
 ---@field Vehicle NavZone|nil the zone on the mesh of the land vehicles
 ---@field Part table<integer, integer> point -> number of its connected part (points of different parts have no way)
 ---@field PartSize table<integer, integer> part -> its points
+---@field Core table<integer, boolean>|nil the points of the largest part that all lead to each other (IsCore)
 ---@field ByWaypoint table<string, NavZoneJunction> waypoint-ID -> junction, set by _LinkJunctions
 ---@field Mesh NavZone the mesh the zone is on
 ---@field Recorded boolean|nil the mesh of a deathmatch: it has points right on the recorded paths
@@ -221,10 +222,82 @@ function NavZones:_Save(p_Data)
 	SQL:Close()
 end
 
+---The points a bot gets to from the start (p_Back: the ones it gets to the start from), one-way drops only down.
+---@param p_Mesh NavZone
+---@param p_Start integer
+---@param p_Back boolean
+---@return table<integer, boolean>
+local function _Flood(p_Mesh, p_Start, p_Back)
+	local s_Seen = { [p_Start] = true }
+	local s_Stack = { p_Start }
+	while #s_Stack > 0 do
+		local s_Current = table.remove(s_Stack)
+		local s_Neighbours = p_Mesh.Neighbours[s_Current]
+		for l_Index = 1, #s_Neighbours do
+			local l_Edge = s_Neighbours[l_Index]
+			local s_Blocked = l_Edge.Removed or l_Edge.Against
+			if p_Back then
+				s_Blocked = l_Edge.Removed or l_Edge.OneWay
+			end
+			if not s_Blocked and not s_Seen[l_Edge.To] then
+				s_Seen[l_Edge.To] = true
+				s_Stack[#s_Stack + 1] = l_Edge.To
+			end
+		end
+	end
+	return s_Seen
+end
+
+-- Starts tried for the core of the mesh (the first can lie on a ledge bots only jump down from).
+local CORE_TRIES = 4
+
+---The core of the mesh: points of its largest part that all lead to each other (Core), measured when it is asked for
+---the first time after the parts changed.
+---@param p_Mesh NavZone
+---@return table<integer, boolean>
+local function _GetCore(p_Mesh)
+	if p_Mesh.Core ~= nil then
+		return p_Mesh.Core
+	end
+	local s_Largest, s_Size = nil, 0
+	for l_Part, l_Size in pairs(p_Mesh.PartSize) do
+		if l_Size > s_Size then
+			s_Largest, s_Size = l_Part, l_Size
+		end
+	end
+	local s_Best, s_BestCount = {}, 0
+	local s_Start = 0
+	for _ = 1, CORE_TRIES do
+		repeat
+			s_Start = s_Start + 1
+		until s_Start > #p_Mesh.Points or p_Mesh.Part[s_Start] == s_Largest and not s_Best[s_Start]
+		if s_Start > #p_Mesh.Points then
+			break
+		end
+		local s_Core, s_Count = {}, 0
+		local s_Back = _Flood(p_Mesh, s_Start, true)
+		for l_Point in pairs(_Flood(p_Mesh, s_Start, false)) do
+			if s_Back[l_Point] then
+				s_Core[l_Point] = true
+				s_Count = s_Count + 1
+			end
+		end
+		if s_Count > s_BestCount then
+			s_Best, s_BestCount = s_Core, s_Count
+		end
+		if s_BestCount * 2 > s_Size then
+			break
+		end
+	end
+	p_Mesh.Core = s_Best
+	return s_Best
+end
+
 ---Connected parts: a bot only goes where a way leads. Connections given up for good (Removed) don't connect. In place:
 ---the zones share the table.
 ---@param p_Mesh NavZone
 local function _ComputeParts(p_Mesh)
+	p_Mesh.Core = nil
 	local s_Part = p_Mesh.Part
 	for l_Point in pairs(s_Part) do
 		s_Part[l_Point] = nil
@@ -636,6 +709,13 @@ end
 ---@return integer counts up when a connection was given up (BlockEdge)
 function NavZones:GetPenalties()
 	return self._Penalties
+end
+
+---Whether the point is in the core of the mesh: from there bots get to all other points of the core and back.
+---@param p_Point integer
+---@return boolean
+function NavZones:IsCore(p_Point)
+	return self._Mesh ~= nil and _GetCore(self._Mesh)[p_Point] == true
 end
 
 ---The mesh (a zone without name and points of its own). nil without mesh.
@@ -1254,6 +1334,9 @@ function NavZones:GetTrail(p_Team)
 	return Registry.BOT.NAV_TRAIL > 0.0 and self._Trails[p_Team] or nil
 end
 
+-- How much longer than the straight line a way over the mesh is at least taken to be (NavZones:Route of a bot).
+local ROUTE_ESTIMATE = 0.25
+
 ---Shortest way through the network (A*).
 ---@param p_Zone NavZone
 ---@param p_From integer
@@ -1273,6 +1356,9 @@ function NavZones:Route(p_Zone, p_From, p_To, p_Seed, p_Danger, p_OtherWays, p_T
 	local s_GoalX, s_GoalY, s_GoalZ = s_Points[p_To].X, s_Points[p_To].Y, s_Points[p_To].Z
 	local s_Now = p_Trail ~= nil and SharedUtils:GetTime() or 0.0
 	local s_TrailCost = Registry.BOT.NAV_TRAIL
+	-- With the spread the ways are longer than the straight line by half of it on average: the estimate says so. Without,
+	-- a way of 500 m went over nearly all points of a wide mesh (50 ms).
+	local s_Weight = p_Seed ~= nil and 1.0 + ROUTE_ESTIMATE + Registry.BOT.NAV_ROUTE_SPREAD / 2.0 or 1.0
 	local s_Costs = { [p_From] = 0.0 }
 	local s_Came = {}
 	local s_Closed = {}
@@ -1323,7 +1409,7 @@ function NavZones:Route(p_Zone, p_From, p_To, p_Seed, p_Danger, p_OtherWays, p_T
 						s_Costs[s_To] = s_Cost
 						s_Came[s_To] = s_Current
 						local s_DeltaX, s_DeltaY, s_DeltaZ = s_Point.X - s_GoalX, s_Point.Y - s_GoalY, s_Point.Z - s_GoalZ
-						m_Heap.Push(s_Heap, s_Cost + math.sqrt(s_DeltaX * s_DeltaX + s_DeltaY * s_DeltaY + s_DeltaZ * s_DeltaZ),
+						m_Heap.Push(s_Heap, s_Cost + s_Weight * math.sqrt(s_DeltaX * s_DeltaX + s_DeltaY * s_DeltaY + s_DeltaZ * s_DeltaZ),
 							s_To)
 					end
 				end

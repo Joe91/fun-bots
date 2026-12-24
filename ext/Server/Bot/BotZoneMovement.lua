@@ -458,7 +458,7 @@ function Bot:CanReach(p_Objective)
 		return m_NavRoutes:Knows(p_Objective)
 	end
 	-- As _ZoneDecide: from its point, else from a point of another part close by (_ZoneRejoin).
-	return m_NavRoutes:Next(s_State.Point, p_Objective, self.m_RouteSeed, self.m_Player.teamId) ~= nil
+	return m_NavRoutes:Reaches(s_State.Point, p_Objective, self.m_RouteSeed, self.m_Player.teamId)
 		or self:_ZoneRejoinPoint(p_Objective) ~= nil
 end
 
@@ -660,7 +660,7 @@ function Bot:_ZoneRejoinPoint(p_Objective)
 			-- A deathmatch has no objective: onto a larger part.
 			local s_Leads = p_Objective == '' and s_Mesh.PartSize[l_Part] > (s_Mesh.PartSize[s_Part] or 0)
 				or p_Objective ~= ''
-				and m_NavRoutes:Next(l_Point, p_Objective, self.m_RouteSeed, self.m_Player.teamId) ~= nil
+				and m_NavRoutes:Reaches(l_Point, p_Objective, self.m_RouteSeed, self.m_Player.teamId)
 			if s_Leads then
 				s_Result = l_Point
 				break
