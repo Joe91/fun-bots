@@ -109,6 +109,14 @@
     ]
    },
    "why": "census learn, 2026-12-24: 2 rounds."
+  },
+  "XP1_001_RushLarge0": {
+   "add": {
+    "blockedEdges": [
+     [-287.5, 155.98, -97.5, -289.0, 155.98, -110.5]
+    ]
+   },
+   "why": "census learn, 2026-12-24: 2 rounds."
   }
  }
 }

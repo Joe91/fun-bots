@@ -31,7 +31,7 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 
 - [x] `census learn`: places where bots get stuck round after round, from recordings (4 layouts so far, 35-40 % less stuck)
 - [x] Soldiers walk in lanes as wide as the free ground, not in the tracks of each other (all meshes measured)
-- [x] Rush on a wide mesh: XP3_Valley (with the ground between the paths), XP5_003, XP5_002, MP_012, MP_018
+- [x] Rush on a wide mesh: XP3_Valley (with the ground between the paths), XP5_003, XP5_002, MP_012, MP_018, XP1_001
 - [x] Routes measured in the background (longest hitch 218 -> about 60-100 ms)
 - [x] Vehicles take the shortest way over the roads to their objective; crossings linked on all Conquest and Tank
       Superiority levels, the stages in Rush; new roads for MP_007, XP1_004 and XP4_Rubble (`census autoroads`)
