@@ -429,6 +429,9 @@ Registry = {
 		DELAY_DIRECT_SPAWN = 6.0,
 		-- Probability of a bot spawning on a member of the same squad.
 		PROBABILITY_SQUADMATE_SPAWN = 20,
+		-- Capture the flag: the same for the squad mate closest to the flag of the other team (then the next one). From the
+		-- base it's 500 to 800 m to there, nearly nobody arrived.
+		PROBABILITY_SQUADMATE_SPAWN_CTF = 70,
 		-- Conquest: probability (%) that a spawning bot takes a free vehicle of its team: it spawns at the capture
 		-- point (or HQ) next to it and goes there. Else at the capture point closest to the front.
 		PROBABILITY_SPAWN_FOR_VEHICLE = 50,

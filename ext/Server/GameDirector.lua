@@ -2881,6 +2881,28 @@ function GameDirector:GetPlayerBeacon(p_PlayerName)
 	return s_Beacon
 end
 
+---The players sorted by their distance to the position, the ones without a soldier last.
+---@param p_Players Player[]
+---@param p_Position Vec3
+---@return Player[]
+local function _ClosestFirst(p_Players, p_Position)
+	local s_Distances = {}
+	local s_Sorted = {}
+	for l_Index = 1, #p_Players do
+		local l_Player = p_Players[l_Index]
+		s_Sorted[l_Index] = l_Player
+		s_Distances[l_Player.id] = l_Player.soldier ~= nil and l_Player.soldier.worldTransform.trans:Distance(p_Position)
+			or math.huge
+	end
+	table.sort(s_Sorted, function(p_A, p_B)
+		if s_Distances[p_A.id] ~= s_Distances[p_B.id] then
+			return s_Distances[p_A.id] < s_Distances[p_B.id]
+		end
+		return p_A.id < p_B.id
+	end)
+	return s_Sorted
+end
+
 ---Spawn at a beacon or on a squad-mate (now and then). p_Stranded: the spawn of the game the bot is at leads nowhere
 ---(IsStranded), it spawns on a mate (or its beacon) away from there whenever there is one.
 ---@param p_TeamId TeamId|integer
@@ -2890,6 +2912,11 @@ end
 function GameDirector:GetSpawnableBeaconOrMate(p_TeamId, p_SquadId, p_Stranded, p_Avoid)
 	local s_SquadMates = PlayerManager:GetPlayersBySquad(p_TeamId, p_SquadId)
 	local s_Probability = p_Stranded ~= nil and 100 or Registry.BOT_SPAWN.PROBABILITY_SQUADMATE_SPAWN
+	local s_Flag = self.m_Flags[p_TeamId == TeamId.Team1 and TeamId.Team2 or TeamId.Team1]
+	if s_Flag ~= nil and Registry.BOT_SPAWN.PROBABILITY_SQUADMATE_SPAWN_CTF > 0 then
+		s_Probability = math.max(s_Probability, Registry.BOT_SPAWN.PROBABILITY_SQUADMATE_SPAWN_CTF)
+		s_SquadMates = _ClosestFirst(s_SquadMates, s_Flag.Position)
+	end
 
 	---@param p_Position Vec3
 	---@return boolean
