@@ -593,11 +593,14 @@ def command_learn(options) -> int:
         # Only the ones that can count: the recordings are read a second time for them.
         pairs = [pair for pair, rounds in tries.rounds.items() if len(rounds) >= learn.MIN_ROUNDS
                  and tries.fails[pair] + tries.fails[pair[1], pair[0]] >= learn.MIN_FAILS]
+        learn.find_barriers(tries)
         for recording in recordings if pairs else []:
             learn.passes(learn.read(recording), network["points"], pairs, tries)
+        for recording in recordings if tries.barriers else []:
+            learn.cross_barriers(learn.read(recording), tries)
         found = learn.judge(network, tries)
         print(f"{name}: {len(recordings)} rounds, {sum(tries.fails.values())} times stuck on {len(tries.rounds)} connections, "
-              f"{len(pairs)} of them again and again")
+              f"{len(pairs)} of them again and again, {sum(barrier.passes == 0 for barrier in tries.barriers)} pieces of barriers")
         for key, text in (("blockedEdges", "left out"), ("blockedTraces", "left out, along waypoints"),
                           ("oneWay", "one way only"), ("only", "no other way, stays: needs a path")):
             for entry, (there, over, back, over_back) in found[key]:

@@ -7,6 +7,8 @@ failures of all recordings are counted per connection, against how often soldier
 - failed in at least MIN_FAILS cases, in at least MIN_ROUNDS recordings, and in MIN_SHARE of all tries: left out of
   the mesh ("blockedEdges", along recorded waypoints "blockedTraces" from TRACE_SHARE on: a person walked there);
 - only one way fails, the other one is walked (a ledge): one way only ("oneWay", from the first point to the second);
+- stuck at two places next to each other and nobody ever walked across between them: a barrier (the edge of a runway).
+  All connections over it are left out, also the ones no bot tried enough yet (barriers);
 - there is no other way of at most DETOUR metres: only reported, a mesh in two pieces is worse.
 
 The findings go into check_overrides.json (check.apply_overrides), each new build of the mesh leaves them out, and
@@ -37,6 +39,11 @@ PASS_ASIDE = 2.0           # A soldier got past a connection: over the line acro
 PASS_HEIGHT = 2.0          # ...on its floor.
 EVENT_REACH = 25.0         # Farther from both points of its connection: the event is of another mesh.
 CELL = 4.0
+BARRIER_GAP = 12.0         # Two places bots get stuck at, this close to each other: one barrier, if nobody gets across.
+BARRIER_HEIGHT = 1.0       # ...on the same floor,
+BARRIER_ACROSS = 0.5       # ...and the connections go across it (sine of the angle), not along it.
+BARRIER_END = 1.0          # It goes on this far beyond the two places,
+BARRIER_SIDE = 1.0         # ...and who gets this far from it on the other side got across.
 JUMP = 6.0                 # Metres between two frames: a spawn or a reset, not walked.
 
 
@@ -58,6 +65,32 @@ def layout(message: dict) -> str | None:
     return None
 
 
+class Barrier:
+    """The line between two places bots got stuck at."""
+
+    def __init__(self, first: list[float], second: list[float], fails: int) -> None:
+        length = math.hypot(second[0] - first[0], second[2] - first[2])
+        self.x, self.z = (second[0] - first[0]) / length, (second[2] - first[2]) / length
+        self.start = [first[0] - self.x * BARRIER_END, (first[1] + second[1]) / 2, first[2] - self.z * BARRIER_END]
+        self.length = length + 2 * BARRIER_END
+        self.fails = fails
+        self.passes = 0
+
+    def place(self, position: list[float]) -> tuple[float, float]:
+        """Metres along the barrier and beside it (the sign: the side)."""
+        x, z = position[0] - self.start[0], position[2] - self.start[2]
+        return x * self.x + z * self.z, x * self.z - z * self.x
+
+    def crossed(self, first: list[float], second: list[float]) -> bool:
+        """The straight way between the two positions goes over it."""
+        (along, side), (along_after, side_after) = self.place(first), self.place(second)
+        if (side > 0) == (side_after > 0):
+            return False
+        share = side / (side - side_after)
+        height = first[1] + (second[1] - first[1]) * share
+        return 0 <= along + (along_after - along) * share <= self.length and abs(height - self.start[1]) <= PASS_HEIGHT
+
+
 class Tries:
     """How often bots failed on a connection and got past it, per direction."""
 
@@ -65,6 +98,9 @@ class Tries:
         self.fails: Counter = Counter()
         self.rounds: defaultdict[tuple[int, int], set] = defaultdict(set)
         self.passes: Counter = Counter()
+        # Where: (position, direction of the connection x, z, recording).
+        self.spots: list[tuple[list[float], float, float, object]] = []
+        self.barriers: list[Barrier] = []
 
 
 def failures(messages: Iterable[dict], points: list, tries: Tries, name: object) -> list[tuple[int, int]]:
@@ -83,8 +119,68 @@ def failures(messages: Iterable[dict], points: list, tries: Tries, name: object)
             tries.fails[first, second] += 1
             pair = (min(first, second), max(first, second))
             tries.rounds[pair].add(name)
+            a, b = points[first], points[second]
+            length = math.hypot(b[0] - a[0], b[2] - a[2])
+            if length >= 0.5:
+                tries.spots.append((pos, (b[0] - a[0]) / length, (b[2] - a[2]) / length, name))
             found.append(pair)
     return found
+
+
+def find_barriers(tries: Tries) -> None:
+    """The lines between neighbouring places bots got stuck at, on ways across the line (tries.barriers)."""
+    places: dict[tuple[int, int, int], list] = {}
+    for spot in tries.spots:
+        places.setdefault((round(spot[0][0]), round(spot[0][1] / 2), round(spot[0][2])), []).append(spot)
+    known = [(spots[0], len(spots), {spot[3] for spot in spots}) for _, spots in sorted(places.items())]
+    for index, (one, fails, rounds) in enumerate(known):
+        for other, other_fails, other_rounds in known[index + 1:]:
+            x, z = other[0][0] - one[0][0], other[0][2] - one[0][2]
+            length = math.hypot(x, z)
+            if not 2.0 <= length <= BARRIER_GAP or abs(other[0][1] - one[0][1]) > BARRIER_HEIGHT \
+                    or fails + other_fails < MIN_FAILS or len(rounds | other_rounds) < MIN_ROUNDS \
+                    or any(abs(x * spot[2] - z * spot[1]) < BARRIER_ACROSS * length for spot in (one, other)):
+                continue
+            tries.barriers.append(Barrier(one[0], other[0], fails + other_fails))
+
+
+def cross_barriers(messages: Iterable[dict], tries: Tries) -> None:
+    """Counts who walked across the barriers: from BARRIER_SIDE on one side to BARRIER_SIDE on the other one. A bot that
+    is stuck at it moves to and fro over the line."""
+    grid: defaultdict[tuple[int, int], list[int]] = defaultdict(list)
+    reach = BARRIER_GAP / 2 + BARRIER_END + JUMP
+    for index, barrier in enumerate(tries.barriers):
+        x = barrier.start[0] + barrier.x * barrier.length / 2
+        z = barrier.start[2] + barrier.z * barrier.length / 2
+        for cell_x in range(int((x - reach) // CELL), int((x + reach) // CELL) + 1):
+            for cell_z in range(int((z - reach) // CELL), int((z + reach) // CELL) + 1):
+                grid[cell_x, cell_z].append(index)
+    last: dict[int, list[float]] = {}
+    sides: dict[tuple[int, int], tuple[bool, bool]] = {}       # (bot, barrier) -> its side, went over the line since
+    for message in messages:
+        for frame in message.get("frames") or []:
+            for bot in frame.get("bots") or []:
+                before = last.pop(bot["id"], None)
+                if not bot.get("alive") or bot.get("vehicle"):
+                    continue
+                here = last[bot["id"]] = bot["pos"]
+                if here == before:
+                    continue
+                spawned = before is None or math.dist(here, before) > JUMP
+                for index in grid.get((int(here[0] // CELL), int(here[2] // CELL)), ()):
+                    barrier, key = tries.barriers[index], (bot["id"], index)
+                    side = barrier.place(here)[1]
+                    known = None if spawned else sides.get(key)
+                    over = known is not None and (known[1] or barrier.crossed(before, here))
+                    if abs(side) < BARRIER_SIDE:
+                        if known is not None:
+                            sides[key] = (known[0], over)
+                        else:
+                            sides.pop(key, None)
+                        continue
+                    if known is not None and over and known[0] != (side > 0):
+                        barrier.passes += 1
+                    sides[key] = (side > 0, False)
 
 
 def passes(messages: Iterable[dict], points: list, pairs: Iterable[tuple[int, int]], tries: Tries) -> None:
@@ -188,6 +284,20 @@ def judge(network: dict, tries: Tries) -> dict[str, list]:
             else:
                 without.add(pair)
                 result["blockedTraces" if traced else "blockedEdges"].append([entry, numbers])
+
+    # The other connections over a barrier nobody ever got across. Not along recorded waypoints: a person walked there.
+    done = {tuple(entry) for found in result.values() for entry, _ in found}
+    barriers = [barrier for barrier in tries.barriers if barrier.passes == 0]
+    for pair, edge in sorted(edges.items()):
+        entry = points[pair[0]][:3] + points[pair[1]][:3]
+        if (len(edge) > 4 and edge[4] == 1) or tuple(entry) in done or tuple(entry[3:] + entry[:3]) in done:
+            continue
+        corners = [points[pair[0]], *(edge[3] if len(edge) > 3 else []), points[pair[1]]]
+        if any(barrier.crossed(one, other) for barrier in barriers for one, other in zip(corners, corners[1:])) \
+                and _way(neighbours, *pair, math.inf, without | {pair}) is not None:
+            without.add(pair)
+            result["blockedEdges"].append([entry, [tries.fails[pair], tries.passes[pair], tries.fails[pair[1], pair[0]],
+                                                   tries.passes[pair[1], pair[0]]]])
     return result
 
 

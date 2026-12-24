@@ -66,6 +66,23 @@ class LearnTest(unittest.TestCase):
             found = learn.judge(network, tries)
             self.assertEqual([[0, 0, 0, 10, 0, 0]], [entry for entry, _ in found[key]], key)
 
+    def test_barrier_takes_all_connections_over_it(self) -> None:
+        # Three ways over the line z = 5, bots stuck on the outer two, too seldom for each alone; a way around at x = 40.
+        points = [[x, 0, z, 5] for x in (0, 3, 6, 40) for z in (0, 10)]
+        edges = [[a, a + 1, 10.0, []] for a in (0, 2, 4, 6)]
+        edges += [[a, a + 2, 5.0, []] for a in range(6)]
+        network = {"points": points, "edges": edges, "attach": []}
+        stuck = [_stuck(0, 1, [0, 0, 4.5]), _stuck(4, 5, [6, 0, 4.5])]
+        jitter = _walk(7, [3, 0, 4.2], [3, 0, 4.7], [3, 0, 4.2])
+        for walked, left_out in ((jitter, 3), (_walk(8, [3, 0, 2], [3, 0, 4], [3, 0, 6], [3, 0, 8]), 0)):
+            tries = learn.Tries()
+            for name in ("one", "two"):
+                learn.failures(stuck, points, tries, name)
+            learn.find_barriers(tries)
+            self.assertEqual(1, len(tries.barriers))
+            learn.cross_barriers(walked, tries)
+            self.assertEqual(left_out, len(learn.judge(network, tries)["blockedEdges"]))
+
     def test_other_mesh_crowds_and_vehicles_do_not_count(self) -> None:
         network, tries = _square(), learn.Tries()
         crowded, vehicle = _stuck(0, 1, [4, 0, 0]), _stuck(0, 1, [4, 0, 0])

@@ -32,6 +32,8 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 ## Done
 
 - [x] `census learn`: places where bots get stuck round after round, from recordings (4 layouts so far, 35-40 % less stuck)
+- [x] `census learn` finds barriers: stuck at two places next to each other and nobody got across between them, all
+      connections over it are left out after two rounds (the edges of the runway on XP5_004)
 - [x] Soldiers walk in lanes as wide as the free ground, not in the tracks of each other (all meshes measured)
 - [x] Rush on a wide mesh: MP_003, MP_007, MP_012, MP_018, XP1_001, XP3_Shield, XP5_002, XP5_003, XP3_Valley and
       XP3_Desert (these two with the ground between the paths)
