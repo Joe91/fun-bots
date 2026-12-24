@@ -1192,9 +1192,10 @@ function Bot:UpdateNormalMovement(p_DeltaTime)
 			end
 
 			-- Out of a vehicle (bailed out, a passenger at the objective): onto the mesh once on the ground.
-			if self._MeshAfterExit and math.abs(s_VelocityFalling) < 1.0 then
+			local s_Ground, s_Landed = self:_OnGround(s_SoldierPos)
+			if self._MeshAfterExit and s_Landed and math.abs(s_VelocityFalling) < 1.0 then
 				self._MeshAfterExit = false
-				if self:TryEnterZoneAt(s_SoldierPos) then
+				if self:TryEnterZoneAt(s_Ground) then
 					return
 				end
 			end

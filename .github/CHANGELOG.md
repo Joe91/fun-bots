@@ -23,8 +23,11 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * **Rush attacks get stuck less often at the last MCOM of a stage**: once the first one is destroyed, half of the defenders
   hold the ground there. Before, all of them stood around the one that was left, and it mostly held to the end of the round
 * Rush: attackers guard an armed MCOM until it blows up. Before, the ones next to it went off to vehicles
-* Fewer stuck bots: places where they got stuck in every round are out of the mesh (Capture the Flag, several Rush levels,
-  XP2_Factory Domination, MP_003 Conquest)
+* **Bots get stuck far less on foot**: after overshooting a turn or a fight they go back onto their way first instead of
+  pushing on against the pillar or railing it leads around, and after getting out of a vehicle they wait until they are
+  on the ground before they choose their way. They went for a slope beside the vehicle before
+* Places where bots got stuck in every round are out of the mesh (Conquest Large, Capture the Flag, several
+  Rush levels, XP2_Factory Domination)
 * Shorter hitches on the server: the routes over large meshes are measured in the background
 * **Vehicles find their way**: drivers take the shortest way over the roads to their objective and stay around it. Until
   now they drove their road to and fro, with a new road only by chance at a link

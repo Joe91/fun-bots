@@ -4,10 +4,12 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 
 ## To do
 
-- [ ] `census learn` over recorded rounds of all layouts, repair the spots without another way (MP_007 Rush: two, MP_003 Rush: one)
+- [ ] Conquest on open meshes, as Rush (`census run --arena`): bots walk half of their way on recorded lines
+- [ ] `census learn` over recorded rounds of the other modes (Conquest Large done), repair the spots without another way (MP_007 Rush: two, MP_003 Rush: one)
 - [ ] Capture the Flag XP5_002 and XP5_003: 0 to 2 flags are picked up a round, up to 760 m on foot, nobody drives there
 - [ ] MP_017 Rush: a road is missing (`census autoroads`)
 - [ ] Rank all layouts by how well the bots get around (59 of 106 done), repair the worst spots with bot-recorded paths
+- [ ] MP_017 Conquest: bots fall into a pit at D (-499, 68, 151), the mesh has no way out of it
 - [ ] Tank Superiority XP3_Alborz: the exit of the RU base jams
 
 ## Tried, not taken over
@@ -31,6 +33,8 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 
 ## Done
 
+- [x] Bots back onto their way when they are beside the free ground of the mesh, on the ground after a vehicle before they
+      choose a way (`ZONE_BACK_ON_WAY`): 104 times stuck on foot in 6 Conquest rounds, 303 without
 - [x] `census learn`: places where bots get stuck round after round, from recordings (4 layouts so far, 35-40 % less stuck)
 - [x] `census learn` finds barriers: stuck at two places next to each other and nobody got across between them, all
       connections over it are left out after two rounds (the edges of the runway on XP5_004)

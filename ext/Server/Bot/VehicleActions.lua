@@ -121,6 +121,7 @@ function Bot:_DoExitVehicle()
 		if s_Vehicle ~= nil then
 			self._LeftVehicle = 'vehicle ' .. tostring(s_Vehicle.instanceId)
 			self._LeftVehicleUntil = SharedUtils:GetTime() + Registry.GAME_DIRECTOR.LEFT_VEHICLE_TIME
+			self._ExitedAt = { Position = s_Vehicle.transform.trans:Clone(), Time = SharedUtils:GetTime() }
 		end
 		self.m_Player:ExitVehicle(true, false)
 		self:_OnFootAgain()

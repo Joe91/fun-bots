@@ -248,6 +248,7 @@ function Bot:ResetSpawnVars()
 	self._BreachKey = nil
 	self._BreachCount = 0
 	self._MeshAfterExit = false
+	self._ExitedAt = nil
 	self._MeshRetryTimer = 0.0
 	-- The node of the paths the bot decided at last (NavRoutes:Step): it doesn't go straight back there.
 	self._NavCame = nil

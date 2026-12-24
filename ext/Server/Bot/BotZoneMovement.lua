@@ -30,6 +30,9 @@ local ZONE_MIN_PROGRESS = 0.3    -- Metres closer to the target that count as pr
 local ZONE_JUMP_TIME = 1.5       -- Seconds without progress before a jump.
 local ZONE_SIDESTEP_TIME = 1.0   -- Seconds without progress, more than ZONE_SIDESTEP_OFFSET metres beside the way to
 local ZONE_SIDESTEP_OFFSET = 0.3 -- the target: the bot steps back onto it sideways.
+local ZONE_BACK_MARGIN = 0.4     -- Back onto the way (_ZoneBackOnWay): this many metres beside its free ground,
+local ZONE_BACK_AHEAD = 0.7      -- to a spot on its line this far ahead,
+local ZONE_BACK_TIME = 2.0       -- not any more after this many seconds without progress.
 local ZONE_JUMP_RANGE = 1.5      -- Horizontal metres before a corner where the way was recorded with a jump: jump.
 local ZONE_STUCK_TIME = 4.0      -- Seconds without progress before the bot gives up this way.
 local ZONE_MAX_FAILS = 3         -- Ways given up before the bot leaves the zone.
@@ -245,6 +248,34 @@ local ZONE_SPAWN_RANGE = 30.0
 local ZONE_SPAWN_FAR_RANGE = 80.0
 -- Onto the mesh (TeleportToMesh): a point this close (horizontal metres) on any floor before one farther on its floor.
 local TELEPORT_NEAR = 8.0
+
+-- Out of a vehicle a soldier appears about 2 m above the ground, on or beside the hull, and drops within a second.
+local EXIT_ABOVE_MIN = 0.7
+local EXIT_ABOVE_MAX = 4.5
+local EXIT_RANGE = 6.0
+local EXIT_LAND_TIME = 1.5
+local EXIT_HOLD_TIME = 30.0
+
+---The ground at a bot that just got out of a vehicle: where the vehicle stood, as long as the bot is still on it or in
+---the air. The closest point of the mesh at the height of the bot was up on the slope beside the vehicle, the bot
+---dropped down and ran against the slope.
+---@param p_Position Vec3 of the soldier
+---@return Vec3
+---@return boolean false while it may still drop
+function Bot:_OnGround(p_Position)
+	local s_Exit = self._ExitedAt
+	if s_Exit == nil or not Registry.BOT.ZONE_BACK_ON_WAY then
+		return p_Position, true
+	end
+	local s_Since = SharedUtils:GetTime() - s_Exit.Time
+	local s_Above = p_Position.y - s_Exit.Position.y
+	local s_DeltaX, s_DeltaZ = p_Position.x - s_Exit.Position.x, p_Position.z - s_Exit.Position.z
+	if s_Since > EXIT_HOLD_TIME or s_Above < EXIT_ABOVE_MIN or s_Above > EXIT_ABOVE_MAX
+		or s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ > EXIT_RANGE * EXIT_RANGE then
+		return p_Position, true
+	end
+	return Vec3(p_Position.x, s_Exit.Position.y, p_Position.z), s_Since > EXIT_LAND_TIME
+end
 
 ---After a spawn at a spawn-point of the game (BotSpawner:_UseGameSpawn): on the mesh there (a base, a capture
 ---point) the bot starts on it, and goes where its objective is.
@@ -682,11 +713,16 @@ function Bot:_ZoneResnap()
 		return
 	end
 	local s_Current = s_State.Zone.Points[s_State.Point]
-	local s_Position = s_Soldier.worldTransform.trans
-	if s_Current ~= nil and s_Current.Position:Distance(s_Position) <= ZONE_RESNAP then
-		return
+	local s_Position = self:_OnGround(s_Soldier.worldTransform.trans)
+	if s_Current ~= nil then
+		-- Halfway round a corner to the next point it doesn't get back to its own one straight.
+		local s_Distance = s_Current.Position:Distance(s_Position)
+		if s_Distance <= ZONE_RESNAP and (s_Distance <= ZONE_OFF_POINT or not Registry.BOT.ZONE_BACK_ON_WAY
+			or m_NavZones:IsWayClear(s_Position, s_Current.Position)) then
+			return
+		end
 	end
-	local s_Point = m_NavZones:Closest(s_State.Zone, s_Position, s_State.Avoid)
+	local s_Point = m_NavZones:ClosestFree(s_State.Zone, s_Position, s_State.Avoid)
 	if s_Point ~= nil then
 		s_State.Point = s_Point
 	end
@@ -975,8 +1011,9 @@ function Bot:_ZoneReplan(p_NewGoal)
 	end
 
 	local s_Position = s_State.Vehicle and self.m_Player.controlledControllable ~= nil
-		and self.m_Player.controlledControllable.transform.trans or s_Soldier.worldTransform.trans
-	local s_Point = m_NavZones:Closest(s_State.Zone, s_Position, s_State.Avoid)
+		and self.m_Player.controlledControllable.transform.trans or self:_OnGround(s_Soldier.worldTransform.trans)
+	local s_Point = s_State.Vehicle and m_NavZones:Closest(s_State.Zone, s_Position, s_State.Avoid)
+		or not s_State.Vehicle and m_NavZones:ClosestFree(s_State.Zone, s_Position, s_State.Avoid) or nil
 	if s_Point ~= nil then
 		s_State.Point = s_Point
 	end
@@ -1468,6 +1505,9 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 		s_State.Stuck = s_State.Stuck + p_DeltaTime
 	end
 
+	-- Beside the free ground of its way: back onto it first.
+	local s_Back = s_State.Stuck < ZONE_BACK_TIME and self:_ZoneBackOnWay(s_State, s_Target, s_FromPosition, s_Position)
+
 	-- Another bot in the way (Bot:_CrowdHandling): step aside. The way is free, it doesn't count as stuck.
 	if self:_CrowdHandling(s_Position, s_Target.Position, p_DeltaTime, s_State.Stuck > ZONE_SIDESTEP_TIME) then
 		s_State.Stuck = math.max(0.0, s_State.Stuck - p_DeltaTime)
@@ -1483,7 +1523,7 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 
 	-- Off the line of the way (pushed aside, cut a corner): back onto it sideways, the way itself is free. Else a pillar
 	-- beside the line holds the bot.
-	if s_State.Stuck > ZONE_SIDESTEP_TIME and s_FromPosition ~= nil then
+	if s_State.Stuck > ZONE_SIDESTEP_TIME and s_FromPosition ~= nil and not s_Back then
 		local s_LineX = s_Target.Position.x - s_FromPosition.x
 		local s_LineZ = s_Target.Position.z - s_FromPosition.z
 		local s_LineLength = math.sqrt(s_LineX * s_LineX + s_LineZ * s_LineZ)
@@ -1510,6 +1550,47 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 		end
 	end
 
+	return true
+end
+
+---Back onto the way (Registry.BOT.ZONE_BACK_ON_WAY): a running bot overshoots a turn, counts a point as reached beside
+---it, is pushed aside or strafes in a fight. Straight on to its target from there it ran into what the way leads round (a
+---pillar, a railing): most bots that got stuck stood beside the free ground of the mesh. Then it steers to the line of
+---its way first, a little ahead, and doesn't sprint. On the free ground (NavZones _Lanes) it goes straight on.
+---@param p_State BotZoneState
+---@param p_Target { Position: Vec3, RoomLeft: number|nil, RoomRight: number|nil, Point: integer|nil }
+---@param p_From Vec3|nil where the way to the target starts
+---@param p_Position Vec3 of the soldier
+---@return boolean true if it steers back
+function Bot:_ZoneBackOnWay(p_State, p_Target, p_From, p_Position)
+	if not Registry.BOT.ZONE_BACK_ON_WAY or p_State.Vehicle or p_From == nil then
+		return false
+	end
+	local s_FromX, s_FromZ = p_From.x, p_From.z
+	local s_LineX, s_LineZ = p_Target.Position.x - s_FromX, p_Target.Position.z - s_FromZ
+	local s_Length = math.sqrt(s_LineX * s_LineX + s_LineZ * s_LineZ)
+	-- To its own point there is no way of the mesh (NavZones:ClosestFree).
+	if s_Length < 0.5 then
+		return false
+	end
+	s_LineX, s_LineZ = s_LineX / s_Length, s_LineZ / s_Length
+	local s_DeltaX, s_DeltaZ = p_Position.x - s_FromX, p_Position.z - s_FromZ
+	local s_Aside = s_DeltaX * s_LineZ - s_DeltaZ * s_LineX -- metres to the right
+	local s_Room = s_Aside > 0.0 and p_Target.RoomRight or s_Aside <= 0.0 and p_Target.RoomLeft or 0.0
+	if math.abs(s_Aside) <= s_Room + ZONE_BACK_MARGIN then
+		return false
+	end
+	local s_Along = s_DeltaX * s_LineX + s_DeltaZ * s_LineZ + ZONE_BACK_AHEAD
+	s_Along = math.max(0.0, math.min(s_Length, s_Along))
+	self._TargetPoint = {
+		Position = Vec3(s_FromX + s_LineX * s_Along, p_Position.y, s_FromZ + s_LineZ * s_Along),
+	}
+	-- The fast update doesn't skip it (UpdateTargetMovement).
+	self._NextTargetPoint = nil
+	if self.m_ActiveSpeedValue == BotMoveSpeeds.Sprint then
+		self.m_ActiveSpeedValue = BotMoveSpeeds.Normal
+		self._ZoneSpeedReason = 'back'
+	end
 	return true
 end
 

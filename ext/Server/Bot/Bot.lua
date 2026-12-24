@@ -242,6 +242,9 @@ function Bot:__init(p_Player)
 	self._BreachCount = 0
 	-- Out of a vehicle: onto the mesh once on the ground (VehicleActions, UpdateNormalMovement).
 	self._MeshAfterExit = false
+	-- Where the vehicle stood it got out of last, and when (Bot:_OnGround).
+	---@type { Position: Vec3, Time: number }|nil
+	self._ExitedAt = nil
 	self._MeshRetryTimer = 0.0
 	-- The node of the paths the bot decided at last (NavRoutes:Step): it doesn't go straight back there.
 	self._NavCame = nil

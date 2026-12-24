@@ -302,6 +302,10 @@ Registry = {
 		-- Metres a bot walks beside the points of the mesh at most, to its own side, as far as there is room: they don't
 		-- walk in the tracks of each other. 0: all over the points.
 		ZONE_LANES = 4.0,
+
+		-- Mesh: a bot beside the free ground of its way (it overshot a turn, strafed) goes back onto the line first, and
+		-- after a fight back to the closest point it can walk to straight, not to one behind a wall.
+		ZONE_BACK_ON_WAY = true,
 		-- Deathmatch on a mesh with recorded paths (Bot:_ZoneRoam): probabilities (%) that a bot next goes to an enemy
 		-- (ROAM_HUNT), else that it walks on along the recorded paths (ROAM_RECORDED), else to any point of the arena.
 		-- ROAM_OTHER_WAYS: on the way to a point the ways off the recorded paths seem this many times as long (1: the

@@ -944,6 +944,73 @@ end
 local VISIBLE_CANDIDATES = 8
 local VISIBLE_HEIGHTS = { 0.5, 1.2 }
 
+---Whether nothing stands between two positions on the ground (rays at knee and chest height).
+---@param p_From Vec3
+---@param p_To Vec3
+---@return boolean
+local function _IsWayClear(p_From, p_To)
+	local s_Flags = RayCastFlags.DontCheckCharacter | RayCastFlags.DontCheckRagdoll | RayCastFlags.DontCheckWater
+	---@cast s_Flags RayCastFlags
+	---@type MaterialFlags|integer
+	local s_NoMaterialFlags = 0
+	for _, l_Height in ipairs(VISIBLE_HEIGHTS) do
+		local s_Up = Vec3(0, l_Height, 0)
+		if RaycastManager:CollisionRaycast(p_From + s_Up, p_To + s_Up, 1, s_NoMaterialFlags, s_Flags)[1] ~= nil then
+			return false
+		end
+	end
+	return true
+end
+
+---@param p_From Vec3
+---@param p_To Vec3
+---@return boolean
+function NavZones:IsWayClear(p_From, p_To)
+	return _IsWayClear(p_From, p_To)
+end
+
+-- Back onto the mesh after a fight: another point than the closest one only this close (metres).
+local FREE_RANGE = 12.0
+
+---The closest point of the zone the soldier can walk to straight (NavZones:Closest takes one behind a wall as well: a
+---third of the bots that got stuck on Conquest were on their way back to such a point). The closest one if there is
+---none within FREE_RANGE.
+---@param p_Zone NavZone
+---@param p_Position Vec3
+---@param p_Avoid integer|nil
+---@return integer|nil
+function NavZones:ClosestFree(p_Zone, p_Position, p_Avoid)
+	local s_Closest = self:Closest(p_Zone, p_Position, p_Avoid)
+	if s_Closest == nil or not Registry.BOT.ZONE_BACK_ON_WAY then
+		return s_Closest
+	end
+	local s_Points = p_Zone.Points
+	if _IsWayClear(p_Position, s_Points[s_Closest].Position) then
+		return s_Closest
+	end
+	local s_X, s_Y, s_Z = p_Position.x, p_Position.y, p_Position.z
+	local s_Candidates = {}
+	local s_Around = _PointsAround(p_Zone.Grid, p_Position, FREE_RANGE)
+	for l_Entry = 1, #s_Around do
+		local l_Index = s_Around[l_Entry]
+		local s_Point = s_Points[l_Index]
+		local s_DeltaX, s_DeltaZ = s_Point.X - s_X, s_Point.Z - s_Z
+		local s_Distance = s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ
+		if l_Index ~= s_Closest and l_Index ~= p_Avoid and s_Distance <= FREE_RANGE * FREE_RANGE
+			and math.abs(s_Point.Y - s_Y) <= FLOOR_HEIGHT and #(p_Zone.Neighbours[l_Index] or {}) > 0 then
+			s_Candidates[#s_Candidates + 1] = { l_Index, s_Distance }
+		end
+	end
+	table.sort(s_Candidates, function(p_A, p_B) return p_A[2] < p_B[2] end)
+	for l_Index = 1, math.min(VISIBLE_CANDIDATES, #s_Candidates) do
+		local l_Point = s_Candidates[l_Index][1]
+		if _IsWayClear(p_Position, s_Points[l_Point].Position) then
+			return l_Point
+		end
+	end
+	return s_Closest
+end
+
 ---The mesh at the position: a point within p_Range on the same floor the soldier can walk to straight (no wall between,
 ---rays at knee and chest height), and the zone there (ZoneAtPoint). Used for bots that spawn at the spawn-points of the
 ---game. nil, nil if there is no such point; the closest point on the floor then as third value.
@@ -977,22 +1044,9 @@ function NavZones:ZoneAtVisible(p_Position, p_Range, p_Objective)
 		return nil, nil, nil
 	end
 	table.sort(s_Candidates, function(p_A, p_B) return p_A[2] < p_B[2] end)
-	local s_Flags = RayCastFlags.DontCheckCharacter | RayCastFlags.DontCheckRagdoll | RayCastFlags.DontCheckWater
-	---@cast s_Flags RayCastFlags
-	---@type MaterialFlags|integer
-	local s_NoMaterialFlags = 0
 	for l_Index = 1, math.min(VISIBLE_CANDIDATES, #s_Candidates) do
 		local l_Point = s_Candidates[l_Index][1]
-		local s_Target = s_Points[l_Point].Position
-		local s_Clear = true
-		for _, l_Height in ipairs(VISIBLE_HEIGHTS) do
-			local s_Up = Vec3(0, l_Height, 0)
-			if RaycastManager:CollisionRaycast(p_Position + s_Up, s_Target + s_Up, 1, s_NoMaterialFlags, s_Flags)[1] ~= nil then
-				s_Clear = false
-				break
-			end
-		end
-		if s_Clear then
+		if _IsWayClear(p_Position, s_Points[l_Point].Position) then
 			return self:ZoneAtPoint(l_Point, p_Objective), l_Point, s_Candidates[1][1]
 		end
 	end
@@ -1747,7 +1801,7 @@ end
 ---straight line between its ends, then moved to the lane of the bot, corners too (away from their wall). Not the ends of
 ---the route, jumps and crouching. The route itself stays the same.
 ---@param p_Zone NavZone
----@param p_Targets { Position: Vec3, Flags: integer, Point: integer|nil, Shift: number|nil }[]
+---@param p_Targets { Position: Vec3, Flags: integer, Point: integer|nil, Shift: number|nil, RoomLeft: number|nil, RoomRight: number|nil }[]
 ---@param p_First integer the point the route starts at
 ---@param p_Seed number the bot's
 local function _Lanes(p_Zone, p_Targets, p_First, p_Seed)
@@ -1884,6 +1938,18 @@ local function _Lanes(p_Zone, p_Targets, p_First, p_Seed)
 					end
 				end
 			end
+		end
+	end
+
+	-- The free ground beside the line the bot walks, for the way back onto it (Bot:_ZoneBackOnWay).
+	for l_Index = 1, s_Count do
+		local s_Leg = s_Legs[l_Index]
+		if s_Leg ~= nil then
+			local s_From, s_To = s_Homes[l_Index - 1], s_Homes[l_Index]
+			local s_AsideFrom = (s_X[l_Index - 1] - s_From.X) * s_Leg.Z - (s_Z[l_Index - 1] - s_From.Z) * s_Leg.X
+			local s_AsideTo = (s_X[l_Index] - s_To.X) * s_Leg.Z - (s_Z[l_Index] - s_To.Z) * s_Leg.X
+			p_Targets[l_Index].RoomLeft = math.max(0.0, s_Leg.Left + math.min(s_AsideFrom, s_AsideTo))
+			p_Targets[l_Index].RoomRight = math.max(0.0, s_Leg.Right - math.max(s_AsideFrom, s_AsideTo))
 		end
 	end
 
