@@ -566,6 +566,10 @@ def _network(grid: _Area, clearance: dict[Surface, float], allowed: set[Surface]
         kept = [max(components, key=len)]
     surfaces = set().union(*kept) if kept else set()
 
+    # The paths from before the cut only join what the grid doesn't (_trace_edges): as ways of their own over open ground
+    # the bots got stuck on them (XP1_001 rush: twice as often).
+    before = [entry for entry in walked if BEFORE_OFFSET <= entry[0] < RECORDED_OFFSET]
+    walked = [entry for entry in walked if not BEFORE_OFFSET <= entry[0] < RECORDED_OFFSET]
     anchors, visits, stops = _anchors(grid, surfaces, clearance, walked, profile) if recorded else ([], [], {})
     points = _place_points(grid, surfaces, clearance, kept, profile, anchors)
     owner, owner_distance = _regions(grid, points, clearance, surfaces, profile)
@@ -599,8 +603,10 @@ def _network(grid: _Area, clearance: dict[Surface, float], allowed: set[Surface]
         edges.append([a, b, round(length, 1), [_round(pos) for pos in positions[1:-1]]])
     if recorded:
         edges += _recorded_edges(grid, points, edges, walked, nodes, stops)
+        if before:
+            edges += _trace_edges(grid, owner, points, edges, before, nodes)
     elif cover:
-        edges += _trace_edges(grid, owner, points, edges, walked, nodes)
+        edges += _trace_edges(grid, owner, points, edges, walked + before, nodes)
 
     point_entries = []
     for index, key in enumerate(points):
