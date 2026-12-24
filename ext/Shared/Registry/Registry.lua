@@ -292,6 +292,10 @@ Registry = {
 		-- Metres a way over a point of the mesh seems longer while a mate walks there or did a few seconds ago (fading):
 		-- the bots go next to each other and take other ways, not one behind the other. 0: off.
 		NAV_TRAIL = 2.5,
+		-- Half of the bots keep to the ground around the recorded foot paths (up to 15 m beside them): the mesh farther
+		-- away seems this many times as long to them. A person chose those ways, around the field of fire of the
+		-- defenders. The other half walks straight on. 1: all of them.
+		NAV_OFF_PATH = 1.3,
 		-- Metres a bot walks beside the points of the mesh at most, to its own side, as far as there is room: they don't
 		-- walk in the tracks of each other. 0: all over the points.
 		ZONE_LANES = 4.0,

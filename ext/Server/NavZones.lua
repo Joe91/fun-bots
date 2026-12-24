@@ -96,6 +96,8 @@ local GRID_MAX_RINGS = 16
 ---@field Vehicle NavZone|nil the zone on the mesh of the land vehicles
 ---@field Part table<integer, integer> point -> number of its connected part (points of different parts have no way)
 ---@field PartSize table<integer, integer> part -> its points
+---@field PathGround table<integer, boolean>|nil the points close to the recorded foot paths (_PathGround)
+---@field PathGroundVersion integer|nil
 ---@field Core table<integer, boolean>|nil the points of the largest part that all lead to each other (IsCore)
 ---@field ByWaypoint table<string, NavZoneJunction> waypoint-ID -> junction, set by _LinkJunctions
 ---@field Mesh NavZone the mesh the zone is on
@@ -1337,6 +1339,55 @@ end
 -- How much longer than the straight line a way over the mesh is at least taken to be (NavZones:Route of a bot).
 local ROUTE_ESTIMATE = 0.25
 
+-- Metres beside a recorded foot path that count as its ground (Registry.BOT.NAV_OFF_PATH), and up or down.
+local PATH_GROUND = 15.0
+local PATH_GROUND_HEIGHT = 4.0
+
+---The points of the mesh close to the recorded foot paths, found once per mesh and its waypoints.
+---@param p_Mesh NavZone
+---@return table<integer, boolean>
+function NavZones:_PathGround(p_Mesh)
+	if p_Mesh.PathGround ~= nil and p_Mesh.PathGroundVersion == self._Version then
+		return p_Mesh.PathGround
+	end
+	local s_Near = {}
+	-- Where a recorded path was cut at the mesh its points hold it (Visits).
+	for l_Index = 1, #p_Mesh.Points do
+		if p_Mesh.Points[l_Index].Visits > 0 then
+			s_Near[l_Index] = true
+		end
+	end
+	for _, l_Waypoints in pairs(m_NodeCollection:GetPaths() or {}) do
+		local s_First = l_Waypoints[1]
+		local s_Vehicles = s_First ~= nil and type(s_First.Data) == 'table' and s_First.Data.Vehicles or nil
+		if s_Vehicles == nil or #s_Vehicles == 0 then
+			for l_Index = 1, #l_Waypoints do
+				local s_Position = l_Waypoints[l_Index].Position
+				local s_X, s_Y, s_Z = s_Position.x, s_Position.y, s_Position.z
+				local s_Around = _PointsAround(p_Mesh.Grid, s_Position, PATH_GROUND)
+				for l_Entry = 1, #s_Around do
+					local s_Point = p_Mesh.Points[s_Around[l_Entry]]
+					if (s_Point.X - s_X) ^ 2 + (s_Point.Z - s_Z) ^ 2 <= PATH_GROUND * PATH_GROUND
+						and math.abs(s_Point.Y - s_Y) <= PATH_GROUND_HEIGHT then
+						s_Near[s_Around[l_Entry]] = true
+					end
+				end
+			end
+		end
+	end
+	p_Mesh.PathGround = s_Near
+	p_Mesh.PathGroundVersion = self._Version
+	return s_Near
+end
+
+---Whether the bot keeps to the ground of the recorded paths (Registry.BOT.NAV_OFF_PATH): every second one, by its seed.
+---@param p_Seed number
+---@return boolean
+local function _KeepsToPaths(p_Seed)
+	local s_Hash = math.sin(p_Seed * 57.1291 + 3.71) * 43758.5453
+	return s_Hash - math.floor(s_Hash) < 0.5
+end
+
 ---Shortest way through the network (A*).
 ---@param p_Zone NavZone
 ---@param p_From integer
@@ -1359,6 +1410,13 @@ function NavZones:Route(p_Zone, p_From, p_To, p_Seed, p_Danger, p_OtherWays, p_T
 	-- With the spread the ways are longer than the straight line by half of it on average: the estimate says so. Without,
 	-- a way of 500 m went over nearly all points of a wide mesh (50 ms).
 	local s_Weight = p_Seed ~= nil and 1.0 + ROUTE_ESTIMATE + Registry.BOT.NAV_ROUTE_SPREAD / 2.0 or 1.0
+	-- Every second bot keeps to the ground of the recorded paths. Not in a deathmatch (p_OtherWays), nor a vehicle.
+	local s_OffPath = Registry.BOT.NAV_OFF_PATH
+	local s_PathGround = nil
+	if p_Seed ~= nil and s_OffPath > 1.0 and p_OtherWays == nil and self._Mesh ~= nil and s_Points == self._Mesh.Points
+		and _KeepsToPaths(p_Seed) then
+		s_PathGround = self:_PathGround(self._Mesh)
+	end
 	local s_Costs = { [p_From] = 0.0 }
 	local s_Came = {}
 	local s_Closed = {}
@@ -1396,6 +1454,9 @@ function NavZones:Route(p_Zone, p_From, p_To, p_Seed, p_Danger, p_OtherWays, p_T
 					end
 					if p_Seed ~= nil then
 						s_Step = s_Step * _RegionSpread(p_Seed, s_Point.X, s_Point.Z)
+						if s_PathGround ~= nil and not s_PathGround[s_To] then
+							s_Step = s_Step * s_OffPath
+						end
 					end
 					local s_Cost = s_CurrentCost + s_Step + l_Edge.Penalty
 					if p_Danger ~= nil then

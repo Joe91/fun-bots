@@ -18,6 +18,8 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * **Rush on open ground** (XP1_001, XP3_Valley, XP3_Desert, XP5_002, XP5_003, MP_012, MP_018): the mesh covers the whole
   area along the paths and roads, on XP3_Valley and XP3_Desert also all ground between them: attackers come over a wide
   front instead of in one line
+* On these meshes every second bot keeps to the ground around the recorded paths, the others go straight for the target:
+  an attack comes from the front and from the flank
 * Fewer stuck bots: places where they got stuck in every round are out of the mesh (XP5_001 Capture the Flag, XP5_003 Rush,
   XP2_Factory Domination, MP_003 Conquest)
 * Shorter hitches on the server: the routes over large meshes are measured in the background
