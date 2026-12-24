@@ -1774,7 +1774,12 @@ function Bot:_ZoneFlag(p_DeltaTime, p_Action)
 		self:_ZoneDecide()
 		return self.m_Zone ~= nil
 	end
-	if not p_Action.AtStand and s_Flag.Team == self.m_Player.teamId and s_Flag.State == 'home' then
+	local s_OwnFlag = s_Flag.Team == self.m_Player.teamId
+	-- Its own flag at home: it guards it. At the stand of the others while a mate takes their flag to the own base
+	-- (GameDirector:_FlagForward): it waits there, the flag comes back.
+	local s_Guards = s_OwnFlag and not p_Action.AtStand and s_Flag.State == 'home'
+		or not s_OwnFlag and p_Action.AtStand
+	if s_Guards then
 		s_State.Waiting = true
 		self:LookAround(p_DeltaTime)
 		return true

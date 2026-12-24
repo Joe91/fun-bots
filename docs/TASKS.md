@@ -9,8 +9,7 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 - [ ] The ground between the paths into the wide meshes (`--arena-fill 100`): compare XP5_002 and MP_007 (scanned).
       No better on XP5_003 and XP3_Shield
 - [ ] `census learn` over recorded rounds of all layouts, repair the spots without another way (MP_007 Rush: two, MP_003 Rush: one)
-- [ ] Capture the Flag XP5_003 (and XP5_002): hardly any flag is picked up, 760 m on foot, nobody drives there. XP5_001:
-      both carriers wait at their bases
+- [ ] Capture the Flag XP5_002 and XP5_003: 0 to 2 flags are picked up a round, up to 760 m on foot, nobody drives there
 - [ ] MP_017 Rush: a road is missing (`census autoroads`)
 - [ ] Rank all layouts by how well the bots get around (59 of 106 done), repair the worst spots with bot-recorded paths
 - [ ] Tank Superiority XP3_Alborz: the exit of the RU base jams
@@ -41,6 +40,8 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 - [x] Routes measured in the background (longest hitch 218 -> about 60-100 ms)
 - [x] Vehicles take the shortest way over the roads to their objective; crossings linked on all Conquest and Tank
       Superiority levels, the stages in Rush; new roads for MP_007, XP1_004 and XP4_Rubble (`census autoroads`)
+- [x] Capture the Flag: the team no longer follows its flag carrier to the own stand and blocks it (longest wait there 80 s
+      in 8 rounds, 177-266 s in the bad ones before; about as many scores)
 - [x] Capture the Flag: spawn on the squad mate closest to the enemy flag (XP5_001: 2 scores against 0 in one pair)
 - [x] Capture the Flag: mesh of the whole area, flag of a revived carrier, both flags away
 - [x] Tank Superiority XP3_Alborz: a second way out of the US base

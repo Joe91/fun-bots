@@ -40,6 +40,8 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
   taken; the bot with the flag carries it to its own stand and scores. When both flags are away most of the team goes for
   its own one, a few stay with the carrier
 * Capture the Flag: bots mostly spawn on the squad mate closest to the enemy flag and arrive there in small groups
+* Capture the Flag: while a bot takes the enemy flag home a few stay with it, the others hold the enemy base. Before, the
+  whole team followed it and blocked its own stand
 * **BFLAG** (with the BFLAG mod, MP_001 around B): supported again, now with a navigation mesh. Only B is an objective,
   the teams spawn at A and C
 * Bots no longer use the stationary launchers (TOW, Kornet) and never spawn into one: they shot at little and kept the

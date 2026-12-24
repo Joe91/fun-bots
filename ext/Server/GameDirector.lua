@@ -472,6 +472,7 @@ function GameDirector:OnEngineUpdate(p_DeltaTime)
 
 	for l_BotTeam = 1, Globals.NrOfTeams do
 		local l_Bots = s_BotsByTeam[l_BotTeam] or {}
+		local s_FlagForward = self:_FlagForward(l_BotTeam, l_Bots)
 		for l_Index0 = 1, #l_Bots do
 			local l_Bot = l_Bots[l_Index0]
 			local s_BotObjective = l_Bot:GetObjective()
@@ -480,6 +481,13 @@ function GameDirector:OnEngineUpdate(p_DeltaTime)
 			if s_OwnFlag ~= nil then
 				if s_BotObjective ~= s_OwnFlag then
 					l_Bot:SetObjective(s_OwnFlag, BotObjectiveModes.Attack)
+				end
+				goto continue_with_next_bot
+			end
+			local s_Forward = s_FlagForward[l_Bot]
+			if s_Forward ~= nil then
+				if s_BotObjective ~= s_Forward then
+					l_Bot:SetObjective(s_Forward, BotObjectiveModes.Attack)
 				end
 				goto continue_with_next_bot
 			end
@@ -709,12 +717,14 @@ local FLAG_CARRIER_RANGE = 3.0  -- The soldier of the other team this close to t
 local FLAG_STAND_RANGE = 1.5    -- A carrier this close to its own stand (own flag at home) scores ...
 local FLAG_SCORE_TIME = 3.0     -- ... within this time, else it doesn't carry the flag (taken for the carrier wrongly).
 local FLAG_ESCORT_SHARE = 0.25  -- Both flags are away: this share of the team stays with its carrier (_FlagAssigns).
+local FLAG_ESCORT_END = 40.0    -- The carrier this close to its own stand needs nobody with it any more (_FlagForward).
 local FLAG_REVIVE_RANGE = 5.0   -- A carrier that is alive again this close to where it was shot was revived.
 
 ---@class CtfFlag
 ---@field Team TeamId|integer whose flag it is
 ---@field Name string its objective: "flag us", "flag ru"
----@field StandName string the objective of the bot that carries the other flag: "stand us", "stand ru"
+---@field StandName string its stand, "stand us", "stand ru": the objective of the bot that carries the other flag, and of
+---the others while their carrier takes this one home (_FlagForward)
 ---@field Base string the zone of its stand: "base us", "base ru"
 ---@field Stand Vec3
 ---@field Position Vec3 where it is now (the stand, the carrier, where it lies)
@@ -873,6 +883,55 @@ function GameDirector:_FlagAssigns(p_Team, p_Bots)
 	end
 	local s_Escort = math.max(1, math.floor(p_Bots * FLAG_ESCORT_SHARE))
 	return s_Escort, math.max(1, p_Bots - s_Escort)
+end
+
+---A bot of the team carries the flag of the others, its own flag is at home: a few go with it until it is close to its
+---stand, the others on to the other base, the flag is back there once it scores. Before, all of them went after it and
+---stood around the stand: the carrier didn't get onto it for minutes and nobody attacked (XP5_002).
+---@param p_Team TeamId|integer
+---@param p_Bots Bot[]
+---@return table<Bot, string> bot -> its objective: the stand of the others, or their flag again once it isn't carried
+function GameDirector:_FlagForward(p_Team, p_Bots)
+	local s_Result = {}
+	local s_Own = self.m_Flags[p_Team]
+	local s_Other = self.m_Flags[p_Team == TeamId.Team1 and TeamId.Team2 or TeamId.Team1]
+	if s_Own == nil or s_Other == nil then
+		return s_Result
+	end
+	if s_Own.State ~= 'home' or s_Other.State ~= 'carried' then
+		for l_Index = 1, #p_Bots do
+			if p_Bots[l_Index]:GetObjective() == s_Other.StandName then
+				s_Result[p_Bots[l_Index]] = s_Other.Name
+			end
+		end
+		return s_Result
+	end
+
+	local s_Followers = {}
+	local s_Distances = {}
+	for l_Index = 1, #p_Bots do
+		local l_Bot = p_Bots[l_Index]
+		local s_Objective = l_Bot:GetObjective()
+		if (s_Objective == s_Other.Name or s_Objective == s_Other.StandName) and l_Bot.m_Player.soldier ~= nil
+			and l_Bot.m_Player.id ~= s_Other.CarrierId then
+			s_Followers[#s_Followers + 1] = l_Bot
+			-- The ones that go with it already stay with it.
+			s_Distances[l_Bot] = l_Bot.m_Player.soldier.worldTransform.trans:Distance(s_Other.Position)
+				+ (s_Objective == s_Other.StandName and 1000.0 or 0.0)
+		end
+	end
+	table.sort(s_Followers, function(p_A, p_B)
+		if s_Distances[p_A] ~= s_Distances[p_B] then
+			return s_Distances[p_A] < s_Distances[p_B]
+		end
+		return p_A.m_Id < p_B.m_Id
+	end)
+	local s_Escort = s_Other.Position:Distance(s_Own.Stand) > FLAG_ESCORT_END
+		and math.max(1, math.floor(#p_Bots * FLAG_ESCORT_SHARE)) or 0
+	for l_Index = 1, #s_Followers do
+		s_Result[s_Followers[l_Index]] = l_Index <= s_Escort and s_Other.Name or s_Other.StandName
+	end
+	return s_Result
 end
 
 ---The soldier of the other team closest to where the marker of the flag went: it picked the flag up.
