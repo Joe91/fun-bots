@@ -15,8 +15,8 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * **Soldiers no longer walk in lines**: each bot walks in its own lane, as wide as the ground beside the way allows, on
   the mesh and next to the recorded paths and roads. Over open ground they walk straight instead of turning at every
   point of the mesh, and they avoid the way a teammate just took
-* **Rush on open ground** (MP_003, MP_007, MP_012, MP_018, XP1_001, XP3_Valley, XP3_Desert, XP3_Shield, XP4_Parl, XP5_001,
-  XP5_002, XP5_003): the mesh covers the whole area along the paths and roads, on XP3_Valley and XP3_Desert also all
+* **Rush on open ground** (MP_003, MP_007, MP_012, MP_017, MP_018, XP1_001, XP3_Valley, XP3_Desert, XP3_Shield, XP4_Parl,
+  XP5_001, XP5_002, XP5_003): the mesh covers the whole area along the paths and roads, on XP3_Valley and XP3_Desert also all
   ground between them: attackers come over a wide front instead of in one line
 * On these meshes every second bot keeps to the ground around the recorded paths, the others go straight for the target:
   an attack comes from the front and from the flank
