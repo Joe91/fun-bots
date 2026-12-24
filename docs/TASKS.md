@@ -5,7 +5,8 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 ## To do
 
 - [ ] Rush: wide meshes (`census run --arena`) for the other levels, where they play as well as the old one or better.
-      Not better: XP1_002, XP4_FD (two rounds each), XP3_Alborz, XP5_004 (one). Open: XP1_004, XP4_Quake, MP_013, MP_017
+      Not better: XP1_002, XP4_FD, XP4_Quake (two rounds each), XP3_Alborz, XP5_004, MP_Subway, MP_011 (one). Open:
+      MP_001 (6 MCOMs against 2 in one pair), XP1_003, XP1_004, XP4_Rubble, MP_013, MP_017
 - [ ] The ground between the paths into the wide meshes (`--arena-fill 100`): compare XP5_002 and MP_007 (scanned).
       No better on XP5_003 and XP3_Shield
 - [ ] `census learn` over recorded rounds of all layouts, repair the spots without another way (MP_007 Rush: two, MP_003 Rush: one)
@@ -35,7 +36,7 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 - [x] `census learn` finds barriers: stuck at two places next to each other and nobody got across between them, all
       connections over it are left out after two rounds (the edges of the runway on XP5_004)
 - [x] Soldiers walk in lanes as wide as the free ground, not in the tracks of each other (all meshes measured)
-- [x] Rush on a wide mesh: MP_003, MP_007, MP_012, MP_018, XP1_001, XP3_Shield, XP5_002, XP5_003, XP3_Valley and
+- [x] Rush on a wide mesh: MP_003, MP_007, MP_012, MP_018, XP1_001, XP3_Shield, XP4_Parl, XP5_001, XP5_002, XP5_003, XP3_Valley and
       XP3_Desert (these two with the ground between the paths)
 - [x] Rush: half of the defenders stay at the first destroyed MCOM of a stage, attackers guard an armed one (12 pairs:
       25 MCOMs against 12). The last MCOM fell within half a minute after the first one or held to the end
