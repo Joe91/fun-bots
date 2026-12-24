@@ -32,7 +32,7 @@ MIN_ROUNDS = 2
 MIN_SHARE = 0.25
 TRACE_SHARE = 0.5
 MIN_WALKED = 3             # Got past this often one way: that way is open.
-DETOUR = 45.0              # Metres of the way round a left out connection at most.
+DETOUR = 45.0              # Metres of the way round a left out connection at most (any, if nobody ever got past).
 PASS_ASIDE = 2.0           # A soldier got past a connection: over the line across its middle, this close to it,
 PASS_HEIGHT = 2.0          # ...on its floor.
 EVENT_REACH = 25.0         # Farther from both points of its connection: the event is of another mesh.
@@ -171,16 +171,19 @@ def judge(network: dict, tries: Tries) -> dict[str, list]:
         numbers = [tries.fails[there], tries.passes[there], tries.fails[back], tries.passes[back]]
         if not bad(there) and not bad(back):
             continue
+        # Nobody ever got past: any way round is better, however long.
+        never = tries.passes[there] + tries.passes[back] == 0
+        limit = math.inf if never else float(edge[2]) + DETOUR
         for bad_way, open_way in ((there, back), (back, there)):
             if bad(bad_way) and not bad(open_way) and tries.passes[open_way] >= MIN_WALKED and not traced \
                     and tries.fails[bad_way] >= MIN_FAILS:
-                if _way(neighbours, *bad_way, float(edge[2]) + DETOUR, without | {pair}) is None:
+                if _way(neighbours, *bad_way, limit, without | {pair}) is None:
                     result["only"].append([entry, numbers])
                 else:
                     result["oneWay"].append([points[open_way[0]][:3] + points[open_way[1]][:3], numbers])
                 break
         else:
-            if _way(neighbours, *there, float(edge[2]) + DETOUR, without | {pair}) is None:
+            if _way(neighbours, *there, limit, without | {pair}) is None:
                 result["only"].append([entry, numbers])
             else:
                 without.add(pair)

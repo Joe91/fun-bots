@@ -20,7 +20,7 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
   attackers come over a wide front instead of in one line
 * On these meshes every second bot keeps to the ground around the recorded paths, the others go straight for the target:
   an attack comes from the front and from the flank
-* Fewer stuck bots: places where they got stuck in every round are out of the mesh (XP5_001 Capture the Flag, XP5_003 Rush,
+* Fewer stuck bots: places where they got stuck in every round are out of the mesh (Capture the Flag, several Rush levels,
   XP2_Factory Domination, MP_003 Conquest)
 * Shorter hitches on the server: the routes over large meshes are measured in the background
 * **Vehicles find their way**: drivers take the shortest way over the roads to their objective and stay around it. Until

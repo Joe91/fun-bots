@@ -53,6 +53,19 @@ class LearnTest(unittest.TestCase):
         self.assertEqual([[10, 0, 10, 30, 0, 10]], [entry for entry, _ in found["only"]])
         self.assertEqual([], found["blockedEdges"])
 
+    def test_never_passed_goes_for_any_way_round(self) -> None:
+        network = _square()
+        for edge in network["edges"]:
+            if edge[:2] == [2, 3]:
+                edge[2] = 500.0
+        for walked, key in (([], "blockedEdges"), (_walk(9, [4, 0, 0], [6, 0, 0]), "only")):
+            tries = learn.Tries()
+            for name in ("one", "two", "three", "four"):
+                learn.failures([_stuck(0, 1, [4, 0, 0])], network["points"], tries, name)
+            learn.passes(walked, network["points"], [(0, 1)], tries)
+            found = learn.judge(network, tries)
+            self.assertEqual([[0, 0, 0, 10, 0, 0]], [entry for entry, _ in found[key]], key)
+
     def test_other_mesh_crowds_and_vehicles_do_not_count(self) -> None:
         network, tries = _square(), learn.Tries()
         crowded, vehicle = _stuck(0, 1, [4, 0, 0]), _stuck(0, 1, [4, 0, 0])
