@@ -589,7 +589,7 @@ def command_learn(options) -> int:
         network = json.loads(file.read_text(encoding="utf-8"))
         tries = learn.Tries()
         for recording in recordings:
-            learn.failures(learn.read(recording), network["points"], tries, recording)
+            learn.failures(learn.read(recording), network["points"], tries, recording, network["edges"])
         # Only the ones that can count: the recordings are read a second time for them.
         pairs = [pair for pair, rounds in tries.rounds.items() if len(rounds) >= learn.MIN_ROUNDS
                  and tries.fails[pair] + tries.fails[pair[1], pair[0]] >= learn.MIN_FAILS]

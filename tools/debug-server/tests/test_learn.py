@@ -42,6 +42,11 @@ class LearnTest(unittest.TestCase):
         found = self._judge([_stuck(0, 1, [4, 0, 0])] * 3, there)
         self.assertEqual({"blockedEdges": [], "blockedTraces": [], "oneWay": [], "only": []}, found)
 
+    def test_to_and_fro_over_the_middle_is_not_past(self) -> None:
+        jitter = _walk(1, [3, 0, 0], [4.8, 0, 0], [5.2, 0, 0], [4.8, 0, 0], [5.2, 0, 0], [4.8, 0, 0])
+        found = self._judge([_stuck(0, 1, [4.8, 0, 0])] * 3, jitter * 8)
+        self.assertEqual([[6, 0, 0, 0]], [numbers for _, numbers in found["blockedEdges"]])
+
     def test_ledge_is_one_way(self) -> None:
         down = [message for bot in range(3) for message in _walk(bot, [6, 0, 0], [4, 0, 0])]
         found = self._judge([_stuck(0, 1, [4, 0, 0])] * 3, down)
@@ -65,6 +70,15 @@ class LearnTest(unittest.TestCase):
             learn.passes(walked, network["points"], [(0, 1)], tries)
             found = learn.judge(network, tries)
             self.assertEqual([[0, 0, 0, 10, 0, 0]], [entry for entry, _ in found[key]], key)
+
+    def test_on_the_way_to_the_first_point(self) -> None:
+        # No connection yet (from = to): the one the bot stands on.
+        network, tries = _square(), learn.Tries()
+        self.assertEqual([(0, 1), (1, 2)], learn.failures([_stuck(1, 1, [6, 0, 0.5]), _stuck(1, 1, [10, 0, 4]),
+                                                           _stuck(1, 1, [6, 0, 6])],
+                                                          network["points"], tries, "one", network["edges"]))
+        self.assertEqual(1, tries.fails[0, 1])
+        self.assertEqual(1, tries.fails[2, 1])
 
     def test_barrier_takes_all_connections_over_it(self) -> None:
         # Three ways over the line z = 5, bots stuck on the outer two, too seldom for each alone; a way around at x = 40.

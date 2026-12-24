@@ -36,7 +36,9 @@ TRACE_SHARE = 0.5
 MIN_WALKED = 3             # Got past this often one way: that way is open.
 DETOUR = 45.0              # Metres of the way round a left out connection at most (any, if nobody ever got past).
 PASS_ASIDE = 2.0           # A soldier got past a connection: over the line across its middle, this close to it,
+PASS_BEYOND = 1.0          # ...from this far before it to this far behind it (a quarter of a short connection),
 PASS_HEIGHT = 2.0          # ...on its floor.
+ON_WAY = 2.0               # Stuck this close to a connection on the way to its end: on this connection.
 EVENT_REACH = 25.0         # Farther from both points of its connection: the event is of another mesh.
 CELL = 4.0
 BARRIER_GAP = 12.0         # Two places bots get stuck at, this close to each other: one barrier, if nobody gets across.
@@ -103,17 +105,38 @@ class Tries:
         self.barriers: list[Barrier] = []
 
 
-def failures(messages: Iterable[dict], points: list, tries: Tries, name: object) -> list[tuple[int, int]]:
-    """Counts the stuck events of a recording, returns their connections (first point < second)."""
+def _beside(position: list[float], one: list[float], other: list[float]) -> float:
+    """Horizontal metres from the position to the straight way between the two."""
+    x, z = other[0] - one[0], other[2] - one[2]
+    share = ((position[0] - one[0]) * x + (position[2] - one[2]) * z) / ((x * x + z * z) or 1.0)
+    share = min(1.0, max(0.0, share))
+    return math.hypot(position[0] - one[0] - share * x, position[2] - one[2] - share * z)
+
+
+def failures(messages: Iterable[dict], points: list, tries: Tries, name: object,
+             edges: Iterable[list] = ()) -> list[tuple[int, int]]:
+    """Counts the stuck events of a recording, returns their connections (first point < second). A bot on the way to its
+    first point has no connection yet: the one to that point it stands on (edges: the ones of the mesh)."""
     found = []
+    ways: defaultdict[int, list[tuple[int, list]]] = defaultdict(list)
+    for edge in edges:
+        corners = [points[int(edge[0])], *(edge[3] if len(edge) > 3 else []), points[int(edge[1])]]
+        ways[int(edge[0])].append((int(edge[1]), corners))
+        ways[int(edge[1])].append((int(edge[0]), corners))
     for message in messages:
         for event in message.get("events") or []:
             if event.get("type") != "zone_stuck" or event.get("crowded") or "(vehicles)" in str(event.get("zone")):
                 continue
             first, second, pos = event.get("from"), event.get("to"), event.get("pos")
-            if not isinstance(first, int) or not isinstance(second, int) or first == second or not pos \
+            if not isinstance(first, int) or not isinstance(second, int) or not pos \
                     or not (0 <= first < len(points) and 0 <= second < len(points)):
                 continue
+            if first == second:
+                near = min(((min(_beside(pos, one, other) for one, other in zip(corners, corners[1:])), start)
+                            for start, corners in ways.get(second, ())), default=None)
+                if near is None or near[0] > ON_WAY or abs(points[second][1] - pos[1]) > PASS_HEIGHT:
+                    continue
+                first = near[1]
             if min(math.dist(points[first][:3], pos), math.dist(points[second][:3], pos)) > EVENT_REACH:
                 continue
             tries.fails[first, second] += 1
@@ -184,7 +207,8 @@ def cross_barriers(messages: Iterable[dict], tries: Tries) -> None:
 
 
 def passes(messages: Iterable[dict], points: list, pairs: Iterable[tuple[int, int]], tries: Tries) -> None:
-    """Counts the soldiers that got past the connections (over the line across their middle)."""
+    """Counts the soldiers that got past the connections: over the line across their middle, from PASS_BEYOND before it to
+    PASS_BEYOND behind it. A bot stuck there moves to and fro over the line."""
     grid: defaultdict[tuple[int, int], list] = defaultdict(list)
     for first, second in pairs:
         a, b = points[first], points[second]
@@ -192,29 +216,43 @@ def passes(messages: Iterable[dict], points: list, pairs: Iterable[tuple[int, in
         if length < 0.5:
             continue
         middle = [(a[axis] + b[axis]) / 2 for axis in range(3)]
-        entry = (first, second, middle, (b[0] - a[0]) / length, (b[2] - a[2]) / length)
+        entry = (first, second, middle, (b[0] - a[0]) / length, (b[2] - a[2]) / length, min(PASS_BEYOND, length / 4))
         for x in range(int((middle[0] - JUMP) // CELL), int((middle[0] + JUMP) // CELL) + 1):
             for z in range(int((middle[2] - JUMP) // CELL), int((middle[2] + JUMP) // CELL) + 1):
                 grid[x, z].append(entry)
     last: dict[int, list[float]] = {}
+    sides: dict[tuple[int, int, int], tuple[bool, bool]] = {}   # (bot, connection) -> its side, went over the line since
     for message in messages:
         for frame in message.get("frames") or []:
             for bot in frame.get("bots") or []:
+                before = last.pop(bot["id"], None)
                 if not bot.get("alive") or bot.get("vehicle"):
-                    last.pop(bot["id"], None)
                     continue
-                here, before = bot["pos"], last.get(bot["id"])
-                last[bot["id"]] = here
-                if before is None or here == before:
+                here = last[bot["id"]] = bot["pos"]
+                if here == before:
                     continue
-                for first, second, middle, x, z in grid.get((int(here[0] // CELL), int(here[2] // CELL)), ()):
+                spawned = before is None or math.dist(here, before) > JUMP
+                for first, second, middle, x, z, beyond in grid.get((int(here[0] // CELL), int(here[2] // CELL)), ()):
+                    key = (bot["id"], first, second)
                     along = (here[0] - middle[0]) * x + (here[2] - middle[2]) * z
-                    along_before = (before[0] - middle[0]) * x + (before[2] - middle[2]) * z
-                    if (along > 0) == (along_before > 0) or abs(along - along_before) > JUMP \
-                            or abs(here[1] - middle[1]) > PASS_HEIGHT \
-                            or abs((here[2] - middle[2]) * x - (here[0] - middle[0]) * z) > PASS_ASIDE:
+                    known = None if spawned else sides.get(key)
+                    if known is None:
+                        if abs(along) >= beyond:
+                            sides[key] = (along > 0, False)
+                        else:
+                            sides.pop(key, None)
                         continue
-                    tries.passes[(first, second) if along > 0 else (second, first)] += 1
+                    over = known[1]
+                    along_before = (before[0] - middle[0]) * x + (before[2] - middle[2]) * z
+                    if (along > 0) != (along_before > 0):
+                        over = abs(here[1] - middle[1]) <= PASS_HEIGHT \
+                            and abs((here[2] - middle[2]) * x - (here[0] - middle[0]) * z) <= PASS_ASIDE
+                    if abs(along) < beyond:
+                        sides[key] = (known[0], over)
+                        continue
+                    if over and known[0] != (along > 0):
+                        tries.passes[(first, second) if along > 0 else (second, first)] += 1
+                    sides[key] = (along > 0, False)
 
 
 def _way(neighbours: dict[int, list[tuple[int, float]]], start: int, goal: int, limit: float,
