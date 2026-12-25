@@ -36,7 +36,7 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 
 ## Done
 
-- [x] Conquest Large on an open mesh: MP_001, MP_011, MP_013, MP_017, MP_Subway, XP5_001, XP5_003 (2 to 3 pairs each: as
+- [x] Conquest Large on an open mesh: MP_001, MP_003, MP_011, MP_013, MP_017, MP_Subway, XP5_001, XP5_003 (2 to 3 pairs each: as
       many captures, 4 to 22 % of the way on paths instead of 9 to 54 %; a little more often stuck, except MP_017)
 - [x] Connections of the mesh with corners count as longer (`NAV_CORNERS`): a fifth less stuck on foot in 9 Conquest pairs,
       no difference in 4 Rush pairs
