@@ -24,6 +24,11 @@ Next, in this order:
 The tools for the comparison rounds and the meshes that weren't taken over are only on this computer, in
 `tools/debug-server/census/scratch_tools/2026-12-25` (not in git, start with its README.md).
 
+**One mesh per map** (branch `shared-mesh`, from `tasks`, local): done for MP_018 as a trial, plays like the separate meshes
+(48 rounds and what they showed: see "Done"). Open: whether the other 28 maps follow. A third less mesh data on
+MP_018, all maps would bring `mod.db` from 91 to about 70 MB. Per map: build (5 min, 3 GB of memory, the XP5 maps need
+about three times that: to be reduced first), check every mode, `census learn --free`, build again, comparison rounds.
+
 ## To do
 
 - [ ] Conquest Large on XP1_002 and XP3_Shield: decide on the open mesh with two more pairs each. So far, open against old, two
@@ -72,6 +77,10 @@ The tools for the comparison rounds and the meshes that weren't taken over are o
 
 ## Done
 
+- [x] One mesh for all modes of MP_018 (2026-12-25): 9,500 points for 7 modes instead of about 19,700, 1.6 instead of 2.5 MB. The first
+      version was worse in Rush: the check called the gangways of the attackers' ship blocked, more bots stranded there. With the
+      proven points of the old mesh and `census learn --free` it is even (three pairs, stuck 15/9/6 against 14/14/11, MCOMs
+      2/1/1 against 1/1/1). Loading takes 0.1-0.15 s longer. Gun Master not played (needs another mod).
 - [x] Conquest Large on an open mesh: MP_001, MP_003, MP_011, MP_013, MP_017, MP_018, MP_Subway, XP5_001, XP5_002, XP5_003
       (2 to 3 pairs each: about as many captures, 0 to 22 % of the way on paths instead of 9 to 54 %; some a little more
       often stuck)

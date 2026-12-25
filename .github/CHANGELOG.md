@@ -32,6 +32,7 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
   straight ways over ones that wind around obstacles, where that is only a little longer
 * Places where bots got stuck in every round are out of the mesh (Conquest Large, Capture the Flag, several
   Rush levels, XP2_Factory Domination)
+* MP_018: one navigation mesh for all game modes instead of one for each (a smaller `mod.db`), a trial for the other maps
 * Shorter hitches on the server: the routes over large meshes are measured in the background
 * **Vehicles find their way**: drivers take the shortest way over the roads to their objective and stay around it. Until
   now they drove their road to and fro, with a new road only by chance at a link
