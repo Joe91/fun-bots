@@ -2,9 +2,40 @@
 
 What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.md](REVIEW_FINDINGS.md).
 
+## Where we are (2026-12-25)
+
+- Everything is on the branch `tasks`, committed. The last push is `v3.7.0-dev2`; the commits after it (bots back onto their
+  way, open Conquest meshes, straight ways) are only local. The version in the repository already says dev3.
+- Conquest Large: 10 levels are on an open mesh, 6 stay on the old one after comparison, XP1_002 and XP3_Shield are
+  undecided, XP3_Alborz, XP3_Desert and XP3_Valley have no wide scan yet.
+- Nothing is half done in the code. Parked branches are listed below.
+
+Next, in this order:
+
+1. Play a round or two yourself on an open Conquest level (MP_018, XP5_002, XP5_003): so far only bots played there, not
+   tested with a real player who watches how they walk.
+2. If it looks good: release dev3 (`dev` to the state of `tasks`, tag `v3.7.0-dev3`, push both; the tag publishes to VUMM).
+   Check before: `DEBUG_BRIDGE` and `USE_SERVER_RAYCASTS` false, no table `FB_Settings` in `mod.db`.
+3. The rest of Conquest Large (list below), then Conquest Small and Assault on open meshes, level by level: scan, build, compare, keep or restore. The commands are in the
+   [README of the debug-server](../tools/debug-server/README.md), "A mesh over open ground". Mind the size of `mod.db`: 91 MB, GitHub refuses files over 100 MB, and an open mesh
+   adds about half a MB (see "Later").
+4. The rest of the list below.
+
+The tools for the comparison rounds and the meshes that weren't taken over are only on this computer, in
+`tools/debug-server/census/scratch_tools/2026-12-25` (not in git, start with its README.md).
+
 ## To do
 
-- [ ] Conquest Large on open meshes (`census run --arena`): the other levels, then Conquest Small and Assault
+- [ ] Conquest Large on XP1_002 and XP3_Shield: decide on the open mesh with two more pairs each. So far, open against old, two
+      pairs: XP1_002 16 captures against 23, 49 times stuck against 67; XP3_Shield 21 against 21, 74 against 48; half as much
+      of the way on paths on both. The rounds are prepared: `bash night/rounds.sh` in the folder above, about 30 minutes
+- [ ] Conquest Small and Assault on open meshes (`census run --arena`)
+- [ ] Conquest Large on an open mesh, second try on XP4_Parl and XP5_004: some places have no other way and need a recorded
+      path first. XP4_Parl: (-446, 68, 144) to (-449, 68, 132), (-406, 65, 101) to (-407, 65, 96), (-280, 68, -84) to
+      (-277, 68, -79). XP5_004: (-916, 144, -922) to (-911, 146, -922)
+- [ ] Conquest Large on XP3_Desert and XP3_Valley: scan, build, compare
+- [ ] Conquest Large on XP3_Alborz: the scan along the paths wasn't done after 57 minutes (tried twice), needs a smaller
+      `--arena-radius`
 - [ ] MP_017 Conquest: the server crashes in about one of eight rounds 84 to 134 s after the start (engine, 0xab404x).
       Not the aircraft, not the RHIB boat; none in 12 rounds without any vehicle
 - [ ] `census learn` over recorded rounds of the other modes (Conquest Large done), repair the spots without another way (MP_007 Rush: two, MP_003 Rush: one)
@@ -25,19 +56,26 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
   XP4_Quake, XP4_Rubble, XP5_004, MP_001, MP_011, MP_013, MP_Subway (1 to 3 pairs each).
 - The ground between the paths into the wide Rush meshes (`--arena-fill 100`): no better on MP_007, XP3_Shield, XP5_002
   and XP5_003 (it is in on XP3_Valley and XP3_Desert).
-- Conquest Large on an open mesh on XP4_Quake: three times as often stuck, fewer captures (3 pairs).
+- Conquest Large on an open mesh: MP_007, MP_012 and XP4_FD (twice as often stuck, fewer captures), XP4_Parl (fewer captures),
+  XP5_004 (half again as often stuck), XP4_Quake (fewer captures, also after a new scan); 2 to 4 pairs each. A new scan of
+  MP_Subway: twice as often stuck as the open mesh in use.
+- Narrow connections of the mesh count as longer: 585 times stuck against 621 in 22 pairs, may be chance (p 0.49). The code
+  is on the branch `nav-narrow`.
 - Danger of a death reaches 20 m instead of 6 m on open ground: no better on XP3_Valley and XP5_003 Rush.
 - Capture the Flag: soldiers on lanes to the side of the direct way: no pickup on XP5_002 and XP5_004. Vehicles over new
   roads: 9 of 152 trips reached the flag, XP5_001 fell from 14-18 flag events a round to none.
 
 ## Later
 
-- `mod.db` out of the normal commits (R1): stays in for now (2026-12-23), `tools/build_mod_db.py` is ready for it.
+- `mod.db` out of the normal commits (R1): stays in for now (2026-12-23), `tools/build_mod_db.py` is ready for it. It gets
+  necessary soon: 81 MB on 2026-12-24, 91 MB a day later, 100 MB is the limit of GitHub.
 
 ## Done
 
-- [x] Conquest Large on an open mesh: MP_001, MP_003, MP_011, MP_013, MP_017, MP_Subway, XP5_001, XP5_003 (2 to 3 pairs each: as
-      many captures, 4 to 22 % of the way on paths instead of 9 to 54 %; a little more often stuck, except MP_017)
+- [x] Conquest Large on an open mesh: MP_001, MP_003, MP_011, MP_013, MP_017, MP_018, MP_Subway, XP5_001, XP5_002, XP5_003
+      (2 to 3 pairs each: about as many captures, 0 to 22 % of the way on paths instead of 9 to 54 %; some a little more
+      often stuck)
+- [x] Census: a wide Conquest mesh covers the combat areas of both teams (the exits of one base were strips of 4 m on 9 levels)
 - [x] Connections of the mesh with corners count as longer (`NAV_CORNERS`): a fifth less stuck on foot in 9 Conquest pairs,
       no difference in 4 Rush pairs
 - [x] Bots back onto their way when they are beside the free ground of the mesh, on the ground after a vehicle before they

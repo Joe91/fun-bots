@@ -592,13 +592,24 @@ After an update of the mod restart the debug-server before a census: an older on
 **A mesh over open ground** in Rush and Conquest (otherwise it covers the objectives and spawns, recorded paths lead between
 them): `census run --arena` measures 30 m to each side of the foot paths (`--arena-radius`) and 15 m along the roads,
 `--arena-fill 100` also the ground between the paths where the gap is up to 200 m wide. Nothing outside of the paths: Rush
-has no shape of its combat area. 5 to 40 minutes per level. The waypoints stay the same, only the mesh grows.
+has no shape of its combat area. In Conquest the scan stays inside the combat areas of both teams (each can have its own).
+5 to 40 minutes per level (XP3_Alborz Conquest Large wasn't done after 57). The waypoints stay the same, only the
+mesh grows:
+
+```
+python -m funbots_debug.census run --no-probe --arena --map "MP_007 ConquestLarge0" --timeout 3400
+python -m funbots_debug.census navpaths MP_007_ConquestLarge0 --write --db ../../mod.db
+```
+
+Play both meshes against each other before keeping a wide one, two pairs of rounds at least: on about half of the
+Rush levels and a third of the Conquest ones the old one was better. A single round says little, the captures differ by up to a factor of two.
 
 **Learning from played rounds**: bots that get stuck give the connection up for the rest of the round, in the next one they
 run into it again. `census learn` counts in recordings (`--record`) how often they failed on each connection and how often
 soldiers got past it. The bad ones are left out, the ones that work in one direction only (ledges) become one-way, a spot
 without another way is only reported. It goes into `check_overrides.json` (for each later build) and into the mesh as it is.
-At least two rounds, played on that very mesh; bots alone are enough:
+At least two rounds, played on that very mesh; bots alone are enough. Six find clearly more: on a wide mesh the places are
+spread over many connections (XP5_004 Conquest Large: 14 connections and 5 barriers after six rounds):
 
 ```
 python -m funbots_debug.census learn recordings/*XP5_001*.jsonl.gz            # shows what it found
