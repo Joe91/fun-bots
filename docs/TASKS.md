@@ -5,8 +5,8 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 ## To do
 
 - [ ] Conquest Large on open meshes (`census run --arena`): the other levels, then Conquest Small and Assault
-- [ ] MP_017 Conquest: the server crashes in about one of eight rounds 86 to 134 s after the start (engine, 0xab404x), so
-      far not without aircraft
+- [ ] MP_017 Conquest: the server crashes in about one of eight rounds 84 to 134 s after the start (engine, 0xab404x).
+      Not the aircraft, not the RHIB boat; none in 12 rounds without any vehicle
 - [ ] `census learn` over recorded rounds of the other modes (Conquest Large done), repair the spots without another way (MP_007 Rush: two, MP_003 Rush: one)
 - [ ] Capture the Flag XP5_002 and XP5_003: 0 to 2 flags are picked up a round, up to 760 m on foot, nobody drives there
 - [ ] MP_017 Rush: a road is missing (`census autoroads`)
@@ -38,6 +38,8 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 
 - [x] Conquest Large on an open mesh: MP_001, MP_011, MP_013, MP_017, MP_Subway, XP5_001, XP5_003 (2 to 3 pairs each: as
       many captures, 4 to 22 % of the way on paths instead of 9 to 54 %; a little more often stuck, except MP_017)
+- [x] Connections of the mesh with corners count as longer (`NAV_CORNERS`): a fifth less stuck on foot in 9 Conquest pairs,
+      no difference in 4 Rush pairs
 - [x] Bots back onto their way when they are beside the free ground of the mesh, on the ground after a vehicle before they
       choose a way (`ZONE_BACK_ON_WAY`): 104 times stuck on foot in 6 Conquest rounds, 303 without
 - [x] `census learn`: places where bots get stuck round after round, from recordings (4 layouts so far, 35-40 % less stuck)

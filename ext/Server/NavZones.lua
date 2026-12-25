@@ -44,6 +44,9 @@ local MESH_ROW = '@mesh'
 local JUNCTION_TOLERANCE = 1.0
 -- Points this far above or below a position are on another floor.
 local FLOOR_HEIGHT = 1.5
+-- Metres a connection of the mesh counts longer with one, two, three and more corners (Registry.BOT.NAV_CORNERS). In 22
+-- rounds of Conquest the bots got stuck on 0.15 of 100 straight ones they walked, on 0.7, 1.1 and 4.6 of those.
+local CORNER_COSTS = { 2.0, 5.0, 20.0 }
 -- Extra cost of a connection a bot got stuck on, per time (all bots avoid it then, until the level ends).
 local BLOCKED_PENALTY = 50.0
 -- Given up this many times, a connection is removed (until the level ends).
@@ -475,6 +478,10 @@ local function _ParseMesh(p_Data)
 			local s_OneWay = tonumber(l_Edge[7]) or 0
 			-- Along the waypoints of a recorded path.
 			local s_Recorded = tonumber(l_Edge[5]) == 1
+			-- Winds between obstacles: rather a little longer, but straight.
+			if not s_Recorded and #s_Corners > 0 then
+				s_Cost = s_Cost + Registry.BOT.NAV_CORNERS * CORNER_COSTS[math.min(#s_Corners, #CORNER_COSTS)]
+			end
 			local s_Paths = type(l_Edge[8]) == 'table' and l_Edge[8] or nil
 			local s_Sides, s_SidesReversed = nil, nil
 			if s_Widths ~= nil then

@@ -306,6 +306,10 @@ Registry = {
 		-- Mesh: a bot beside the free ground of its way (it overshot a turn, strafed) goes back onto the line first, and
 		-- after a fight back to the closest point it can walk to straight, not to one behind a wall.
 		ZONE_BACK_ON_WAY = true,
+
+		-- Mesh: how much longer connections that wind around obstacles count for the routes (NavZones CORNER_COSTS, 0: as
+		-- long as they are). The bots go straight where that is only a little longer, and get stuck less often.
+		NAV_CORNERS = 1.0,
 		-- Deathmatch on a mesh with recorded paths (Bot:_ZoneRoam): probabilities (%) that a bot next goes to an enemy
 		-- (ROAM_HUNT), else that it walks on along the recorded paths (ROAM_RECORDED), else to any point of the arena.
 		-- ROAM_OTHER_WAYS: on the way to a point the ways off the recorded paths seem this many times as long (1: the

@@ -28,7 +28,8 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * Rush: attackers guard an armed MCOM until it blows up. Before, the ones next to it went off to vehicles
 * **Bots get stuck far less on foot**: after overshooting a turn or a fight they go back onto their way first instead of
   pushing on against the pillar or railing it leads around, and after getting out of a vehicle they wait until they are
-  on the ground before they choose their way. They went for a slope beside the vehicle before
+  on the ground before they choose their way. They went for a slope beside the vehicle before. On the mesh they prefer
+  straight ways over ones that wind around obstacles, where that is only a little longer
 * Places where bots got stuck in every round are out of the mesh (Conquest Large, Capture the Flag, several
   Rush levels, XP2_Factory Domination)
 * Shorter hitches on the server: the routes over large meshes are measured in the background
