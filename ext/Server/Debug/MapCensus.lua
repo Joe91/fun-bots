@@ -71,6 +71,7 @@ local AREA_SPAWN_GROUND = 200.0   -- The ground below a spawn is searched this f
 local MAX_CANDIDATES = 40          -- Shapes of a layer listed for a combat area without a linked one (more: the whole level).
 local ARENA_BORDER = 2.0          -- Deathmatch: the mesh ends this far inside of the combat area.
 local ARENA_SPAWNS = 0.7          -- The combat area must hold this share of the spawns, else it's another shape,
+local ARENA_SHAPE_SPAWNS = 2     -- Spawns in a shape of the combat area that counts besides the one around all of it.
 local ARENA_PATHS = 0.9           -- ...and this share of the recorded waypoints on foot.
 local ARENA_DISC_RADIUS = 15.0    -- A level without such a shape (XP1): discs of this radius around the spawns and...
 local ARENA_WIDE_RADIUS = 30.0    -- Rush and conquest with a wide mesh (census run --arena): discs of this radius along the
@@ -1790,12 +1791,14 @@ end
 ---foot paths. nil if there is none.
 ---@param p_Cut boolean|nil also the paths that were cut at the mesh (census navpaths)
 ---@return table|nil
+---@return table[][] polygons of the other shapes with spawns in them: each team has its own area, with only its own base
 local function _ArenaArea(p_Cut)
 	local s_Positions = _SpawnPositions()
 	local s_CombatAreas = _CombatAreas()
 	local s_Best = nil
+	local s_Polygons = {}
 	if #s_Positions == 0 then
-		return nil
+		return nil, s_Polygons
 	end
 	local s_Waypoints = {}
 	for _, l_Waypoints in pairs(m_NodeCollection:GetPaths() or {}) do
@@ -1829,7 +1832,7 @@ local function _ArenaArea(p_Cut)
 			s_MinZ, s_MaxZ = math.min(s_MinZ, s_Z), math.max(s_MaxZ, s_Z)
 		end
 		local s_Radius = math.sqrt((s_MaxX - s_MinX) ^ 2 + (s_MaxZ - s_MinZ) ^ 2) / 2
-		if #s_Polygon < 3 or (s_Best ~= nil and s_Radius >= s_Best.radius) then
+		if #s_Polygon < 3 then
 			return
 		end
 		local s_Spawns = {}
@@ -1840,6 +1843,12 @@ local function _ArenaArea(p_Cut)
 				s_Spawns[#s_Spawns + 1] = _Vec(s_Position)
 				s_Low, s_High = math.min(s_Low, s_Position.y), math.max(s_High, s_Position.y)
 			end
+		end
+		if #s_Spawns >= ARENA_SHAPE_SPAWNS then
+			s_Polygons[#s_Polygons + 1] = { points = s_Polygon, radius = s_Radius }
+		end
+		if s_Best ~= nil and s_Radius >= s_Best.radius then
+			return
 		end
 		if #s_Spawns >= #s_Positions * ARENA_SPAWNS and _HoldsPaths(s_Polygon) then
 			s_Best = {
@@ -1864,7 +1873,20 @@ local function _ArenaArea(p_Cut)
 			_Check(s_Shapes[l_Shape])
 		end
 	end
-	return s_Best
+	table.sort(s_Polygons, function(p_A, p_B) return p_A.radius < p_B.radius end)
+	local s_Others = {}
+	for l_Index = 1, #s_Polygons do
+		-- Not the one around all of it: outside of the areas of both teams nobody should walk.
+		local s_Points = s_Polygons[l_Index].points
+		local s_Around = s_Best ~= nil
+		for l_Point = 1, s_Best ~= nil and #s_Best.polygon or 0 do
+			s_Around = s_Around and _InPolygon(s_Points, s_Best.polygon[l_Point][1], s_Best.polygon[l_Point][2], 0.0)
+		end
+		if not s_Around then
+			s_Others[#s_Others + 1] = s_Points
+		end
+	end
+	return s_Best, s_Others
 end
 
 ---The gaps between the discs up to twice p_Reach wide, nothing outside around them: what is closer than p_Reach to a
@@ -1937,15 +1959,61 @@ end
 ---@param p_Radius number of the discs
 ---@param p_Cut boolean|nil also along the paths that were cut at the mesh (census navpaths)
 ---@param p_Border table[]|nil polygon of the combat area: the discs end at it
+---@param p_Shapes table[][]|nil the other shapes, smallest first: one that holds a disc outside of p_Border counts as well
 ---@param p_RoadRadius number|nil also along the roads for land vehicles, discs of this radius (soldiers walk there too)
 ---@param p_Fill number|nil also the gaps between the paths up to twice as wide (_Gaps)
 ---@return table|nil
-local function _ArenaDiscs(p_Radius, p_Cut, p_Border, p_RoadRadius, p_Fill)
+local function _ArenaDiscs(p_Radius, p_Cut, p_Border, p_Shapes, p_RoadRadius, p_Fill)
 	local s_Positions = _SpawnPositions()
 	local s_Discs = {}
 	local s_Spawns = {}
 	local s_MinX, s_MaxX, s_MinZ, s_MaxZ = math.huge, -math.huge, math.huge, -math.huge
 	local s_Low, s_High = math.huge, -math.huge
+
+	-- The combat area is the shapes together: the area of one team ends in front of the base of the other one.
+	local s_Border = { p_Border }
+	local s_Taken = {}
+
+	---@param p_X number
+	---@param p_Z number
+	---@return boolean
+	local function _Inside(p_X, p_Z)
+		for l_Index = 1, #s_Border do
+			if _InPolygon(s_Border[l_Index], p_X, p_Z, 0.0) then
+				return true
+			end
+		end
+		return false
+	end
+
+	---@param p_Position Vec3
+	local function _TakeShape(p_Position)
+		if p_Border == nil or p_Shapes == nil or _Inside(p_Position.x, p_Position.z) then
+			return
+		end
+		for l_Index = 1, #p_Shapes do
+			if not s_Taken[l_Index] and _InPolygon(p_Shapes[l_Index], p_Position.x, p_Position.z, 0.0) then
+				s_Taken[l_Index] = true
+				s_Border[#s_Border + 1] = p_Shapes[l_Index]
+				return
+			end
+		end
+	end
+
+	---@param p_Position Vec3
+	---@param p_Reach number
+	---@return boolean
+	local function _HoldsDisc(p_Position, p_Reach)
+		for l_Step = 0, 23 do
+			local s_Angle = l_Step * math.pi / 12
+			local s_X, s_Z = math.cos(s_Angle) * p_Reach, math.sin(s_Angle) * p_Reach
+			if not _Inside(p_Position.x + s_X, p_Position.z + s_Z)
+				or not _Inside(p_Position.x + s_X / 2, p_Position.z + s_Z / 2) then
+				return false
+			end
+		end
+		return true
+	end
 
 	---@param p_Position Vec3
 	---@param p_DiscRadius? number
@@ -1959,12 +2027,23 @@ local function _ArenaDiscs(p_Radius, p_Cut, p_Border, p_RoadRadius, p_Fill)
 		end
 		local s_Radius = p_DiscRadius or p_Radius
 		while p_Border ~= nil and s_Radius > ARENA_WIDE_MIN
-			and not _InPolygon(p_Border, p_Position.x, p_Position.z, s_Radius + ARENA_BORDER) do
+			and not _HoldsDisc(p_Position, s_Radius + ARENA_BORDER) do
 			s_Radius = math.max(ARENA_WIDE_MIN, s_Radius - ARENA_BORDER)
 		end
 		s_Discs[#s_Discs + 1] = { _Round(p_Position.x), _Round(p_Position.z), s_Radius }
 		s_MinX, s_MaxX = math.min(s_MinX, p_Position.x), math.max(s_MaxX, p_Position.x)
 		s_MinZ, s_MaxZ = math.min(s_MinZ, p_Position.z), math.max(s_MaxZ, p_Position.z)
+	end
+
+	for _, l_Waypoints in pairs(p_Border ~= nil and m_NodeCollection:GetPaths() or {}) do
+		if #l_Waypoints >= 2 and _IsFootPath(l_Waypoints, p_Cut) then
+			for l_Index = 1, #l_Waypoints do
+				_TakeShape(l_Waypoints[l_Index].Position)
+			end
+		end
+	end
+	for l_Index = 1, #s_Positions do
+		_TakeShape(s_Positions[l_Index][1])
 	end
 
 	local s_Paths = 0
@@ -2043,9 +2122,12 @@ function CensusTask:_StartAreas()
 	-- area. In rush it grows with the stages, there is no shape of all of it. The spawns keep their own areas.
 	local s_Wide = nil
 	if self.Args.arena == true and not s_Deathmatch and not Globals.IsCtf then
-		local s_Border = not Globals.IsRush and _ArenaArea(true) or nil
+		local s_Border, s_Shapes = nil, nil
+		if not Globals.IsRush then
+			s_Border, s_Shapes = _ArenaArea(true)
+		end
 		s_Wide = _ArenaDiscs(tonumber(self.Args.arenaRadius) or ARENA_WIDE_RADIUS, true, s_Border and s_Border.polygon or nil,
-			Globals.IsRush and ARENA_ROAD_RADIUS or nil, tonumber(self.Args.arenaFill))
+			s_Shapes, Globals.IsRush and ARENA_ROAD_RADIUS or nil, tonumber(self.Args.arenaFill))
 	end
 	if s_Wide ~= nil then
 		self.Areas[#self.Areas + 1] = s_Wide

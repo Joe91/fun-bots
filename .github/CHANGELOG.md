@@ -63,7 +63,8 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
   makes a mod.db from the map files and meshes
 * Debug-server: the census measures how much free ground is beside each waypoint (`census run --parts rooms`), `census
   ground` puts it into the meshes; `census run --arena` for Rush and Conquest makes a wide mesh along the paths, in Rush
-  along the roads as well, with `--arena-fill` also over the ground between the paths
+  along the roads as well, with `--arena-fill` also over the ground between the paths. In Conquest it takes the combat
+  areas of both teams: with one of them, the ground in front of the other base was cut to strips
 * Debug-server: `census learn` finds the places where bots get stuck round after round in recordings of rounds and corrects
   the mesh, no player needed
 * Debug-bridge: own permission (`DebugBridge`), commands only with the secret of the debug-server
