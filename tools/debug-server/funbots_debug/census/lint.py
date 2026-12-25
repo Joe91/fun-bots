@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..paths.mapfile import MapData
+from . import shared
 
 # As in NavRoutes.lua.
 ROAD_FACTOR = 1.5
@@ -229,7 +230,7 @@ def lint(names: list[str], navzones_dir: Path, mapfiles: Path, census_dir: Path 
     """census_dir: where the checks of the game are (census/<map>.checks.json), for blocked-junction."""
     findings = []
     for name in names:
-        networks = json.loads((navzones_dir / f"{name}.json").read_text(encoding="utf-8"))
+        networks = shared.load(navzones_dir / f"{name}.json")
         checks_file = census_dir / f"{name}.checks.json" if census_dir is not None else None
         checks = json.loads(checks_file.read_text(encoding="utf-8")) if checks_file and checks_file.is_file() else None
         findings.extend(lint_map(name, networks, MapData.load(mapfiles / f"{name}.map"), checks))

@@ -34,7 +34,7 @@ from pathlib import Path
 
 from ..backups import backup
 from ..paths.mapfile import MapData
-from . import autoroads, check, connect, learn, lint, navpaths, navzones, record, roads
+from . import autoroads, check, connect, learn, lint, navpaths, navzones, record, roads, shared
 from .report import build_report
 from .store import load
 
@@ -511,7 +511,7 @@ def command_check(options) -> int:
             switch_level(server, level, mode, fresh=options.quiet)
             if options.quiet:
                 kill_bots(server, mode)
-            networks = json.loads(zones_file.read_text(encoding="utf-8"))
+            networks = shared.load(zones_file)
             rays, meaning = check.rays(networks, junctions_only=options.junctions)
 
             def cast() -> dict:
@@ -560,7 +560,7 @@ def command_ground(options) -> int:
         if not file.is_file() or not census_file.is_file():
             print(f"{name}: no mesh or no census", file=sys.stderr)
             continue
-        data = navzones.add_ground(json.loads(file.read_text(encoding="utf-8")), load(census_file))
+        data = navzones.add_ground(shared.load(file), load(census_file))
         digits = [int(digit, 36) * navzones.WIDTH_STEP for digit in data.get("widths") or ""]
         both = sorted(a + b for a, b in zip(digits[::2], digits[1::2]))
         beside = sorted(int(entry[1][i]) + int(entry[1][i + 1]) for entry in (data.get("rooms") or {}).values()
@@ -568,7 +568,7 @@ def command_ground(options) -> int:
         print(f"{name}: free ground beside the connections {both[len(both) // 2] if both else '-'} m, beside the waypoints "
               f"{beside[len(beside) // 2] if beside else '-'} m (median, both sides)")
         if options.write:
-            navzones.save(data, file)
+            shared.save(data, file)
     return 0
 
 
@@ -582,11 +582,25 @@ def command_learn(options) -> int:
             continue
         by_layout.setdefault(name, []).append(recording)
     for name, recordings in sorted(by_layout.items()):
+        if options.free:
+            found_blocked = check.load_checks(options.census / f"{name}.json.gz") or {}
+            walked = learn.Walked(found_blocked.get("blockedEdges") or [])
+            for recording in recordings:
+                walked.add(learn.read(recording), recording)
+            found = walked.found()
+            print(f"{name}: {len(recordings)} rounds, {len(found['free'])} of {len(walked.entries)} connections the check "
+                  f"found blocked are walked, {len(found['oneWay'])} of them one way only")
+            for entry, (there, back) in found["free"] if options.verbose else []:
+                print(f"  free: {entry[:3]} - {entry[3:]}: walked {there} and {back} times")
+            if options.write:
+                count = learn.write(name, found, f"census learn --free, {time.strftime('%Y-%m-%d')}: {len(recordings)} rounds.")
+                print(f"  {count} new in {check.OVERRIDES.name}, for the next build of the mesh")
+            continue
         file = options.navzones / f"{name}.json"
         if not file.is_file():
             print(f"{name}: no mesh", file=sys.stderr)
             continue
-        network = json.loads(file.read_text(encoding="utf-8"))
+        network = shared.load(file)
         tries = learn.Tries()
         for recording in recordings:
             learn.failures(learn.read(recording), network["points"], tries, recording, network["edges"])
@@ -608,65 +622,136 @@ def command_learn(options) -> int:
         if options.write:
             note = f"census learn, {time.strftime('%Y-%m-%d')}: {len(recordings)} rounds."
             count = learn.write(name, found, note)
-            navzones.save(learn.patch(network, found), file)
+            shared.save(learn.patch(network, found), file)
             print(f"  {count} new in {check.OVERRIDES.name}, the mesh is corrected (into mod.db: import the map)")
     return 0
+
+
+def cut_paths(name: str, before: MapData, census: dict, checks: dict | None, options, part=None
+              ) -> tuple[navpaths.Result, dict] | None:
+    """The paths of the level trimmed at the mesh, and the mesh with the junctions on them. None without --write (only
+    shows what the cut does). part: of a mesh all modes of the level share (shared.py)."""
+    # The mesh as it will be (with the checks of the game): the paths are trimmed where it is.
+    result = navpaths.trim(before, navzones.build(census, checks=checks, shared=part))
+    print(name)
+    print(navpaths.summary(result, before, options.verbose))
+    if not options.write:
+        return None
+    # The mesh again, with the junctions on the trimmed paths (loose ends attached up to navzones.LOOSE_RANGE away).
+    # Then the paths cut back where an end is still loose, without the paths that lead nowhere or that the mesh makes
+    # useless (navpaths.cut_loose, prune_unattached), and the mesh again, until nothing changes.
+    for _ in range(8):
+        networks = navzones.build(census, attach=navpaths.attach_nodes(result.data), checks=checks,
+                                  loose=navpaths.loose_ends(result.data), shared=part)
+        cut = navpaths.cut_loose(result, networks)
+        if cut:
+            print(f"  {cut} foot paths cut back to their last junction or link (a loose end)")
+            continue
+        dropped = navpaths.prune_unattached(result, networks)
+        if not dropped:
+            break
+        print(f"  {dropped} more foot paths dropped (without junctions, or short where the mesh leads)")
+    else:
+        networks = navzones.build(census, attach=navpaths.attach_nodes(result.data), checks=checks,
+                                  loose=navpaths.loose_ends(result.data), shared=part)
+    thinned = navpaths.thin_junctions(result.data, networks)
+    if thinned:
+        print(f"  {thinned} junctions dropped next to another one of the same path")
+    if networks.get("stats", {}).get("checkRemovedPoints") is not None:
+        print(f"  check: {networks['stats']['checkRemovedEdges']} connections and "
+              f"{networks['stats']['checkRemovedPoints']} points left out")
+    networks["map"] = name
+    return result, networks
+
+
+def save_cut(name: str, result: navpaths.Result, networks: dict, options) -> None:
+    map_file, zones_file = options.mapfiles / f"{name}.map", options.navzones / f"{name}.json"
+    saved = backup(name, "cut", [map_file, zones_file], options.db)
+    if saved is not None:
+        print(f"  backup of the files before: {saved}")
+    result.data.save(map_file)
+    shared.save(networks, zones_file)
+    print(f"  written {map_file} and {zones_file} ({len(networks['attach'])} junctions)")
+    if options.db:
+        navpaths.write_db(options.db, name, result.data, networks, options.navzones)
+        print(f"  written into {options.db}")
 
 
 def command_navpaths(options) -> int:
     for name in options.maps:
         name = Path(name).name.split(".")[0]
         map_file = options.mapfiles / f"{name}.map"
-        zones_file = options.navzones / f"{name}.json"
         census_file = options.census / f"{name}.json.gz"
         for file in (map_file, census_file):
             if not file.is_file():
                 print(f"{name}: {file} is missing", file=sys.stderr)
                 return 1
+        if shared.is_section(options.navzones / f"{name}.json"):
+            print(f"{name}: shares its mesh with the other modes, use census shared {name.rpartition('_')[0]}", file=sys.stderr)
+            return 1
         # The file as it is: cut already or not, with the paths recorded since (navpaths: those are trimmed, the cut
         # ones stay). They teach the mesh as well (navpaths.with_recorded).
         before = MapData.load(map_file)
-        # The mesh as it will be (with the checks of the game): the paths are trimmed where it is.
-        census = navpaths.with_recorded(load(census_file), before)
-        checks = check.load_checks(census_file)
-        result = navpaths.trim(before, navzones.build(census, checks=checks))
-        print(name)
-        print(navpaths.summary(result, before, options.verbose))
+        cut = cut_paths(name, before, navpaths.with_recorded(load(census_file), before), check.load_checks(census_file),
+                        options)
+        if cut is not None:
+            save_cut(name, *cut, options)
+    return 0
+
+
+def command_shared(options) -> int:
+    """census shared: one mesh for all modes of each level (shared.py), from the censuses of all of them."""
+    for level in options.levels:
+        names = [file.stem for file in sorted(options.mapfiles.glob(f"{level}_*.map"))
+                 if file.stem.rpartition("_")[0] == level and (options.census / f"{file.stem}.json.gz").is_file()]
+        if len(names) < 2:
+            print(f"{level}: censuses of {len(names)} modes, nothing to share", file=sys.stderr)
+            return 1
+        started = time.time()
+        data, modes, checks = {}, {}, {}
+        for name in names:
+            data[name] = MapData.load(options.mapfiles / f"{name}.map")
+            census_file = options.census / f"{name}.json.gz"
+            # Deathmatch: no cut, the paths are part of the mesh as they are (NEW_MAP.md).
+            modes[name] = (load(census_file), None) if name.rpartition("_")[2].startswith(DEATHMATCH) else \
+                (navpaths.with_recorded(load(census_file), data[name]), navpaths.attach_nodes(data[name]))
+            checks[name] = check.load_checks(census_file)
+        corners = [entry for found in checks.values() for entry in (found or {}).get("blockedCentered") or []]
+        before = {name: shared.load(options.proven / f"{name}.json") for name in names
+                  if (options.proven / f"{name}.json").is_file()}
+        proven: dict[str, list] = {}
+        while True:
+            made = shared.Shared(level, modes, corners, proven)
+            base = made.base()
+            print(f"{level}: {len(base['points'])} points and {len(base['edges'])} connections for {len(names)} modes, "
+                  f"{time.time() - started:.0f} s")
+            if proven or not before:
+                break
+            for name in before:
+                whole = navzones.build(modes[name][0], checks=checks[name], shared=made.part(name))
+                proven[name] = shared.lost_ground(before[name], whole)
+            print("  ground of the meshes from before gets its points back: "
+                  + ", ".join(f"{name.rpartition('_')[2]} {len(points)}" for name, points in proven.items()))
+            if not any(proven.values()):
+                break
+        cuts = {}
+        for name in names:
+            if name.rpartition("_")[2].startswith(DEATHMATCH):
+                networks = navzones.build(modes[name][0], checks=checks[name], shared=made.part(name))
+                cuts[name] = (navpaths.Result(data[name]), dict(networks, map=name))
+                print(f"{name}\n  {len(networks['points'])} points, the paths stay whole")
+            else:
+                cuts[name] = cut_paths(name, data[name], modes[name][0], checks[name], options, made.part(name))
         if not options.write:
             continue
-        # The mesh again, with the junctions on the trimmed paths (loose ends attached up to navzones.LOOSE_RANGE away).
-        # Then the paths cut back where an end is still loose, without the paths that lead nowhere or that the mesh makes
-        # useless (navpaths.cut_loose, prune_unattached), and the mesh again, until nothing changes.
-        for _ in range(8):
-            networks = navzones.build(census, attach=navpaths.attach_nodes(result.data), checks=checks,
-                                      loose=navpaths.loose_ends(result.data))
-            cut = navpaths.cut_loose(result, networks)
-            if cut:
-                print(f"  {cut} foot paths cut back to their last junction or link (a loose end)")
-                continue
-            dropped = navpaths.prune_unattached(result, networks)
-            if not dropped:
-                break
-            print(f"  {dropped} more foot paths dropped (without junctions, or short where the mesh leads)")
-        else:
-            networks = navzones.build(census, attach=navpaths.attach_nodes(result.data), checks=checks,
-                                      loose=navpaths.loose_ends(result.data))
-        thinned = navpaths.thin_junctions(result.data, networks)
-        if thinned:
-            print(f"  {thinned} junctions dropped next to another one of the same path")
-        if networks.get("stats", {}).get("checkRemovedPoints") is not None:
-            print(f"  check: {networks['stats']['checkRemovedEdges']} connections and "
-                  f"{networks['stats']['checkRemovedPoints']} points left out")
-        networks["map"] = name
-        saved = backup(name, "cut", [map_file, zones_file], options.db)
-        if saved is not None:
-            print(f"  backup of the files before: {saved}")
-        result.data.save(map_file)
-        navzones.save(networks, zones_file)
-        print(f"  written {map_file} and {zones_file} ({len(networks['attach'])} junctions)")
-        if options.db:
-            navpaths.write_db(options.db, name, result.data, networks)
-            print(f"  written into {options.db}")
+        file = shared.base_file(options.navzones, level)
+        file.parent.mkdir(exist_ok=True)
+        backup(level, "shared", [file], None)
+        navzones.save(base, file)
+        for name, (result, networks) in cuts.items():
+            networks["base"] = level
+            save_cut(name, result, networks, options)
+        print(f"{level}: {time.time() - started:.0f} s")
     return 0
 
 
@@ -705,7 +790,7 @@ def command_record(options) -> int:
     for name in options.maps:
         name = Path(name).name.split(".")[0]
         level, _, mode = name.rpartition("_")
-        networks = json.loads((options.navzones / f"{name}.json").read_text(encoding="utf-8"))
+        networks = shared.load(options.navzones / f"{name}.json")
         map_file = options.mapfiles / f"{name}.map"
         data = MapData.load(map_file)
         found = [gap for gap in record.gaps(name, networks, data)
@@ -777,7 +862,7 @@ def command_connect(options) -> int:
     try:
         for round_index in range(1, options.rounds + 1):
             _ensure_bot(server)
-            networks = json.loads((options.navzones / f"{name}.json").read_text(encoding="utf-8"))
+            networks = shared.load(options.navzones / f"{name}.json")
             data = MapData.load(map_file)
             print(f"{name}: round {round_index}", flush=True)
             walked, later = connect.record_round(server, name, networks, data,
@@ -986,7 +1071,7 @@ def command_trace(options) -> int:
     profile = record.PROFILES[options.profile] if options.profile else record.VEHICLE if options.vehicle else record.FOOT
     if goal is None:
         # Off an island of the mesh: to any point of the other parts.
-        goals = record.mesh_outside(json.loads((options.navzones / f"{name}.json").read_text(encoding="utf-8")), start)
+        goals = record.mesh_outside(shared.load(options.navzones / f"{name}.json"), start)
         if not goals:
             print(f"{name}: no other part of the mesh", file=sys.stderr)
             return 1
@@ -1119,6 +1204,18 @@ def main() -> int:
     paths.add_argument("-v", "--verbose", action="store_true", help="list the dropped paths")
     paths.set_defaults(handler=command_navpaths)
 
+    together = commands.add_parser("shared", help="one mesh for all modes of a level, from the censuses of all of them")
+    together.add_argument("levels", nargs="+", help="<Level>, e.g. MP_018")
+    together.add_argument("--mapfiles", type=Path, default=MAPFILES)
+    together.add_argument("--navzones", type=Path, default=NAVZONES)
+    together.add_argument("--census", type=Path, default=CENSUS)
+    together.add_argument("--proven", type=Path, default=NAVZONES, help="meshes from before (checked and played): where "
+                          "the new one loses their ground, it takes their points")
+    together.add_argument("--write", action="store_true", help="write the shared mesh, the sections and the waypoint-files")
+    together.add_argument("--db", type=Path, metavar="MOD_DB", help="with --write: also into this mod.db")
+    together.add_argument("-v", "--verbose", action="store_true", help="list the dropped paths")
+    together.set_defaults(handler=command_shared)
+
     grounds = commands.add_parser("ground", help="the free ground beside the ways into the meshes as they are: beside their "
                                   "connections, and beside the waypoints (census run --parts rooms)")
     grounds.add_argument("maps", nargs="+", help="<Level>_<Mode>")
@@ -1132,7 +1229,11 @@ def main() -> int:
     learns.add_argument("recordings", nargs="+", type=Path, help="recordings of rounds on the mesh as it is now")
     learns.add_argument("--map", help="<Level>_<Mode> of the recordings (default: from the recording)")
     learns.add_argument("--navzones", type=Path, default=NAVZONES)
+    learns.add_argument("--census", type=Path, default=CENSUS)
+    learns.add_argument("--free", action="store_true", help="the other way round: connections the check found blocked and "
+                        "bots walk along anyway are free (recordings of any mesh of the level)")
     learns.add_argument("--write", action="store_true")
+    learns.add_argument("-v", "--verbose", action="store_true", help="with --free: list them")
     learns.set_defaults(handler=command_learn)
 
     roadss = commands.add_parser("roads", help="vehicle paths from the roads of other layouts of the level, driven by "

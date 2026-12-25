@@ -154,10 +154,140 @@ end
 -- Loading and saving
 -- =============================================
 
+---The mesh in a table of mod.db (SQL is open).
+---@param p_Table string
+---@return table|nil
+local function _ReadMesh(p_Table)
+	local s_Rows = SQL:Query('SELECT name, data FROM ' .. p_Table) or {}
+	for l_Index = 1, #s_Rows do
+		if s_Rows[l_Index].name == MESH_ROW then
+			local s_Ok, s_Data = pcall(json.decode, s_Rows[l_Index].data)
+			if s_Ok and type(s_Data) == 'table' then
+				return s_Data
+			end
+			m_Logger:Error('invalid mesh in ' .. p_Table)
+		end
+	end
+	return nil
+end
+
+---Calls the function with each index of the runs { start, count, start, count... }.
+---@param p_Runs integer[]|nil
+---@param p_Call fun(p_Index: integer)
+local function _EachOf(p_Runs, p_Call)
+	p_Runs = p_Runs or {}
+	for l_Run = 1, #p_Runs, 2 do
+		local s_Start = math.floor(p_Runs[l_Run])
+		for l_Index = s_Start, s_Start + math.floor(p_Runs[l_Run + 1]) - 1 do
+			p_Call(l_Index)
+		end
+	end
+end
+
+---The points and connections of one network (soldiers or vehicles) of a section, as in a whole mesh. Indices count from 0.
+---@param p_Base table the shared network
+---@param p_Section table what the mode has of it
+---@return table network { points, edges, widths, attach }
+---@return table<integer, integer> index in the shared network -> index in this one
+local function _ExpandNetwork(p_Base, p_Section)
+	local s_Local = {}
+	local s_Points = {}
+	_EachOf(p_Section.points, function(p_Index)
+		local s_Point = p_Base.points[p_Index + 1]
+		s_Local[p_Index] = #s_Points
+		s_Points[#s_Points + 1] = { s_Point[1], s_Point[2], s_Point[3], s_Point[4], s_Point[5], s_Point[6], 0 }
+	end)
+	local s_Visits = p_Section.visits or {}
+	for l_Index = 1, #s_Visits, 2 do
+		s_Points[s_Local[math.floor(s_Visits[l_Index])] + 1][7] = s_Visits[l_Index + 1]
+	end
+
+	local s_Without = {}
+	_EachOf(p_Section.without, function(p_Index)
+		s_Without[p_Index] = true
+	end)
+	local s_OtherWidths = {}
+	local s_Raw = p_Section.otherWidths or {}
+	for l_Index = 1, #s_Raw, 2 do
+		s_OtherWidths[math.floor(s_Raw[l_Index])] = s_Raw[l_Index + 1]
+	end
+
+	local s_Edges = {}
+	local s_Widths = {}
+	local s_Digit = 0
+	for l_Index = 1, #p_Base.edges do
+		local l_Edge = p_Base.edges[l_Index]
+		local s_Digits = 2 * #(l_Edge[4] or {}) + 2
+		local s_A = s_Local[math.floor(l_Edge[1])]
+		local s_B = s_Local[math.floor(l_Edge[2])]
+		if s_A ~= nil and s_B ~= nil and not s_Without[l_Index - 1] then
+			s_Edges[#s_Edges + 1] = { s_A, s_B, l_Edge[3], l_Edge[4] }
+			if p_Section.widths ~= nil then
+				s_Widths[#s_Widths + 1] = s_OtherWidths[l_Index - 1]
+					or p_Base.widths:sub(s_Digit + 1, s_Digit + s_Digits)
+			end
+		end
+		s_Digit = s_Digit + s_Digits
+	end
+	-- The connections only this mode has: along its recorded paths, or one way only.
+	local s_Extra = p_Section.edges or {}
+	for l_Index = 1, #s_Extra do
+		local l_Edge = s_Extra[l_Index]
+		l_Edge[1] = s_Local[math.floor(l_Edge[1])]
+		l_Edge[2] = s_Local[math.floor(l_Edge[2])]
+		s_Edges[#s_Edges + 1] = l_Edge
+	end
+
+	local s_Attach = p_Section.attach or {}
+	for l_Index = 1, #s_Attach do
+		s_Attach[l_Index][3] = s_Local[math.floor(s_Attach[l_Index][3])]
+	end
+	return {
+		points = s_Points,
+		edges = s_Edges,
+		widths = p_Section.widths and table.concat(s_Widths) .. p_Section.widths or nil,
+		attach = s_Attach,
+	}, s_Local
+end
+
+---The whole mesh of a mode from the mesh all modes of the level share and the section of the mode (shared.py of the
+---debug-server, unpack).
+---@param p_Base table
+---@param p_Section table
+---@return table the mesh as _Build takes it
+local function _Expand(p_Base, p_Section)
+	local s_Mesh, s_Local = _ExpandNetwork(p_Base, p_Section)
+	local s_VehicleLocal = {}
+	if type(p_Section.vehicle) == 'table' then
+		s_Mesh.vehicle, s_VehicleLocal = _ExpandNetwork(p_Base.vehicle, p_Section.vehicle)
+	end
+	s_Mesh.rooms = p_Section.rooms
+	s_Mesh.zones = p_Section.zones or {}
+	for l_Index = 1, #s_Mesh.zones do
+		local l_Zone = s_Mesh.zones[l_Index]
+		local s_Inside, s_VehicleInside = {}, {}
+		-- Which points are in a zone is a matter of the mode: the shared mesh doesn't have the flag.
+		_EachOf(l_Zone.inside, function(p_Index)
+			s_Inside[#s_Inside + 1] = s_Local[p_Index]
+			local s_Point = s_Mesh.points[s_Local[p_Index] + 1]
+			s_Point[6] = math.floor(s_Point[6]) | NavZoneFlags.InZone
+		end)
+		_EachOf(l_Zone.vehicleInside, function(p_Index)
+			s_VehicleInside[#s_VehicleInside + 1] = s_VehicleLocal[p_Index]
+			local s_Point = s_Mesh.vehicle.points[s_VehicleLocal[p_Index] + 1]
+			s_Point[6] = math.floor(s_Point[6]) | NavZoneFlags.InZone
+		end)
+		l_Zone.inside = s_Inside
+		l_Zone.vehicleInside = s_VehicleInside
+	end
+	return s_Mesh
+end
+
 ---After the waypoints of the level are loaded.
 function NavZones:OnLoadFinished()
 	self:Clear()
 
+	local s_Started = SharedUtils:GetTimeNS()
 	local s_Table = m_NodeCollection:GetMapName() .. '_navzones'
 	if not SQL:Open() then
 		m_Logger:Error('Failed to open SQL. ' .. SQL:Error())
@@ -178,23 +308,27 @@ function NavZones:OnLoadFinished()
 		end
 	end
 	if s_Exists and #s_Exists > 0 then
-		local s_Rows = SQL:Query('SELECT name, data FROM ' .. s_Table) or {}
-		for l_Index = 1, #s_Rows do
-			if s_Rows[l_Index].name == MESH_ROW then
-				local s_Ok, s_Data = pcall(json.decode, s_Rows[l_Index].data)
-				if s_Ok and type(s_Data) == 'table' then
-					self:_Build(s_Data)
-				else
-					m_Logger:Error('invalid mesh in ' .. s_Table)
-				end
+		local s_Data = _ReadMesh(s_Table)
+		-- Only the section of the mode: its points and connections are in the mesh all modes of the level share.
+		if s_Data ~= nil and s_Data.base ~= nil then
+			local s_Base = _ReadMesh(tostring(s_Data.base) .. '_navzones')
+			if s_Base ~= nil and s_Base.id == s_Data.id then
+				s_Data = _Expand(s_Base, s_Data)
+			else
+				m_Logger:Error('the shared mesh of ' .. s_Table .. ' is missing or of another version')
+				s_Data = nil
 			end
+		end
+		if s_Data ~= nil then
+			self:_Build(s_Data)
 		end
 	end
 	SQL:Close()
 
 	local s_Junctions = self:_LinkJunctions()
 	print('[NavZones] ' .. self._Count .. ' zones, ' .. (self._Mesh and #self._Mesh.Points or 0) .. ' points, '
-		.. s_Junctions .. ' junctions for ' .. m_NodeCollection:GetMapName())
+		.. s_Junctions .. ' junctions for ' .. m_NodeCollection:GetMapName() .. ', '
+		.. math.floor((SharedUtils:GetTimeNS() - s_Started) / 1000000) .. ' ms')
 end
 
 ---Takes over the mesh of the debug-server (DebugCommands "navzones_apply").

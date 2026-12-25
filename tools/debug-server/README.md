@@ -525,7 +525,7 @@ zone it walks in, `@mesh` outside of the zones) and `zoneExit` on its way out.
   leaves over the vehicle-junction that suits its next objective. When it doesn't get along it reverses, after three
   times it takes another way.
 
-**In git** the meshes are `navzones/<level>_<mode>.json` (the debug-server writes them when it applies them with
+**In git** the meshes are `navzones/<level>_<mode>.json`, with `navzones/shared/<level>.json` if the modes share one (the debug-server writes them when it applies them with
 `save`). The fun-bots-helper imports them into `mod.db` with the traces (`import_traces`) and exports them with
 `export_traces`.
 
@@ -614,6 +614,25 @@ spread over many connections (XP5_004 Conquest Large: 14 connections and 5 barri
 ```
 python -m funbots_debug.census learn recordings/*XP5_001*.jsonl.gz            # shows what it found
 python -m funbots_debug.census learn recordings/*XP5_001*.jsonl.gz --write
+```
+
+The other way round, `census learn --free` takes back what the check found blocked although bots walk there (at least three
+times from end to end): the rays called the gangways of the ship of MP_018 Rush blocked, without them the attackers were
+stranded there. About one in 25 findings of that level. For the next build, recordings of any mesh of the level will do:
+
+```
+python -m funbots_debug.census learn recordings/*MP_018*.jsonl.gz --free -v   # shows what it found, --write keeps it
+```
+
+**One mesh for all modes of a level** (`census/shared.py`, so far MP_018): the points and connections are in
+`navzones/shared/<Level>.json` (table `<Level>_navzones`), `navzones/<Level>_<Mode>.json` only has the section of the mode:
+which of them it uses, its zones and junctions. A mode only gets ground its own census measured and its own check found
+free. Built from the censuses and checks of all modes, never mode by mode (`census navpaths` refuses such a level). Where
+the new mesh loses ground of the one from before, it takes over its points. Then check every mode, build again, and play
+it against the mesh from before:
+
+```
+python -m funbots_debug.census shared MP_018 --write --db ../../mod.db
 ```
 
 `check --junctions` casts only the rays of the junctions (seconds instead of minutes): a cut attaches the loose ends of

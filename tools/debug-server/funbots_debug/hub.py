@@ -15,7 +15,7 @@ from typing import Any, Callable
 from .analyzers import Analyzer, Finding
 from .backups import backup
 from .census.report import Report, build_report
-from .census import check, navzones
+from .census import check, navzones, shared
 from .census.store import Census, CensusStore, load
 from .census.zones import ZoneEstimator
 from .commands import Command, CommandQueue
@@ -249,7 +249,7 @@ class Hub:
         if not file.is_file():
             return
         try:
-            self.navzones = json.loads(file.read_text(encoding="utf-8"))
+            self.navzones = shared.load(file)
             self.navzones_census = None
         except (OSError, ValueError) as error:
             print(f"navzones {file}: {error}")
@@ -462,6 +462,8 @@ class Hub:
             built_from = self.navzones_census
         if data is None:
             raise LabelError("no zone networks: run a census or load them first")
+        # The mod saves whole meshes: no longer a section of a shared one.
+        data = {key: value for key, value in data.items() if key != "base"}
         if census is not None and built_from != census:
             raise LabelError(f"the networks of the census {census} aren't built yet")
         if not self.accept_commands:

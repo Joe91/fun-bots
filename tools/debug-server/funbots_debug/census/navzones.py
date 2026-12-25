@@ -542,17 +542,24 @@ def rooms(census: dict) -> dict:
             for path, entry in (census.get("rooms") or {}).items()}
 
 
-def _network(grid: _Area, clearance: dict[Surface, float], allowed: set[Surface],
-             walked: list[tuple[int, int, list[float], Surface | None]], nodes: _Nodes, inside, profile: Profile,
-             cover: bool, attached: tuple[list, _Nodes] | None = None, spawns: list | None = None,
-             keep_corners: list | None = None, recorded: bool = False) -> dict:
-    """Points, connections and junctions over the allowed surfaces. walked: the waypoints in the area that choose the
-    parts that are kept and get attached ([path, point, position, surface]). attached: other waypoints to attach instead
-    (walked, nodes), e.g. the paths cut at the zones (navpaths.py), while the parts still come from the census.
-    spawns: where the game spawns soldiers (on the ground), they keep their parts as well. keep_corners: connections
-    ([a, b] positions, check.py "blockedCentered") the check found blocked with moved corners (_center_corners): they
-    keep the corners of _simplify, the next check decides on those. recorded: points and connections right on the
-    recorded paths (_anchors, _recorded_edges)."""
+@dataclass
+class _Ground:
+    """What a network stands on: its surfaces, points and the connections of the grid between them."""
+
+    surfaces: set[Surface]
+    parts: int
+    points: list[Surface]
+    owner: dict[Surface, int]
+    distance: dict[Surface, float]
+    edges: list
+    centered: list
+    visits: list[int]
+    stops: dict[int, list[tuple[int, int]]]
+
+
+def _kept(grid: _Area, allowed: set[Surface], walked: list, nodes: _Nodes, profile: Profile, cover: bool,
+          attached: tuple[list, _Nodes] | None, spawns: list | None) -> list[set[Surface]]:
+    """The parts of the allowed surfaces somebody gets to: a path walks there or ends there, the game spawns there."""
     components = [component for component in _components(grid, allowed) if len(component) >= MIN_COMPONENT]
     seeds = {key for _, _, _, key in walked if key is not None}
     for pos in spawns or []:
@@ -564,17 +571,19 @@ def _network(grid: _Area, clearance: dict[Surface, float], allowed: set[Surface]
     kept = [component for component in components if component & seeds]
     if not kept and components and cover:
         kept = [max(components, key=len)]
-    surfaces = set().union(*kept) if kept else set()
+    return kept
 
-    # The paths from before the cut only join what the grid doesn't (_trace_edges): as ways of their own over open ground
-    # the bots got stuck on them (XP1_001 rush: twice as often).
+
+def _split_before(walked: list) -> tuple[list, list]:
+    """The paths from before the cut only join what the grid doesn't (_trace_edges): as ways of their own over open
+    ground the bots got stuck on them (XP1_001 rush: twice as often)."""
     before = [entry for entry in walked if BEFORE_OFFSET <= entry[0] < RECORDED_OFFSET]
-    walked = [entry for entry in walked if not BEFORE_OFFSET <= entry[0] < RECORDED_OFFSET]
-    anchors, visits, stops = _anchors(grid, surfaces, clearance, walked, profile) if recorded else ([], [], {})
-    points = _place_points(grid, surfaces, clearance, kept, profile, anchors)
-    owner, owner_distance = _regions(grid, points, clearance, surfaces, profile)
+    return [entry for entry in walked if not BEFORE_OFFSET <= entry[0] < RECORDED_OFFSET], before
 
-    # Connections between points whose areas touch.
+
+def _connect(grid: _Area, clearance: dict[Surface, float], surfaces: set[Surface], points: list[Surface],
+             owner: dict[Surface, int], profile: Profile, keep_corners: list | None) -> tuple[list, list]:
+    """Connections between points whose areas touch, and the ones with moved corners."""
     pairs = set()
     for key in surfaces:
         for neighbour in grid.links.get(key, []):
@@ -601,6 +610,35 @@ def _network(grid: _Area, clearance: dict[Surface, float], allowed: set[Surface]
                 centered.append(ends)
         positions = [grid.pos(key) for key in corners]
         edges.append([a, b, round(length, 1), [_round(pos) for pos in positions[1:-1]]])
+    return edges, centered
+
+
+def _network(grid: _Area, clearance: dict[Surface, float], allowed: set[Surface],
+             walked: list[tuple[int, int, list[float], Surface | None]], nodes: _Nodes, inside, profile: Profile,
+             cover: bool, attached: tuple[list, _Nodes] | None = None, spawns: list | None = None,
+             keep_corners: list | None = None, recorded: bool = False, ground: _Ground | None = None) -> dict:
+    """Points, connections and junctions over the allowed surfaces. walked: the waypoints in the area that choose the
+    parts that are kept and get attached ([path, point, position, surface]). attached: other waypoints to attach instead
+    (walked, nodes), e.g. the paths cut at the zones (navpaths.py), while the parts still come from the census.
+    spawns: where the game spawns soldiers (on the ground), they keep their parts as well. keep_corners: connections
+    ([a, b] positions, check.py "blockedCentered") the check found blocked with moved corners (_center_corners): they
+    keep the corners of _simplify, the next check decides on those. recorded: points and connections right on the
+    recorded paths (_anchors, _recorded_edges). ground: the points and connections are there already (shared.py)."""
+    if ground is None:
+        kept = _kept(grid, allowed, walked, nodes, profile, cover, attached, spawns)
+        surfaces = set().union(*kept) if kept else set()
+        walked, before = _split_before(walked)
+        anchors, visits, stops = _anchors(grid, surfaces, clearance, walked, profile) if recorded else ([], [], {})
+        points = _place_points(grid, surfaces, clearance, kept, profile, anchors)
+        owner, owner_distance = _regions(grid, points, clearance, surfaces, profile)
+        edges, centered = _connect(grid, clearance, surfaces, points, owner, profile, keep_corners)
+        parts = len(kept)
+    else:
+        walked, before = _split_before(walked)
+        surfaces, parts, points = ground.surfaces, ground.parts, ground.points
+        owner, owner_distance, centered = ground.owner, ground.distance, ground.centered
+        visits, stops = ground.visits, ground.stops
+        edges = [list(edge) for edge in ground.edges]
     if recorded:
         edges += _recorded_edges(grid, points, edges, walked, nodes, stops)
         if before:
@@ -667,7 +705,7 @@ def _network(grid: _Area, clearance: dict[Surface, float], allowed: set[Surface]
         "centered": centered,
         "stats": {
             "kept": len(surfaces),
-            "parts": len(kept),
+            "parts": parts,
             "points": len(points),
             "inZone": sum(1 for entry in point_entries if entry[5] & IN_ZONE),
             "edges": len(edges),
@@ -871,12 +909,14 @@ RECORDED_LINE = 0.25      # Waypoints this close to the line between two others 
 
 def _anchors(grid: _Area, surfaces: set[Surface], clearance: dict[Surface, float],
              walked: list[tuple[int, int, list[float], Surface | None]],
-             profile: Profile) -> tuple[list[Surface], list[int], dict[int, list[tuple[int, int]]]]:
+             profile: Profile, known: list[Surface] | None = None
+             ) -> tuple[list[Surface], list[int], dict[int, list[tuple[int, int]]]]:
     """Points of the mesh on the paths, one every ANCHOR_SPACING metres; paths that run along each other share them.
+    known: points that are there already (of another mode, shared.py), the paths share them as well.
     Returns the points, how many times a path comes by each, and per path its waypoints at a point: (waypoint, index of
     the point)."""
-    anchors: list[Surface] = []
-    visits: list[int] = []
+    anchors: list[Surface] = list(known or [])
+    visits: list[int] = [0] * len(anchors)
     stops: dict[int, list[tuple[int, int]]] = defaultdict(list)
     buckets: dict[tuple[int, int], list[int]] = defaultdict(list)
     by_path: dict[int, list[tuple[int, list[float], Surface | None]]] = defaultdict(list)
@@ -885,6 +925,9 @@ def _anchors(grid: _Area, surfaces: set[Surface], clearance: dict[Surface, float
 
     def bucket(pos) -> tuple[int, int]:
         return math.floor(pos[0] / ANCHOR_MERGE), math.floor(pos[2] / ANCHOR_MERGE)
+
+    for index, key in enumerate(anchors):
+        buckets[bucket(grid.pos(key))].append(index)
 
     def closest(key: Surface, distance: float) -> int | None:
         pos = grid.pos(key)
@@ -1116,7 +1159,8 @@ class _Merged:
     are connected if an area connects them and no other area found a wall between them: where areas overlap, the rays
     of one may start inside of a solid (the inside of a wall, of a slab) and see nothing there."""
 
-    def __init__(self, areas: list[dict]):
+    def __init__(self, areas: list[dict], groups: list[int] | None = None):
+        """groups: a bit per area (its mode, shared.py), self.groups has the ones each surface was measured in."""
         self.step = float(areas[0]["step"])
         self.x0 = self.z0 = 0.0
         self.areas = areas
@@ -1149,6 +1193,11 @@ class _Merged:
                 key = (cell[0], cell[1], layer)
                 order[(cell, slot)] = key
                 self.surfaces[key] = tuple(entries[slot])
+        self.groups: dict[Surface, int] = {}
+        if groups is not None:
+            for (index, _), place in mapping.items():
+                key = order[place]
+                self.groups[key] = self.groups.get(key, 0) | groups[index]
         walls = set()
         for index, blocked in area_blocked:
             for a, b in blocked:
@@ -1340,11 +1389,13 @@ def _attach_loose(network: dict, loose: list, checks: dict | None = None) -> dic
     return result
 
 
-def build(census: dict, attach: dict | None = None, checks: dict | None = None, loose: list | None = None) -> dict:
+def build(census: dict, attach: dict | None = None, checks: dict | None = None, loose: list | None = None,
+          shared=None) -> dict:
     """The mesh of a level from all areas of its census, with the zones as labels on its points. attach: other
     waypoints to attach it to ({path: {"points", "vehicles", "objectives"}}, e.g. the paths cut at the zones), the
     parts of the mesh still come from the waypoints of the census. checks: what the rays of the game found blocked
-    (check.py, census/<map>.checks.json), left out of the mesh."""
+    (check.py, census/<map>.checks.json), left out of the mesh. shared: the part of the mode of a mesh all modes of the
+    level have in common (shared.Part): its points and connections instead of new ones."""
     areas = [area for area in census.get("areas") or [] if area.get("cells")]
     data = {"version": VERSION, "map": census.get("paths"), "spacing": SPACING, "points": [], "edges": [],
             "attach": [], "zones": [], "areas": []}
@@ -1352,8 +1403,9 @@ def build(census: dict, attach: dict | None = None, checks: dict | None = None, 
         return data
     nodes = _Nodes(census)
     attach_nodes = _Nodes({"nodes": attach}) if attach is not None else None
-    grid = _Merged(areas)
-    clearance = _clearance(grid)
+    grid = shared.grid if shared is not None else _Merged(areas)
+    clearance = shared.clearance if shared is not None else _clearance(grid)
+    allowed_all = shared.surfaces if shared is not None else set(grid.surfaces)
     # Areas of kind "spawn" (around the spawns of capture points and HQs) and "way" (from the spawns to their target)
     # only add to the mesh, they are no zones.
     tests = [(area, *_zone_test(census, area)) for area in areas if area.get("kind") not in MESH_ONLY]
@@ -1370,11 +1422,11 @@ def build(census: dict, attach: dict | None = None, checks: dict | None = None, 
     if attach_nodes is not None:
         soldier_attach = (_walked(grid, attach_nodes, attach_nodes.foot, ATTACH_HEIGHT)
                           + _walked(grid, attach_nodes, _roads(attach_nodes), ROAD_ATTACH_HEIGHT), attach_nodes)
-    soldier = _network(grid, clearance, set(grid.surfaces), _walked(grid, nodes, nodes.foot, ATTACH_HEIGHT), nodes,
+    soldier = _network(grid, clearance, allowed_all, _walked(grid, nodes, nodes.foot, ATTACH_HEIGHT), nodes,
                        inside_any, SOLDIER, True, soldier_attach,
                        spawns=spawn_positions(census) + objective_seeds(census),
                        keep_corners=(checks or {}).get("blockedCentered"),
-                       recorded=any(area.get("polygon") or area.get("name") == ARENA for area in areas))
+                       recorded=is_arena(areas), ground=shared.soldier if shared is not None else None)
     # Capture the flag: the mesh at the stands of the flags stays as well (no spawn there, no path yet on a new level).
     flag_stands = objective_seeds(census) if "CaptureTheFlag" in str(census.get("mode")) else []
     soldier = _reattach(check_apply(soldier, checks, spawn_positions(census) + flag_stands), checks)
@@ -1386,18 +1438,17 @@ def build(census: dict, attach: dict | None = None, checks: dict | None = None, 
     data.update(points=soldier["points"], edges=soldier["edges"], attach=soldier["attach"],
                 widths=_widths(grid, clearance, soldier["points"], soldier["edges"]),
                 centered=soldier.get("centered") or [],
-                stats=dict(soldier["stats"], surfaces=len(grid.surfaces)))
+                stats=dict(soldier["stats"], surfaces=len(allowed_all)))
 
     # Land vehicles: wide, open, not too steep. The waypoints of vehicle-paths are the position of the vehicle, about a
     # metre above the ground.
     land = _land(nodes)
     vehicle = None
     if land:
-        allowed = {key for key, (_, normal, _, headroom) in grid.surfaces.items()
-                   if clearance.get(key, 0.0) >= VEHICLE_CLEARANCE and normal >= VEHICLE_NORMAL_Y
-                   and (headroom < 0 or headroom >= VEHICLE_HEADROOM)}
+        allowed = vehicle_surfaces(grid, clearance, allowed_all)
         vehicle = _network(grid, clearance, allowed, _walked(grid, nodes, land, 3.0), nodes, inside_any, VEHICLE,
-                           False, attached(_land(attach_nodes), 3.0) if attach_nodes else None)
+                           False, attached(_land(attach_nodes), 3.0) if attach_nodes else None,
+                           ground=shared.vehicle if shared is not None else None)
         if vehicle["points"]:
             data["vehicle"] = vehicle
 
@@ -1423,6 +1474,18 @@ def build(census: dict, attach: dict | None = None, checks: dict | None = None, 
                     entry[key] = area[key]
             data["areas"].append(entry)
     return data
+
+
+def is_arena(areas: list[dict]) -> bool:
+    """A mesh of open ground: with points and connections right on the recorded paths."""
+    return any(area.get("polygon") or area.get("name") == ARENA for area in areas)
+
+
+def vehicle_surfaces(grid: _Merged, clearance: dict[Surface, float], allowed: set[Surface]) -> set[Surface]:
+    """Wide, open and not too steep: where a land vehicle fits."""
+    return {key for key in allowed if clearance.get(key, 0.0) >= VEHICLE_CLEARANCE
+            and grid.surfaces[key][1] >= VEHICLE_NORMAL_Y
+            and (grid.surfaces[key][3] < 0 or grid.surfaces[key][3] >= VEHICLE_HEADROOM)}
 
 
 def add_ground(data: dict, census: dict) -> dict:
@@ -1465,7 +1528,8 @@ def save(data: dict, file: Path) -> None:
 
 def load_or_build(file: Path) -> dict:
     """Saved networks (.navzones.json, navzones/<map>.json), or the networks of a census (.json.gz)."""
-    if file.name.endswith(".json"):
-        return json.loads(file.read_text(encoding="utf-8"))
+    from . import shared
     from .store import load
+    if file.name.endswith(".json"):
+        return shared.load(file)
     return build(load(file))

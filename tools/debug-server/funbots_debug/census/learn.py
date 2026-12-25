@@ -11,6 +11,9 @@ failures of all recordings are counted per connection, against how often soldier
   All connections over it are left out, also the ones no bot tried enough yet (barriers);
 - there is no other way of at most DETOUR metres: only reported, a mesh in two pieces is worse.
 
+The other way round (walked, census learn --free): the rays of the check found a connection blocked, but soldiers walk it
+from one end to the other (the gangways of a ship, MP_018 rush): it is free, one way only if they only dropped down there.
+
 The findings go into check_overrides.json (check.apply_overrides), each new build of the mesh leaves them out, and
 the mesh as it is gets them right away (patch).
 
@@ -23,6 +26,7 @@ import gzip
 import heapq
 import json
 import math
+import re
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Iterable, Iterator
@@ -40,6 +44,12 @@ PASS_BEYOND = 1.0          # ...from this far before it to this far behind it (a
 PASS_HEIGHT = 2.0          # ...on its floor.
 ON_WAY = 2.0               # Stuck this close to a connection on the way to its end: on this connection.
 EVENT_REACH = 25.0         # Farther from both points of its connection: the event is of another mesh.
+WALKED_END = 1.0           # Walked: this close to both ends (WALKED_HEIGHT up or down),
+WALKED_HEIGHT = 1.3
+WALKED_ASIDE = 1.5         # ...never this far beside the straight way between them,
+WALKED_STEP = 3.0          # ...without a jump like this between two frames (put across),
+WALKED_DROP = 0.5          # Walked down this far and never up again: a ledge, one way only.
+MIN_WALKERS = 2            # ...by this many bots of different rounds or numbers.
 CELL = 4.0
 BARRIER_GAP = 12.0         # Two places bots get stuck at, this close to each other: one barrier, if nobody gets across.
 BARRIER_HEIGHT = 1.0       # ...on the same floor,
@@ -255,6 +265,64 @@ def passes(messages: Iterable[dict], points: list, pairs: Iterable[tuple[int, in
                     sides[key] = (along > 0, False)
 
 
+class Walked:
+    """How often soldiers walked along ways the check found blocked ([x, y, z, x, y, z]), per direction."""
+
+    def __init__(self, entries: list[list[float]]) -> None:
+        self.entries = entries
+        self.count: Counter = Counter()                         # (entry, 0 from its first point | 1 back)
+        self.walkers: defaultdict[int, set] = defaultdict(set)
+        self.ends: defaultdict[tuple[int, int], list[tuple[int, int, list[float]]]] = defaultdict(list)
+        for index, entry in enumerate(entries):
+            for end, position in enumerate((entry[:3], entry[3:])):
+                for x in (-1, 0, 1):
+                    for z in (-1, 0, 1):
+                        self.ends[position[0] // WALKED_END + x, position[2] // WALKED_END + z].append((index, end, position))
+
+    def add(self, messages: Iterable[dict], name: object) -> None:
+        # Per bot the ends it came by and is still on the way from: (entry, end).
+        ways: defaultdict[int, set[tuple[int, int]]] = defaultdict(set)
+        last: dict[int, list[float]] = {}
+        for message in messages:
+            for frame in message.get("frames") or []:
+                for bot in frame.get("bots") or []:
+                    number = bot["id"]
+                    before = last.pop(number, None)
+                    if not bot.get("alive") or bot.get("vehicle"):
+                        ways.pop(number, None)
+                        continue
+                    here = last[number] = bot["pos"]
+                    if here == before:
+                        continue
+                    if before is None or math.dist(before, here) > WALKED_STEP:
+                        ways.pop(number, None)
+                    under_way = {(index, end) for index, end in ways.get(number, ())
+                                 if _beside(here, self.entries[index][:3], self.entries[index][3:]) <= WALKED_ASIDE}
+                    for index, end, position in self.ends.get((here[0] // WALKED_END, here[2] // WALKED_END), ()):
+                        if math.hypot(here[0] - position[0], here[2] - position[2]) > WALKED_END \
+                                or abs(here[1] - position[1]) > WALKED_HEIGHT:
+                            continue
+                        if (index, 1 - end) in under_way:
+                            under_way.discard((index, 1 - end))
+                            self.count[index, 1 - end] += 1
+                            self.walkers[index].add((name, number))
+                        under_way.add((index, end))
+                    ways[number] = under_way
+
+    def found(self) -> dict[str, list]:
+        """"free": the ways that are open after all, "oneWay": the ones of them bots only drop down."""
+        result: dict[str, list] = {"free": [], "oneWay": []}
+        for index, entry in enumerate(self.entries):
+            there, back = self.count[index, 0], self.count[index, 1]
+            if max(there, back) < MIN_WALKED or len(self.walkers[index]) < MIN_WALKERS:
+                continue
+            result["free"].append([entry, [there, back]])
+            walked = entry if there else entry[3:] + entry[:3]
+            if min(there, back) == 0 and walked[1] - walked[4] >= WALKED_DROP:
+                result["oneWay"].append([walked, [there, back]])
+        return result
+
+
 def _way(neighbours: dict[int, list[tuple[int, float]]], start: int, goal: int, limit: float,
          without: set[tuple[int, int]]) -> float | None:
     """Metres from the start to the goal without these connections, None if more than the limit."""
@@ -369,24 +437,30 @@ def patch(network: dict, found: dict[str, list]) -> dict:
     return result
 
 
+def _same_way(entry: list, others: list) -> bool:
+    return any(math.dist(entry[:3], other[:3]) <= MATCH and math.dist(entry[3:], other[3:]) <= MATCH for other in others)
+
+
 def write(name: str, found: dict[str, list], note: str, file: Path = OVERRIDES) -> int:
-    """Adds the findings to the ones of the level, returns how many are new."""
+    """Adds the findings to the ones of the level ("free": taken off the ones of the check), returns how many are new."""
     data = json.loads(file.read_text(encoding="utf-8")) if file.is_file() else {"maps": {}}
     level = data.setdefault("maps", {}).setdefault(name, {})
     count = 0
-    for key in ("blockedEdges", "blockedTraces", "oneWay"):
-        known = level.get("add", {}).get(key, [])
-        for entry, _ in found[key]:
-            if any(math.dist(entry[:3], other[:3]) <= MATCH and math.dist(entry[3:], other[3:]) <= MATCH for other in known):
-                continue
-            level.setdefault("add", {}).setdefault(key, known).append(entry)
-            known = level["add"][key]
-            count += 1
+    for what, key, source in (("add", "blockedEdges", "blockedEdges"), ("add", "blockedTraces", "blockedTraces"),
+                              ("add", "oneWay", "oneWay"), ("remove", "blockedEdges", "free")):
+        for entry, _ in found.get(source) or []:
+            known = level.setdefault(what, {}).setdefault(key, [])
+            if not _same_way(entry, known):
+                known.append(entry)
+                count += 1
+    for what in ("add", "remove"):
+        level[what] = {key: entries for key, entries in level.get(what, {}).items() if entries}
+        if not level[what]:
+            del level[what]
     if count:
         level["why"] = (level["why"] + " " if level.get("why") else "") + note
         text = json.dumps(data, indent=1, ensure_ascii=False)
         # One entry (six numbers) per line.
-        import re
         text = re.sub(r"\[\s+(-?[\d.]+(?:,\s+-?[\d.]+){5})\s+\]", lambda m: "[" + re.sub(r"\s+", " ", m[1]) + "]", text)
         file.write_text(text + "\n", encoding="utf-8")
     return count

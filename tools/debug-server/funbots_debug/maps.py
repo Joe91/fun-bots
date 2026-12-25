@@ -39,6 +39,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .backups import backup
+from .census import shared
 from .census.navpaths import MESH_ROW, is_cut, write_db
 from .paths.mapfile import HEADER, MapData
 
@@ -106,10 +107,11 @@ def export_map(db: Path, name: str) -> MapData:
     return MapData.parse(text)
 
 
-def import_map(db: Path, name: str, data: MapData, networks: dict | None) -> None:
-    """The waypoints (and the mesh, if any) into mod.db. Without mesh only the waypoints, the mesh-table stays."""
+def import_map(db: Path, name: str, data: MapData, networks: dict | None, navzones: Path = NAVZONES) -> None:
+    """The waypoints (and the mesh, if any) into mod.db. Without mesh only the waypoints, the mesh-table stays. navzones:
+    the folder of the meshes, for a section its shared part goes in as well (shared.py)."""
     if networks is not None:
-        write_db(db, name, data, networks)
+        write_db(db, name, data, networks, navzones)
         return
     connection = sqlite3.connect(db, timeout=30.0)
     try:
@@ -177,7 +179,7 @@ def level_states(mapfiles: Path = MAPFILES, navzones: Path = NAVZONES, census: P
             mesh = None
             if zones_file.is_file():
                 try:
-                    networks = json.loads(zones_file.read_text(encoding="utf-8"))
+                    networks = shared.load(zones_file)
                     mesh = {"zones": len(networks.get("zones") or []), "points": len(networks.get("points") or []),
                             "junctions": len(networks.get("attach") or [])}
                 except (OSError, ValueError):
@@ -396,7 +398,7 @@ class MapWorkbench:
             zones_file = self.navzones / f"{name}.json"
             networks = json.loads(zones_file.read_text(encoding="utf-8")) if zones_file.is_file() else None
             self._backup(job, "import", [], self.db)
-            import_map(self.db, name, data, networks)
+            import_map(self.db, name, data, networks, self.navzones)
             job.log.append(f"written {name} into {self.db}" + (" with its mesh" if networks else ""))
             return True
         if job.step == "label":

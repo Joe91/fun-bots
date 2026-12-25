@@ -572,9 +572,14 @@ def summary(result: Result, before: MapData, verbose: bool = False) -> str:
     return "\n".join(lines)
 
 
-def write_db(db: Path, name: str, data: MapData, networks: dict) -> None:
+def write_db(db: Path, name: str, data: MapData, networks: dict, navzones: Path | None = None) -> None:
     """The waypoints and the networks of one level into mod.db (tables <name>_table and <name>_navzones), as the
-    fun-bots-helper imports them. The tables of the other levels stay untouched."""
+    fun-bots-helper imports them. The tables of the other levels stay untouched. navzones: the folder of the meshes, for
+    the shared part of a section (shared.py, table <Level>_navzones)."""
+    from . import shared
+    if networks.get("base") and navzones is None:
+        raise ValueError(f"{name}: a section without the folder of its shared mesh")
+    contents = shared.rows(name, networks, navzones)
     # The game-server and the debug-server read it as well: wait for them.
     connection = sqlite3.connect(db, timeout=30.0)
     try:
@@ -591,10 +596,10 @@ def write_db(db: Path, name: str, data: MapData, networks: dict) -> None:
                              int(items[5]), items[6] if len(items) > 6 else ""))
             connection.executemany(f"INSERT INTO {table} (pathIndex, pointIndex, transX, transY, transZ, inputVar, "
                                    "data) VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
-            zones = f"{name}_navzones"
-            connection.execute(f"DROP TABLE IF EXISTS {zones}")
-            connection.execute(f"CREATE TABLE {zones} (name TEXT, data TEXT)")
-            connection.execute(f"INSERT INTO {zones} (name, data) VALUES (?, ?)",
-                               (MESH_ROW, json.dumps(networks, separators=(",", ":"))))
+            for zones, content in contents.items():
+                connection.execute(f"DROP TABLE IF EXISTS {zones}")
+                connection.execute(f"CREATE TABLE {zones} (name TEXT, data TEXT)")
+                connection.execute(f"INSERT INTO {zones} (name, data) VALUES (?, ?)",
+                                   (MESH_ROW, json.dumps(content, separators=(",", ":"))))
     finally:
         connection.close()

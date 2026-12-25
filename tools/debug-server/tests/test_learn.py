@@ -112,6 +112,26 @@ class LearnTest(unittest.TestCase):
         self.assertEqual("11334455", mesh["widths"])
         self.assertEqual([2, 3, 10.0, [], 0, [], -1], mesh["edges"][1])
 
+    def test_walked_although_the_check_found_it_blocked(self) -> None:
+        way, beside, down = [0.0, 0.0, 0.0, 6.0, 0.0, 0.0], [0.0, 0.0, 20.0, 6.0, 0.0, 20.0], [0.0, 1.0, 40.0, 6.0, 0.0, 40.0]
+        walked = learn.Walked([way, beside, down])
+        line = [[x, 0.0, 0.0] for x in (0.0, 2.0, 4.0, 6.0)]
+        round_about = [[0.0, 0.0, 20.0], [1.0, 0.0, 22.0], [3.0, 0.0, 23.0], [5.0, 0.0, 22.0], [6.0, 0.0, 20.0]]
+        one_way = [[x, 1.0 - x / 6.0, 40.0] for x in (0.0, 2.0, 4.0, 6.0)]
+        for bot in range(3):
+            walked.add(_walk(bot, *line, *reversed(line)) + _walk(bot + 10, *round_about) + _walk(bot + 20, *one_way), bot)
+        found = walked.found()
+        self.assertEqual([entry for entry, _ in found["free"]], [way, down])
+        self.assertEqual([entry for entry, _ in found["oneWay"]], [down])
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "overrides.json"
+            self.assertEqual(learn.write("X", found, "note", file), 3)
+            self.assertEqual(learn.write("X", found, "note", file), 0)
+            overrides = json.loads(file.read_text(encoding="utf-8"))["maps"]
+            checks = check.apply_overrides("X", {"blockedEdges": [way, beside, down]}, overrides)
+            self.assertEqual(checks["blockedEdges"], [beside])
+            self.assertEqual(checks["oneWay"], [down])
+
     def test_findings_are_added_once_and_the_build_takes_them(self) -> None:
         found = {"blockedEdges": [[[0, 0, 0, 10, 0, 0], []]], "blockedTraces": [], "oneWay": [[[0, 0, 10, 10, 0, 10], []]]}
         with tempfile.TemporaryDirectory() as folder:

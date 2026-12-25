@@ -19,7 +19,7 @@ def build(db: Path, repo: Path = REPO) -> tuple[int, int]:
     for file in sorted((repo / "mapfiles").glob("*.map")):
         mesh = repo / "navzones" / f"{file.stem}.json"
         network = json.loads(mesh.read_text(encoding="utf-8")) if mesh.is_file() else None
-        import_map(db, file.stem, MapData.load(file), network)
+        import_map(db, file.stem, MapData.load(file), network, repo / "navzones")
         levels, meshes = levels + 1, meshes + (network is not None)
     return levels, meshes
 
