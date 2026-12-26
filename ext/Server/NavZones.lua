@@ -57,6 +57,8 @@ local MCOM_FLOOR = 3.0
 -- distance to the MCOM (at least MCOM_DETOUR_MIN metres) is not part of the zone (_TrimMcomZone).
 local MCOM_DETOUR_FACTOR = 2.0
 local MCOM_DETOUR_MIN = 20.0
+-- Metres: a bigger part of the mesh this much farther from the MCOM than the closest one is still the one it stands on.
+local MCOM_PART_MARGIN = 5.0
 -- Parts of the mesh with fewer points get no junctions (_LinkJunctions).
 local MIN_PART = 10
 -- Metres of a cell of the grid of the points (Closest).
@@ -690,6 +692,59 @@ local function _ZoneOn(p_Mesh, p_Data, p_Inside)
 	return s_Zone
 end
 
+---The points around an MCOM that lead to it without leaving its zone. The others are no way to it: the stairs behind a
+---closed door next to MCOM 5 of XP4_Quake Rush, a dead end between crates at the edge of the zone of MCOM 3 of XP5_002
+---(the closest point of the zone for all who came from the platform: they went in there and blocked each other on the
+---way back out). Of several pieces it is the biggest one with a point about as close to the MCOM as the closest.
+---@param p_Zone NavZone
+---@return table<integer, boolean>|nil
+local function _McomPiece(p_Zone)
+	local s_Inside = {}
+	for l_Index = 1, #p_Zone.Inside do
+		s_Inside[p_Zone.Inside[l_Index]] = true
+	end
+	local s_Known = {}
+	local s_Pieces = {}
+	local s_Minimum = math.huge
+	for l_Index = 1, #p_Zone.Inside do
+		local l_Start = p_Zone.Inside[l_Index]
+		if not s_Known[l_Start] and p_Zone.PartSize[p_Zone.Part[l_Start]] >= MIN_PART then
+			local s_Piece = { Points = {}, Size = 0, Distance = math.huge }
+			local s_Todo = { l_Start }
+			s_Known[l_Start] = true
+			while #s_Todo > 0 do
+				local s_Current = table.remove(s_Todo)
+				local s_Point = p_Zone.Points[s_Current]
+				s_Piece.Points[s_Current] = true
+				s_Piece.Size = s_Piece.Size + 1
+				if math.abs(s_Point.Y - p_Zone.Center.y) <= MCOM_FLOOR then
+					s_Piece.Distance = math.min(s_Piece.Distance,
+						math.sqrt((s_Point.X - p_Zone.Center.x) ^ 2 + (s_Point.Z - p_Zone.Center.z) ^ 2))
+				end
+				local s_Neighbours = p_Zone.Neighbours[s_Current]
+				for l_Neighbour = 1, #s_Neighbours do
+					local l_Next = s_Neighbours[l_Neighbour].To
+					if s_Inside[l_Next] and not s_Known[l_Next] then
+						s_Known[l_Next] = true
+						s_Todo[#s_Todo + 1] = l_Next
+					end
+				end
+			end
+			s_Pieces[#s_Pieces + 1] = s_Piece
+			s_Minimum = math.min(s_Minimum, s_Piece.Distance)
+		end
+	end
+	local s_Best = nil
+	for l_Index = 1, #s_Pieces do
+		local l_Piece = s_Pieces[l_Index]
+		if l_Piece.Distance < math.huge and l_Piece.Distance <= s_Minimum + MCOM_PART_MARGIN
+			and (s_Best == nil or l_Piece.Size > s_Best.Size) then
+			s_Best = l_Piece
+		end
+	end
+	return s_Best and s_Best.Points
+end
+
 ---The zone of an MCOM is a circle: it also takes points of a floor far above or below that lead to the MCOM only over a
 ---long way round (XP4_Quake MCOM 2: an upper floor 10 m above it, 78 m over the mesh). Bots there were in the zone and
 ---walked around only where the mesh leads straight (_ZoneNewGoal): they stood up there and were sent to arm the MCOM from
@@ -702,9 +757,10 @@ local function _TrimMcomZone(p_Zone)
 	local s_Center = p_Zone.Center
 	local s_Costs = {}
 	local s_Heap = m_Heap.New()
+	local s_Piece = _McomPiece(p_Zone) or {}
 	for l_Index = 1, #p_Zone.Inside do
 		local l_Point = p_Zone.Inside[l_Index]
-		if math.abs(s_Points[l_Point].Y - s_Center.y) <= MCOM_FLOOR then
+		if s_Piece[l_Point] and math.abs(s_Points[l_Point].Y - s_Center.y) <= MCOM_FLOOR then
 			s_Costs[l_Point] = 0.0
 			m_Heap.Push(s_Heap, 0.0, l_Point)
 		end
@@ -737,7 +793,7 @@ local function _TrimMcomZone(p_Zone)
 		local s_DeltaX = s_Points[l_Point].X - s_Center.x
 		local s_DeltaZ = s_Points[l_Point].Z - s_Center.z
 		local s_Allowed = math.max(MCOM_DETOUR_MIN, MCOM_DETOUR_FACTOR * math.sqrt(s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ))
-		if (s_Costs[l_Point] or math.huge) <= s_Allowed then
+		if s_Piece[l_Point] and (s_Costs[l_Point] or math.huge) <= s_Allowed then
 			s_Inside[#s_Inside + 1] = l_Point
 			s_InsideSet[l_Point] = true
 		end
@@ -766,7 +822,7 @@ function NavZones:_Build(p_Data)
 		if s_Zone.Kind == 'mcom' then
 			local s_Dropped = _TrimMcomZone(s_Zone)
 			if s_Dropped > 0 then
-				m_Logger:Write(s_Zone.Name .. ': ' .. s_Dropped .. ' points of another floor left out')
+				m_Logger:Write(s_Zone.Name .. ': ' .. s_Dropped .. ' points of another floor or a dead end left out')
 			end
 		end
 		if self._VehicleMesh ~= nil then

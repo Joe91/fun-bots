@@ -47,6 +47,12 @@ local OBSTACLE_MIN_PROGRESS = 0.5      -- Meters the bot has to get closer to co
 local OBSTACLE_RESOLVED_PROGRESS = 1.0 -- Meters closer to the target than at the start of the sequence: obstacle overcome.
 local OBSTACLE_TELEPORT_RANGE = 10.0   -- Meters to the target at most for a teleport onto it.
 local ZONE_SKIP_RANGE = 2.0            -- On the mesh a target counts as passed only this close (UpdateTargetMovement).
+-- On stairs (this much height from the target to the next one or from the bot to the target) only this close to it: where
+-- they turn back at a landing, the next target lies back beside the bot and it is "beyond" the landing before it gets
+-- there. It turned too early and ran into the wall between the flights, the others waited behind it (XP5_004 MCOM 4).
+local ZONE_SKIP_STEEP = 0.8
+local ZONE_SKIP_STEEP_BELOW = 0.3
+local ZONE_SKIP_RANGE_STEEP = 0.5
 local MESH_RETRY_TIME = 2.0            -- Seconds between tries onto the mesh in sight, off it and off a navigation path.
 local MESH_LEFT_TIME = 15.0            -- Not within this many seconds after the bot left the mesh (on purpose).
 -- Obstacles on a path some bots didn't get past (the waypoint skipped or teleported to after all tries): the next bots
@@ -1798,7 +1804,10 @@ function Bot:UpdateTargetMovement()
 				and (self.m_Zone == nil or s_Distance < ZONE_SKIP_RANGE) then
 				local s_TargetPos = self._TargetPoint.Position
 				local s_NextPos = s_NextTargetPoint.Position
-				s_Skip = (s_SoldierPos.x - s_TargetPos.x) * (s_NextPos.x - s_TargetPos.x) +
+				local s_OnStairs = self.m_Zone ~= nil and (math.abs(s_NextPos.y - s_TargetPos.y) > ZONE_SKIP_STEEP
+					or math.abs(s_TargetPos.y - s_SoldierPos.y) > ZONE_SKIP_STEEP_BELOW)
+				s_Skip = (not s_OnStairs or s_Distance < ZONE_SKIP_RANGE_STEEP)
+					and (s_SoldierPos.x - s_TargetPos.x) * (s_NextPos.x - s_TargetPos.x) +
 					(s_SoldierPos.z - s_TargetPos.z) * (s_NextPos.z - s_TargetPos.z) > 0
 			end
 

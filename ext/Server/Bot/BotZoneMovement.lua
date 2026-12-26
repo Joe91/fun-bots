@@ -26,6 +26,12 @@ local ZONE_STEEP_RANGE = 6.0     -- walks as well, running it falls off the side
 local ZONE_TURN_DISTANCE = 3.0   -- Closer than this to the target and turned away more than ZONE_TURN_ANGLE, the bot
 local ZONE_TURN_ANGLE = 1.0      -- slows down until it faces the target: else it runs circles around it.
 local ZONE_REACH_HEIGHT = 1.5    -- Same as Registry.BOT.TARGET_HEIGHT_DISTANCE_WAYPOINT.
+local ZONE_REACH_SUNKEN = 2.2    -- A point of the network up to this far above the bot: the ground there sank since it was
+                                 -- measured (the hole MCOM 1 blows into the floor of MP_Subway, a crater).
+local ZONE_REACH_STEEP = 0.5     -- On stairs and at both ends of them, corners and narrow points only count this close and at
+local ZONE_REACH_STEEP_UP = 0.7  -- this height: a bot beside the foot of narrow stairs counted the corners above it as reached
+local ZONE_REACH_STEEP_TIME = 0.8 -- and ran into their side (XP5_004 MCOM 4). After this long without progress a bit
+local ZONE_REACH_STEEP_LATE = 0.7 -- farther (others stand on the landing): from 1 m it cut the corner into the wall again.
 local ZONE_MIN_PROGRESS = 0.3    -- Metres closer to the target that count as progress.
 local ZONE_JUMP_TIME = 1.5       -- Seconds without progress before a jump.
 local ZONE_SIDESTEP_TIME = 1.0   -- Seconds without progress, more than ZONE_SIDESTEP_OFFSET metres beside the way to
@@ -50,7 +56,9 @@ local ZONE_GIVE_UP_PATH = 50.0   -- Leaving after ZONE_MAX_FAILS onto the closes
 local ZONE_WAIT_ATTACK = { 1.0, 3.0 } -- Seconds at each point while capturing.
 local ZONE_WAIT_DEFEND = { 5.0, 12.0 } -- Seconds at each point while defending.
 local ZONE_DEFEND_COST_PER_COVER = 10.0 -- Rush defenders: metres over the mesh to the spot to disarm the MCOM that weigh
-local ZONE_DEFEND_TAKEN = 2.0    -- as much as one side of cover; a point a teammate goes to costs this much cover.
+local ZONE_MATE_COST = 3.0       -- as much as one side of cover; each teammate with a goal within ZONE_MATE_RANGE metres
+local ZONE_MATE_RANGE = 3.0      -- (horizontal, ZONE_MATE_HEIGHT up or down) of a point costs this much cover, twice in
+local ZONE_MATE_HEIGHT = 2.0     -- narrow places (ZONE_NARROW): who waits there is in the way of the others.
 local ZONE_SUBOBJECTIVE_CYCLE = 1.0 -- Seconds between two checks whether the bot shall arm / disarm the MCOM.
 local ZONE_WAIT_VEHICLE = { 3.0, 8.0 } -- Seconds a vehicle stands at each point.
 local ZONE_GOAL_TRIES = 4        -- Random goals tried in a zone...
@@ -738,25 +746,49 @@ function Bot:_ZoneDefends(p_State)
 		or (Globals.IsRush and self.m_Player.teamId == TeamId.Team2 and p_State.Zone.Kind == 'mcom' and not p_State.Vehicle)
 end
 
----Rush: where a defender holds its MCOM. Cover alone sent them all to the same few points, 20 m from the MCOM behind a
----wall (MP_007 MCOM 2: eight defenders on two points, the way to disarm it 60 m round): also close to it over the mesh,
----and not where teammates go already.
----@param p_State BotZoneState
----@return (fun(p_Point: integer): number|nil)|nil
-function Bot:_ZoneDefendScore(p_State)
-	if not Globals.IsRush or p_State.Zone.Kind ~= 'mcom' then
-		return nil
-	end
-	local s_Interact = g_GameDirector:_GetSubObjectiveFromObj(p_State.Zone.Name)
-	if s_Interact == nil or not m_NavRoutes:Knows(s_Interact) then
-		return nil
-	end
-	local s_Taken = {}
+---Soldiers in a zone: what teammates that wait at a point or next to it, or go there, cost. Only the very same point
+---counted before: XP5_002 MCOM 3, seven defenders in a niche behind a doorway, nobody got out past the next ones coming.
+---@return fun(p_Point: NavZonePoint): number
+function Bot:_ZoneMatesCost()
+	local s_Goals = {}
 	local s_Mates = g_BotManager:GetBots(self.m_Player.teamId) or {}
 	for l_Index = 1, #s_Mates do
 		local l_Zone = s_Mates[l_Index] ~= self and s_Mates[l_Index].m_Zone or nil
-		if l_Zone ~= nil and l_Zone.Goal ~= nil then
-			s_Taken[l_Zone.Goal] = (s_Taken[l_Zone.Goal] or 0) + 1
+		local l_Goal = l_Zone ~= nil and not l_Zone.Vehicle and l_Zone.Goal ~= nil and l_Zone.Zone.Points[l_Zone.Goal] or nil
+		if l_Goal then
+			s_Goals[#s_Goals + 1] = l_Goal.Position
+		end
+	end
+	return function(p_Point)
+		local s_Position = p_Point.Position
+		local s_Count = 0
+		for l_Index = 1, #s_Goals do
+			local l_Goal = s_Goals[l_Index]
+			if (l_Goal.x - s_Position.x) ^ 2 + (l_Goal.z - s_Position.z) ^ 2 < ZONE_MATE_RANGE ^ 2
+				and math.abs(l_Goal.y - s_Position.y) < ZONE_MATE_HEIGHT then
+				s_Count = s_Count + 1
+			end
+		end
+		return s_Count * ZONE_MATE_COST * (p_Point.Clearance < ZONE_NARROW and 2.0 or 1.0)
+	end
+end
+
+---Where a soldier waits in a zone: not where teammates do already (Bot:_ZoneMatesCost). Rush defenders also close to
+---the MCOM over the mesh: cover alone sent them all to the same few points, 20 m from the MCOM behind a wall (MP_007
+---MCOM 2: eight defenders on two points, the way to disarm it 60 m round).
+---@param p_State BotZoneState
+---@param p_Defend boolean
+---@return fun(p_Point: integer): number|nil
+function Bot:_ZoneSoldierGoalScore(p_State, p_Defend)
+	local s_Points = p_State.Zone.Points
+	local s_MatesCost = self:_ZoneMatesCost()
+	local s_Interact = nil
+	if p_Defend and Globals.IsRush and p_State.Zone.Kind == 'mcom' then
+		s_Interact = g_GameDirector:_GetSubObjectiveFromObj(p_State.Zone.Name)
+	end
+	if s_Interact == nil or not m_NavRoutes:Knows(s_Interact) then
+		return function(p_Point)
+			return -s_MatesCost(s_Points[p_Point])
 		end
 	end
 	return function(p_Point)
@@ -764,7 +796,7 @@ function Bot:_ZoneDefendScore(p_State)
 		if s_Cost == nil then
 			return nil
 		end
-		return -s_Cost / ZONE_DEFEND_COST_PER_COVER - (s_Taken[p_Point] or 0) * ZONE_DEFEND_TAKEN
+		return -s_Cost / ZONE_DEFEND_COST_PER_COVER - s_MatesCost(s_Points[p_Point])
 	end
 end
 
@@ -830,12 +862,8 @@ function Bot:_ZoneNewGoal()
 	local s_Far = nil
 	local s_FarRoute = nil
 	local s_FarCost = math.huge
-	local s_Score = nil
-	if s_State.Vehicle then
-		s_Score = self:_ZoneVehicleGoalScore(s_State)
-	elseif s_Defend then
-		s_Score = self:_ZoneDefendScore(s_State)
-	end
+	local s_Score = s_State.Vehicle and self:_ZoneVehicleGoalScore(s_State)
+		or self:_ZoneSoldierGoalScore(s_State, s_Defend)
 	for _ = 1, ZONE_GOAL_TRIES do
 		local l_Goal = m_NavZones:RandomPoint(s_State.Zone, s_State.Point, s_Defend and not s_State.Vehicle, s_Score)
 		if l_Goal == nil or s_From == nil then
@@ -1458,7 +1486,21 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 		s_Reach = s_Reach * ZONE_REACH_SPRINT
 	end
 	s_Reach = self:_ZoneSmooth(s_State, s_Target, s_TargetPoint, s_Distance, s_Reach, s_Narrow)
-	if (s_Distance < s_Reach and math.abs(s_Target.Position.y - s_Position.y) < ZONE_REACH_HEIGHT)
+	local s_Above = s_Target.Position.y - s_Position.y
+	local s_Below, s_Up = ZONE_REACH_HEIGHT, ZONE_REACH_HEIGHT
+	if s_TargetPoint ~= nil and s_TargetPoint.Clearance >= ZONE_NARROW then
+		s_Up = ZONE_REACH_SUNKEN
+	elseif self:_ZoneOnStairs(s_State, s_Target) then
+		if s_State.Stuck < ZONE_REACH_STEEP_TIME then
+			s_Reach, s_Below, s_Up = math.min(s_Reach, ZONE_REACH_STEEP), ZONE_REACH_STEEP_UP, ZONE_REACH_STEEP_UP
+		else
+			-- The ground can lie lower than the census measured it (MP_018 at (-415, -463): 1.7 m, the bots circled below
+			-- the corner for good): right below it counts.
+			s_Reach = math.min(s_Reach, ZONE_REACH_STEEP_LATE)
+			s_Up = s_Distance < ZONE_REACH_STEEP and ZONE_REACH_SUNKEN or ZONE_REACH_HEIGHT
+		end
+	end
+	if (s_Distance < s_Reach and s_Above > -s_Below and s_Above < s_Up)
 		or self:_ZoneInLine(s_State, s_Target, s_TargetPoint, s_Position, s_Distance) then
 		if s_Target.Point ~= nil then
 			s_State.Point = s_Target.Point
@@ -1633,6 +1675,26 @@ function Bot:_ZoneSmooth(p_State, p_Target, p_TargetPoint, p_Distance, p_Reach, 
 		end
 	end
 	return s_Room
+end
+
+---Whether the way climbs or drops steeply right before or after the target (stairs, a ramp).
+---@param p_State BotZoneState
+---@param p_Target { Position: Vec3 }
+---@return boolean
+function Bot:_ZoneOnStairs(p_State, p_Target)
+	local s_Here = p_Target.Position
+	for l_Offset = -1, 1, 2 do
+		local s_Other = p_State.Targets[p_State.Step + l_Offset]
+		local s_Position = s_Other ~= nil and s_Other.Position
+		if not s_Position and l_Offset == -1 and p_State.Zone.Points[p_State.Point] ~= nil then
+			s_Position = p_State.Zone.Points[p_State.Point].Position
+		end
+		if s_Position and math.abs(s_Position.y - s_Here.y) > ZONE_STEEP
+			and (s_Position.x - s_Here.x) ^ 2 + (s_Position.z - s_Here.z) ^ 2 < ZONE_STEEP_RANGE ^ 2 then
+			return true
+		end
+	end
+	return false
 end
 
 ---Look-ahead: the bot goes on to the next target already when the straight way there is free, through the open space
