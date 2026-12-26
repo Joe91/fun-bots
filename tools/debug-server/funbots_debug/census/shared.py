@@ -282,15 +282,17 @@ class Shared:
     """The mesh of a level from the censuses of its modes: {name of the mode's mesh: (census, waypoints to attach)}."""
 
     def __init__(self, level: str, modes: dict[str, tuple[dict, dict | None]], keep_corners: list | None = None,
-                 proven: dict[str, list] | None = None) -> None:
-        """proven: positions per mode that get a point as they are (lost_ground)."""
+                 proven: dict[str, list] | None = None, grid: nz._Merged | None = None) -> None:
+        """proven: positions per mode that get a point as they are (lost_ground). grid: the ground of all modes measured
+        at once (level.Ground), else the censuses of the modes on one lattice."""
         self.level = level
         self.proven = proven or {}
         self.modes = {name: _Mode(name, census, attach, 1 << number)
                       for number, (name, (census, attach)) in enumerate(sorted(modes.items()))}
         areas = [(area, mode.bit) for mode in self.modes.values() for area in mode.areas]
-        self.grid = nz._Merged([area for area, _ in areas], [bit for _, bit in areas])
+        self.grid = grid or nz._Merged([area for area, _ in areas], [bit for _, bit in areas])
         self.clearance = nz._clearance(self.grid)
+        self.walls = self._closed_gaps()
         self.views = {}
         for mode in self.modes.values():
             surfaces = {key for key, groups in self.grid.groups.items() if groups & mode.bit}
@@ -314,6 +316,15 @@ class Shared:
                                            nz._walked(view, mode.nodes, land, 3.0), mode.nodes, nz.VEHICLE, False, None, None)
         self.vehicle_kept = kept
         self.vehicle = self._ground(kept, nz.VEHICLE, None, False)
+        # Points and connections stand (what the check found holds): what the modes add leads around the closed gaps.
+        closed = getattr(self.grid, "closed", ())
+        if closed:
+            links = self.grid.links.copy()
+            for first, second in closed:
+                links[first] = [key for key in links[first] if key != second]
+                links[second] = [key for key in links[second] if key != first]
+            for view in self.views.values():
+                view.links = links
 
     def _ground(self, kept: dict[str, list[set]], profile: nz.Profile, keep_corners: list | None, anchors: bool
                 ) -> nz._Ground:
@@ -355,16 +366,29 @@ class Shared:
 
     def _path_ends(self, own: dict[str, set], first: list) -> list:
         """Also a point where each trimmed foot path begins and ends. The path is there because the mesh doesn't lead on:
-        a point a few metres away can be on the other side (MP_018 Squad Rush: a spawn was cut off). And the proven points
+        a point a few metres away can be on the other side (MP_018 Squad Rush: a spawn was cut off), one a straight line away
+        isn't. And the proven points
         of the mesh from before where this one lost ground."""
         result = list(first)
         near: dict[tuple[int, int], list] = defaultdict(list)
 
         def cell(pos) -> tuple[int, int]:
-            return math.floor(pos[0] / nz.ANCHOR_SAME), math.floor(pos[2] / nz.ANCHOR_SAME)
+            return math.floor(pos[0] / nz.ANCHOR_SHARE), math.floor(pos[2] / nz.ANCHOR_SHARE)
+
+        def taken(key, there, ground: set) -> bool:
+            """Whether a point is as good: right there, or a straight line away."""
+            row, column = cell(there)
+            for i in (-1, 0, 1):
+                for j in (-1, 0, 1):
+                    for other in near[(row + i, column + j)]:
+                        away = math.dist(there, self.grid.pos(other))
+                        if away < nz.ANCHOR_SAME or (away <= nz.ANCHOR_SHARE and other in ground and nz._straight(
+                                self.grid, self.clearance, key, other, nz.SOLDIER, ground)):
+                            return True
+            return False
 
         for key in result:
-            near[cell(self.grid.pos(key))].append(self.grid.pos(key))
+            near[cell(self.grid.pos(key))].append(key)
         for mode in self.modes.values():
             ends = [mode.attach.paths[path]["points"][index] for path in sorted(mode.attach.foot) for index in (0, -1)] \
                 if mode.attach is not None else []
@@ -372,12 +396,10 @@ class Shared:
                 key = self.views[mode.name].surface_at(pos)
                 if key is None or key not in own[mode.name]:
                     continue
-                there = self.grid.pos(key)
-                row, column = cell(there)
-                if any(math.dist(there, other) < nz.ANCHOR_SAME for i in (-1, 0, 1) for j in (-1, 0, 1)
-                       for other in near[(row + i, column + j)]):
+                if taken(key, self.grid.pos(key), own[mode.name]):
                     continue
-                near[(row, column)].append(there)
+                key = nz._roomier(self.grid, own[mode.name], self.clearance, key)
+                near[cell(self.grid.pos(key))].append(key)
                 result.append(key)
         return result
 
@@ -400,10 +422,37 @@ class Shared:
         data["id"] = hashlib.sha1(json.dumps([data["points"], data["edges"], data["vehicle"]]).encode()).hexdigest()[:12]
         return data
 
+    def _closed_gaps(self) -> dict[tuple[int, int], list[tuple]]:
+        """The gaps in walls no mode has (level.Ground), as bits of wall: the two ends and the height, by tile."""
+        result: dict[tuple[int, int], list[tuple]] = defaultdict(list)
+        for first, second in getattr(self.grid, "closed", ()):
+            (ax, ay, az), (bx, by, bz) = self.grid.pos(first), self.grid.pos(second)
+            x, z, half_x, half_z = (ax + bx) / 2, (az + bz) / 2, (bz - az) / 2, (bx - ax) / 2
+            wall = (x - half_x, z - half_z, x + half_x, z + half_z, (ay + by) / 2)
+            for tile in {(math.floor(px / TILE), math.floor(pz / TILE)) for px, pz in (wall[:2], wall[2:4])}:
+                result[tile].append(wall)
+        return result
+
+    def _through_wall(self, a, b) -> bool:
+        """Whether the straight line crosses one of the closed gaps."""
+        def side(px, pz, qx, qz, x, z) -> float:
+            return (qx - px) * (z - pz) - (qz - pz) * (x - px)
+
+        for i in range(math.floor(min(a[0], b[0]) / TILE), math.floor(max(a[0], b[0]) / TILE) + 1):
+            for j in range(math.floor(min(a[2], b[2]) / TILE), math.floor(max(a[2], b[2]) / TILE) + 1):
+                for x, z, other_x, other_z, y in self.walls.get((i, j), ()):
+                    if min(a[1], b[1]) - IN_MODE_HEIGHT <= y <= max(a[1], b[1]) + IN_MODE_HEIGHT \
+                            and side(a[0], a[2], b[0], b[2], x, z) * side(a[0], a[2], b[0], b[2], other_x, other_z) <= 0 \
+                            and side(x, z, other_x, other_z, a[0], a[2]) * side(x, z, other_x, other_z, b[0], b[2]) < 0:
+                        return True
+        return False
+
     def _walkable(self, view: _View, edge: list, points: list, surfaces: set) -> bool:
         """Whether the connection leads over ground of the mode all along (a crate or a barrier stands only in some)."""
         way = [self.grid.pos(points[edge[0]]), *edge[3], self.grid.pos(points[edge[1]])]
         for a, b in zip(way, way[1:]):
+            if self.walls and self._through_wall(a, b):
+                return False
             count = max(1, math.ceil(math.hypot(b[0] - a[0], b[2] - a[2]) / (self.grid.step / 2)))
             for number in range(count + 1):
                 t = number / count

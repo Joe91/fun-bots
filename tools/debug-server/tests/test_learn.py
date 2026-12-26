@@ -24,6 +24,78 @@ def _walk(bot: int, *positions: list) -> list[dict]:
     return [{"frames": [{"bots": [{"id": bot, "alive": True, "pos": position}]}]} for position in positions]
 
 
+class LevelTest(unittest.TestCase):
+    """census learn --level: rounds of other modes, on other meshes."""
+
+    def setUp(self) -> None:
+        # The second mode has the same square, its points the other way round, and nothing else.
+        square = _square()
+        other = {"points": square["points"][3::-1], "edges": [[3, 2, 10.0, []], [2, 1, 10.0, [[10, 0, 5]]], [1, 0, 10.0, []], [3, 0, 10.0, []]],
+                 "attach": []}
+        self.level = learn.Level({"X_Rush0": square, "X_Conquest0": other})
+
+    def _event(self, pos: list, target: list, first: int = 90, second: int = 91, t: float = 0.0, bot: int = 1) -> dict:
+        return {"events": [{"type": "zone_stuck", "zone": "@mesh", "from": first, "to": second, "pos": pos, "target": target,
+                            "t": t, "bot": bot}]}
+
+    def test_modes_share_the_connections(self) -> None:
+        self.assertEqual(len(self.level.points), 5)
+        self.assertEqual(len(self.level.pairs), 5)
+        self.assertEqual(self.level.local["X_Conquest0"][0, 1], (3, 2))
+
+    def test_round_on_the_same_mesh_counts_by_its_numbers(self) -> None:
+        # 3 m beside the line: the event says which connection it was.
+        event = self._event([5, 0, 3], [10, 0, 0], 3, 2)
+        tries = learn.Tries()
+        self.level.failures([event], tries, "one", "X_Conquest0")
+        self.assertEqual(dict(tries.fails), {(0, 1): 1})
+        # The numbers of another mesh: its target is somewhere else.
+        self.assertIsNone(self.level.known("X_Rush0", event["events"][0]))
+
+    def test_round_on_another_mesh_counts_by_its_place(self) -> None:
+        self.assertEqual(self.level.stuck_on([5, 0, 1], [9, 0, 1]), (0, 1))
+        self.assertEqual(self.level.stuck_on([5, 0, 1], [1, 0, 1]), (1, 0))
+        self.assertIsNone(self.level.stuck_on([5, 0, 1], [5, 0, 6]))         # Across it.
+        self.assertIsNone(self.level.stuck_on([5, 3, 1], [9, 3, 1]))         # The floor above.
+        self.assertIsNone(self.level.stuck_on([5, 0, 4], [9, 0, 4]))
+
+    def test_same_bot_again_counts_once(self) -> None:
+        tries = learn.Tries()
+        self.level.failures([self._event([5, 0, 0], [9, 0, 0], t=t) for t in (0.0, 5.0, 60.0)], tries, "one", None)
+        self.assertEqual(tries.fails[0, 1], 2)
+
+    def test_own_rounds_decide_if_there_are_enough(self) -> None:
+        def tries(fails: int, passes: int, name: str) -> learn.Tries:
+            result = learn.Tries()
+            result.fails[0, 1], result.passes[0, 1] = fails, passes
+            result.rounds[0, 1] = {name, name + "b"}
+            return result
+
+        # Nothing of its own: the one of the other mode, on the numbers of its own mesh.
+        other = self.level.of("X_Conquest0", {("X_Rush0", False): tries(6, 0, "rush")})
+        self.assertEqual((other.fails[3, 2], len(other.rounds[2, 3])), (6, 2))
+        # Its own bots get past there: what blocks it stands in the other mode only.
+        own = self.level.of("X_Conquest0", {("X_Rush0", False): tries(6, 0, "rush"), ("X_Conquest0", False): tries(0, 9, "own")})
+        self.assertEqual((own.fails[3, 2], own.passes[3, 2]), (0, 9))
+        # Rounds on this very mesh come first, not diluted by the ones that passed it on another line.
+        same = self.level.of("X_Conquest0", {("X_Conquest0", False): tries(3, 200, "old"), ("X_Conquest0", True): tries(9, 7, "new")})
+        self.assertEqual((same.fails[3, 2], same.passes[3, 2]), (9, 7))
+
+    def test_other_build_has_other_numbers(self) -> None:
+        square = _square()
+        build = {"points": square["points"][1:3], "edges": [[0, 1, 10.0, [[10, 0, 5]]]], "attach": []}
+        level = learn.Level({"X_Rush0": square}, [{"X_Rush0": build}])
+        event = self._event([10, 0, 2], [10, 0, 5], 0, 1)["events"][0]
+        self.assertEqual(level.known("X_Rush0", event), (1, 2))
+        self.assertIsNone(self.level.known("X_Rush0", event))
+
+    def test_round_on_this_mesh_is_known_by_its_events(self) -> None:
+        good = self._event([5, 0, 1], [10, 0, 0], 0, 1)
+        self.assertTrue(self.level.is_same_mesh("X_Rush0", [good] * 3))
+        self.assertFalse(self.level.is_same_mesh("X_Rush0", [good] * 2))
+        self.assertFalse(self.level.is_same_mesh("X_Rush0", [good, *[self._event([5, 0, 1], [9, 0, 3], 0, 1)] * 3]))
+
+
 class LearnTest(unittest.TestCase):
     def _judge(self, stuck: list, walked: list) -> dict:
         network, tries = _square(), learn.Tries()
@@ -47,11 +119,39 @@ class LearnTest(unittest.TestCase):
         found = self._judge([_stuck(0, 1, [4.8, 0, 0])] * 3, jitter * 8)
         self.assertEqual([[6, 0, 0, 0]], [numbers for _, numbers in found["blockedEdges"]])
 
+    def test_way_round_counts_where_it_leads(self) -> None:
+        # From (0, 0) to (10, 0) round a wall, 8 m beside the straight line.
+        points, corners = [[0, 0, 0], [10, 0, 0]], {(0, 1): [[0, 0, 8], [10, 0, 8]]}
+        walk = _walk(1, [0, 0, 0], [0, 0, 4], [0, 0, 8], [3, 0, 8], [4.8, 0, 8], [5.5, 0, 8], [7, 0, 8], [10, 0, 8], [10, 0, 0])
+        straight, along = learn.Tries(), learn.Tries()
+        learn.passes(walk, points, [(0, 1)], straight)
+        learn.passes(walk, points, [(0, 1)], along, corners)
+        self.assertEqual((straight.passes[0, 1], along.passes[0, 1]), (0, 1))
+        learn.passes(walk[::-1], points, [(0, 1)], along, corners)
+        self.assertEqual(along.passes[1, 0], 1)
+
     def test_ledge_is_one_way(self) -> None:
         down = [message for bot in range(3) for message in _walk(bot, [6, 0, 0], [4, 0, 0])]
         found = self._judge([_stuck(0, 1, [4, 0, 0])] * 3, down)
         self.assertEqual([[10, 0, 0, 0, 0, 0]], [entry for entry, _ in found["oneWay"]])
         self.assertEqual([], found["blockedEdges"])
+
+    def test_two_failures_against_many_the_other_way_do_not_count(self) -> None:
+        network, tries = _square(), learn.Tries()
+        tries.fails.update({(0, 1): 2, (1, 0): 19})
+        tries.passes.update({(0, 1): 4, (1, 0): 561})
+        tries.rounds[0, 1] = {"one", "two"}
+        found = learn.judge(network, tries)
+        self.assertEqual([found[key] for key in ("blockedEdges", "oneWay", "only")], [[], [], []])
+
+    def test_recorded_way_bots_only_get_down_is_one_way(self) -> None:
+        network, tries = _square(), learn.Tries()
+        network["edges"][0] = [0, 1, 10.0, [], 1]
+        tries.fails[0, 1], tries.passes[1, 0] = 8, 25
+        tries.rounds[0, 1] = {"one", "two"}
+        found = learn.judge(network, tries)
+        self.assertEqual([entry for entry, _ in found["oneWay"]], [[10, 0, 0, 0, 0, 0]])
+        self.assertEqual(found["blockedTraces"], [])
 
     def test_only_way_stays(self) -> None:
         found = self._judge([_stuck(2, 4, [20, 0, 10])] * 3, [])

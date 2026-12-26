@@ -403,7 +403,9 @@ class Hub:
         if census is None:
             return
         kind = event.get("type")
-        if kind == "census_area":
+        if census.strip and kind in ("census_area", "census_area_row"):
+            pass    # As big as the level, not for the browsers.
+        elif kind == "census_area":
             # Shown like a scan of the mod (several layers), so the grid can be checked on the map.
             scan = CENSUS_SCAN_BASE + 100 * census.id + int(event["area"])
             self.state.scans[scan] = ScanGrid(scan=scan, x0=float(event["x0"]), z0=float(event["z0"]),
@@ -429,6 +431,8 @@ class Hub:
     def _finish_census(self, census: Census) -> None:
         try:
             file = self.census.save(census)
+            if census.strip:
+                return
             report = build_report(census.to_json())
         except Exception as error:  # noqa: BLE001 - shown in the terminal, the server keeps running
             print(f"census {census.name}: {error!r}")

@@ -18,6 +18,13 @@ The findings go into check_overrides.json (check.apply_overrides), each new buil
 the mesh as it is gets them right away (patch).
 
     python -m funbots_debug.census learn recordings/*XP5_001*.jsonl.gz --write
+
+All rounds of a level at once (census learn --level, class Level): where bots get stuck and where they walk is a matter of the
+ground, not of the mesh or the mode a round was played on. Each stuck event counts for the connection of the mesh as it
+is now that leads from its place to where the bot was going. Rounds on this very mesh come before the ones on others, the
+ones of a mode itself before the ones of other modes, as far as they show enough (Level.of).
+
+    python -m funbots_debug.census learn --level XP5_001 recordings/*XP5_001*.jsonl.gz --write
 """
 
 from __future__ import annotations
@@ -32,6 +39,11 @@ from pathlib import Path
 from typing import Iterable, Iterator
 
 from .check import MATCH, OVERRIDES
+
+try:
+    from orjson import loads as _parse          # Most of the time goes into reading the recordings.
+except ImportError:
+    from json import loads as _parse
 
 MIN_FAILS = 4
 MIN_ROUNDS = 2
@@ -56,15 +68,24 @@ BARRIER_HEIGHT = 1.0       # ...on the same floor,
 BARRIER_ACROSS = 0.5       # ...and the connections go across it (sine of the angle), not along it.
 BARRIER_END = 1.0          # It goes on this far beyond the two places,
 BARRIER_SIDE = 1.0         # ...and who gets this far from it on the other side got across.
+PLACE_ASIDE = 1.5          # A round on another mesh: stuck this close to a connection (this far up or down),
+PLACE_HEIGHT = 1.5
+PLACE_HEADING = 0.7        # ...on the way along it (cosine).
+PLACE_SAME = 0.3           # The same mesh: the bot was going to a corner or the end of its connection.
+PLACE_AGAIN = 20.0         # Seconds: the same bot stuck there again counts once.
+OWN_TRIES = 8              # From this many tries on the rounds closest to the mesh of a mode decide alone (Level.of).
+SAME_EVENTS = 3            # A round on the mesh as it is: this many events, this share of them on connections it has.
+SAME_SHARE = 0.7
 JUMP = 6.0                 # Metres between two frames: a spawn or a reset, not walked.
 
 
-def read(file: Path) -> Iterator[dict]:
-    """The messages of a recording (its end can be cut off)."""
-    with gzip.open(file, "rt", encoding="utf-8") as stream:
+def read(file: Path, having: bytes = b"") -> Iterator[dict]:
+    """The messages of a recording, only the ones with this in them. One cut off at the end counts up to there."""
+    with (gzip.open(file, "rb") if file.suffix == ".gz" else file.open("rb")) as stream:
         try:
             for line in stream:
-                yield json.loads(line)["payload"]
+                if having in line:
+                    yield _parse(line)["payload"]
         except (EOFError, OSError, ValueError, KeyError):
             return
 
@@ -216,17 +237,36 @@ def cross_barriers(messages: Iterable[dict], tries: Tries) -> None:
                     sides[key] = (side > 0, False)
 
 
-def passes(messages: Iterable[dict], points: list, pairs: Iterable[tuple[int, int]], tries: Tries) -> None:
-    """Counts the soldiers that got past the connections: over the line across their middle, from PASS_BEYOND before it to
-    PASS_BEYOND behind it. A bot stuck there moves to and fro over the line."""
+def _halfway(way: list[list[float]]) -> tuple[list[float], list[float], list[float]]:
+    """The middle of the way, and the places PASS_BEYOND before and behind it (a quarter of a short way) along it."""
+    lengths = [math.hypot(b[0] - a[0], b[2] - a[2]) for a, b in zip(way, way[1:])]
+    total = sum(lengths)
+    beyond = min(PASS_BEYOND, total / 4)
+
+    def at(metres: float) -> list[float]:
+        for a, b, length in zip(way, way[1:], lengths):
+            if metres <= length and length > 0:
+                return [a[axis] + (b[axis] - a[axis]) * metres / length for axis in range(3)]
+            metres -= length
+        return list(way[-1][:3])
+
+    return at(total / 2), at(total / 2 - beyond), at(total / 2 + beyond)
+
+
+def passes(messages: Iterable[dict], points: list, pairs: Iterable[tuple[int, int]], tries: Tries,
+           corners: dict[tuple[int, int], list] | None = None) -> None:
+    """Counts the soldiers that got past the connections: over the line across the middle of their way (corners: the ones
+    of each pair, it can lead far round the straight line), from PASS_BEYOND before it to PASS_BEYOND behind it. A bot
+    stuck there moves to and fro over the line."""
     grid: defaultdict[tuple[int, int], list] = defaultdict(list)
     for first, second in pairs:
-        a, b = points[first], points[second]
-        length = math.hypot(b[0] - a[0], b[2] - a[2])
-        if length < 0.5:
+        middle, a, b = _halfway([points[first], *((corners or {}).get((first, second)) or []), points[second]])
+        if math.hypot(points[second][0] - points[first][0], points[second][2] - points[first][2]) < 0.5:
             continue
-        middle = [(a[axis] + b[axis]) / 2 for axis in range(3)]
-        entry = (first, second, middle, (b[0] - a[0]) / length, (b[2] - a[2]) / length, min(PASS_BEYOND, length / 4))
+        length = math.hypot(b[0] - a[0], b[2] - a[2])
+        if length < 0.1:
+            continue
+        entry = (first, second, middle, (b[0] - a[0]) / length, (b[2] - a[2]) / length, min(PASS_BEYOND, length / 2))
         for x in range(int((middle[0] - JUMP) // CELL), int((middle[0] + JUMP) // CELL) + 1):
             for z in range(int((middle[2] - JUMP) // CELL), int((middle[2] + JUMP) // CELL) + 1):
                 grid[x, z].append(entry)
@@ -366,8 +406,13 @@ def judge(network: dict, tries: Tries) -> dict[str, list]:
         traced = len(edge) > 4 and edge[4] == 1
         share = TRACE_SHARE if traced else MIN_SHARE
 
+        def open_way(way: tuple[int, int]) -> bool:
+            return tries.passes[way] >= MIN_WALKED and tries.fails[way] < share * (tries.fails[way] + tries.passes[way])
+
         def bad(way: tuple[int, int]) -> bool:
-            return tries.fails[way] > 0 and tries.fails[way] >= share * (tries.fails[way] + tries.passes[way])
+            # Two failures one way say nothing about a connection many walk the other way.
+            return tries.fails[way] >= (MIN_FAILS if open_way((way[1], way[0])) else 1) \
+                and tries.fails[way] >= share * (tries.fails[way] + tries.passes[way])
 
         entry = points[pair[0]][:3] + points[pair[1]][:3]
         numbers = [tries.fails[there], tries.passes[there], tries.fails[back], tries.passes[back]]
@@ -376,13 +421,12 @@ def judge(network: dict, tries: Tries) -> dict[str, list]:
         # Nobody ever got past: any way round is better, however long.
         never = tries.passes[there] + tries.passes[back] == 0
         limit = math.inf if never else float(edge[2]) + DETOUR
-        for bad_way, open_way in ((there, back), (back, there)):
-            if bad(bad_way) and not bad(open_way) and tries.passes[open_way] >= MIN_WALKED and not traced \
-                    and tries.fails[bad_way] >= MIN_FAILS:
+        for bad_way, other_way in ((there, back), (back, there)):
+            if bad(bad_way) and open_way(other_way):
                 if _way(neighbours, *bad_way, limit, without | {pair}) is None:
                     result["only"].append([entry, numbers])
                 else:
-                    result["oneWay"].append([points[open_way[0]][:3] + points[open_way[1]][:3], numbers])
+                    result["oneWay"].append([points[other_way[0]][:3] + points[other_way[1]][:3], numbers])
                 break
         else:
             if _way(neighbours, *there, limit, without | {pair}) is None:
@@ -405,6 +449,150 @@ def judge(network: dict, tries: Tries) -> dict[str, list]:
             result["blockedEdges"].append([entry, [tries.fails[pair], tries.passes[pair], tries.fails[pair[1], pair[0]],
                                                    tries.passes[pair[1], pair[0]]]])
     return result
+
+
+class Level:
+    """The connections of the meshes of all modes of a level, and what the rounds of all of them say about them."""
+
+    def __init__(self, networks: dict[str, dict], builds: Iterable[dict[str, dict]] = ()) -> None:
+        """builds: other builds of these meshes rounds were played on, the same points with other numbers."""
+        self.networks = networks
+        self.points: list[list[float]] = []
+        self.pairs: dict[tuple[int, int], list] = {}            # -> its corners
+        self.local: dict[str, dict[tuple[int, int], tuple[int, int]]] = {}
+        # Mode -> per build: (from, to) as its rounds have them -> the numbers here.
+        self.numbers: dict[str, list[dict[tuple[int, int], tuple[int, int]]]] = {}
+        number: dict[tuple, int] = {}
+        for name, network in networks.items():
+            own = []
+            for point in network["points"]:
+                place = tuple(point[:3])
+                if place not in number:
+                    number[place] = len(self.points)
+                    self.points.append(point[:3])
+                own.append(number[place])
+            local = self.local[name] = {}
+            self.numbers[name] = [{}]
+            for edge in network["edges"]:
+                a, b = int(edge[0]), int(edge[1])
+                first, second = own[a], own[b]
+                corners = [corner[:3] for corner in (edge[3] if len(edge) > 3 and edge[3] else [])]
+                if first > second:
+                    first, second, a, b, corners = second, first, b, a, corners[::-1]
+                self.pairs.setdefault((first, second), corners)
+                local[first, second] = (a, b)
+                self.numbers[name][0][a, b], self.numbers[name][0][b, a] = (first, second), (second, first)
+        for build in builds:
+            for name, network in build.items():
+                own = [number.get(tuple(point[:3])) for point in network["points"]]
+                numbers = {}
+                for edge in network["edges"]:
+                    a, b = int(edge[0]), int(edge[1])
+                    if own[a] is not None and own[b] is not None and (min(own[a], own[b]), max(own[a], own[b])) in self.pairs:
+                        numbers[a, b], numbers[b, a] = (own[a], own[b]), (own[b], own[a])
+                if name in self.numbers:
+                    self.numbers[name].append(numbers)
+        self.lines: defaultdict[tuple[int, int], list] = defaultdict(list)
+        for pair, corners in self.pairs.items():
+            way = [self.points[pair[0]], *corners, self.points[pair[1]]]
+            for one, other in zip(way, way[1:]):
+                length = math.hypot(other[0] - one[0], other[2] - one[2])
+                if length < 0.3:
+                    continue
+                line = (pair, one, other, (other[0] - one[0]) / length, (other[2] - one[2]) / length, length)
+                steps = max(1, math.ceil(length))
+                for cell in {((one[0] + (other[0] - one[0]) * step / steps) // CELL,
+                              (one[2] + (other[2] - one[2]) * step / steps) // CELL) for step in range(steps + 1)}:
+                    self.lines[cell].append(line)
+
+    def known(self, name: str | None, event: dict) -> tuple[int, int] | None:
+        """The connection the event names, if the round (of this mode) was played on the mesh as it is now."""
+        for numbers in self.numbers.get(name, ()):
+            ends = numbers.get((event.get("from"), event.get("to")))
+            if ends is None:
+                continue
+            way = [self.points[ends[1]], *self.pairs[min(ends), max(ends)]]
+            if min(math.dist(corner, event["target"]) for corner in way) <= PLACE_SAME \
+                    and min(math.dist(self.points[end], event["pos"]) for end in ends) <= EVENT_REACH:
+                return ends
+        return None
+
+    def stuck_on(self, pos: list[float], target: list[float]) -> tuple[int, int] | None:
+        """The connection (in the direction walked) a bot stuck here on the way there was on."""
+        x, z = target[0] - pos[0], target[2] - pos[2]
+        away = math.hypot(x, z)
+        if away < 0.3:
+            return None
+        best = None
+        cell_x, cell_z = pos[0] // CELL, pos[2] // CELL
+        for near_x in (cell_x - 1, cell_x, cell_x + 1):
+            for near_z in (cell_z - 1, cell_z, cell_z + 1):
+                for pair, one, other, along_x, along_z, length in self.lines.get((near_x, near_z), ()):
+                    heading = (x * along_x + z * along_z) / away
+                    if abs(heading) < PLACE_HEADING:
+                        continue
+                    share = ((pos[0] - one[0]) * along_x + (pos[2] - one[2]) * along_z) / length
+                    share = min(1.0, max(0.0, share))
+                    aside = math.hypot(pos[0] - one[0] - share * (other[0] - one[0]), pos[2] - one[2] - share * (other[2] - one[2]))
+                    if aside > PLACE_ASIDE or abs(one[1] + share * (other[1] - one[1]) - pos[1]) > PLACE_HEIGHT:
+                        continue
+                    score = aside - abs(heading)
+                    if best is None or score < best[0]:
+                        best = (score, pair if heading > 0 else (pair[1], pair[0]))
+        return best[1] if best is not None else None
+
+    def failures(self, messages: Iterable[dict], tries: Tries, name: object, mode: str | None = None) -> None:
+        """As failures(), for a round (of this mode) on any mesh."""
+        last: dict[tuple, float] = {}
+        for message in messages:
+            for event in message.get("events") or []:
+                if event.get("type") != "zone_stuck" or event.get("crowded") or "(vehicles)" in str(event.get("zone")) \
+                        or not event.get("pos") or not event.get("target"):
+                    continue
+                pos, target = event["pos"], event["target"]
+                way = self.known(mode, event) or self.stuck_on(pos, target)
+                if way is None:
+                    continue
+                key, now = (event.get("bot"), way), float(event.get("t") or 0.0)
+                again = key in last and now - last[key] < PLACE_AGAIN
+                last[key] = now
+                if again:
+                    continue
+                tries.fails[way] += 1
+                tries.rounds[min(way), max(way)].add(name)
+                away = math.hypot(target[0] - pos[0], target[2] - pos[2])
+                tries.spots.append((pos, (target[0] - pos[0]) / away, (target[2] - pos[2]) / away, name))
+
+    def is_same_mesh(self, name: str, messages: Iterable[dict]) -> bool:
+        """Whether the round (of this mode) was played on the mesh as it is now: its events name connections of it."""
+        named = [self.known(name, event) is not None for message in messages for event in message.get("events") or []
+                 if event.get("type") == "zone_stuck" and event.get("pos") and event.get("target")
+                 and "(vehicles)" not in str(event.get("zone")) and event.get("from") != event.get("to")]
+        return len(named) >= SAME_EVENTS and sum(named) >= SAME_SHARE * len(named)
+
+    def of(self, name: str, rounds: dict[tuple[str, bool], Tries]) -> Tries:
+        """What the rounds ({(mode, played on the mesh as it is): tries}) say about the mesh of a mode, on its own numbers.
+        The first of these with enough tries (OWN_TRIES) decides on a connection: its own rounds on this mesh, the ones of
+        all modes on it, its own on any mesh, all. On another mesh the bots pass the place on another line: MP_Subway MCOM 1,
+        a hole in the floor half of them fell into, with hundreds that had walked past it on the mesh before."""
+        def group(own: bool, same: bool) -> list[Tries]:
+            return [tries for (mode, on_it), tries in rounds.items() if (mode == name or not own) and (on_it or not same)]
+
+        result = Tries()
+        result.barriers = next((tries.barriers for tries in rounds.values() if tries.barriers), [])
+        groups = [group(True, True), group(False, True), group(True, False), group(False, False)]
+        for pair, (a, b) in self.local[name].items():
+            back = (pair[1], pair[0])
+            chosen = next((some for some in groups
+                           if sum(tries.fails[way] + tries.passes[way] for tries in some for way in (pair, back)) >= OWN_TRIES),
+                          groups[-1])
+            for tries in chosen:
+                for way, mine in ((pair, (a, b)), (back, (b, a))):
+                    result.fails[mine] += tries.fails[way]
+                    result.passes[mine] += tries.passes[way]
+                if pair in tries.rounds:
+                    result.rounds[min(a, b), max(a, b)] |= tries.rounds[pair]
+        return result
 
 
 def patch(network: dict, found: dict[str, list]) -> dict:

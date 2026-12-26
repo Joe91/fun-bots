@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -461,21 +462,51 @@ class DriverTest(unittest.TestCase):
         self.assertEqual(server.config, {"BotsAttackBots": "true", "UseVehicles": "true"})
 
 
+class LeadAroundTest(unittest.TestCase):
+    def test_no_straight_line_through_a_wall_to_the_first_waypoint(self):
+        """XP5_004 Rush: from the point to the first waypoint of the stairs through their handrail."""
+        from funbots_debug.census import navzones
+        grid = navzones._Merged([_rooms_area(True)])
+        clearance = navzones._clearance(grid)
+        first, second = grid.surface_at([8.0, 0.0, 2.0]), grid.surface_at([18.0, 0.0, 5.0])
+        points = [first, second]
+        owner, _ = navzones._regions(grid, points, clearance, set(grid.surfaces))
+        behind = [14.0, 0.0, 2.0]    # the door between the rooms is at z 5
+        self.assertFalse(navzones._straight(grid, clearance, first, grid.surface_at(behind)))
+        walked = [0, 1, 11.0, [behind, [16.0, 0.0, 4.0]], 1, [1]]
+        plain = [0, 1, 10.4, []]
+        edges = [walked, plain]
+        self.assertEqual(navzones._lead_around(grid, clearance, owner, points, edges, navzones.SOLDIER), 1)
+        self.assertEqual(plain, [0, 1, 10.4, []])
+        self.assertGreater(len(walked[3]), 2)
+        self.assertEqual(walked[3][-2:], [behind, [16.0, 0.0, 4.0]])
+        self.assertEqual(walked[5], [len(walked[3]) - 1])    # the jump stays at its waypoint
+        self.assertGreater(walked[2], 11.0)
+        way = [grid.pos(first), *walked[3]]
+        for a, b in zip(way, way[1:]):
+            self.assertTrue(navzones._straight(grid, clearance, grid.surface_at(a), grid.surface_at(b)))
+        self.assertEqual(navzones._lead_around(grid, clearance, owner, points, edges, navzones.SOLDIER), 0)
+
+
 class DeadPartsTest(unittest.TestCase):
     def test_part_without_zone_or_navigation_path_is_dropped(self):
-        from funbots_debug.census.navzones import IN_ZONE, _drop_dead_parts
+        from funbots_debug.census import navzones
         # Part 0-1: a zone. Part 2-3: the end of navigation path 5. Part 4-5: only the junction of a beacon path 7.
-        points = [[0, 0, 0, 1, 0, IN_ZONE], [5, 0, 0, 1, 0, 0], [50, 0, 0, 1, 0, 0], [55, 0, 0, 1, 0, 0],
+        points = [[0, 0, 0, 1, 0, navzones.IN_ZONE], [5, 0, 0, 1, 0, 0], [50, 0, 0, 1, 0, 0], [55, 0, 0, 1, 0, 0],
                   [90, 0, 0, 1, 0, 0], [95, 0, 0, 1, 0, 0]]
         network = {"points": points, "edges": [[0, 1, 5.0, []], [2, 3, 5.0, []], [4, 5, 5.0, []]],
                    "attach": [[5, 1, 2, 1.0, [50, 0, 1], []], [7, 1, 5, 1.0, [95, 0, 1], []]], "stats": {}}
-        result = _drop_dead_parts(network, {5})
-        self.assertEqual([point[0] for point in result["points"]], [0, 5, 50, 55])
-        self.assertEqual([entry[0] for entry in result["attach"]], [5])
-        self.assertEqual(result["edges"], [[0, 1, 5.0, []], [2, 3, 5.0, []]])
-        # Soldiers spawn on part 4-5 (the deck of a ship): it stays.
-        result = _drop_dead_parts(network, {5}, [[93.0, 0.5, 0.0]])
-        self.assertEqual(len(result["points"]), 6)
+        spawn = [[93.0, 0.5, 0.0]]
+        with unittest.mock.patch.object(navzones, "CLOSED_PART", 2):
+            result = navzones._drop_dead_parts(network, {5})
+            self.assertEqual([point[0] for point in result["points"]], [0, 5, 50, 55])
+            self.assertEqual([entry[0] for entry in result["attach"]], [5])
+            self.assertEqual(result["edges"], [[0, 1, 5.0, []], [2, 3, 5.0, []]])
+            # Soldiers spawn on part 4-5 (the deck of a ship): it stays.
+            self.assertEqual(len(navzones._drop_dead_parts(network, {5}, spawn)["points"]), 6)
+        # Too small to stay without a way out, in a zone and with a spawn or not: the bots take the path beside it.
+        result = navzones._drop_dead_parts(network, {5}, spawn)
+        self.assertEqual([point[0] for point in result["points"]], [50, 55])
 
     def test_ground_at_the_end_of_a_path_stays(self):
         # A ladder path ends 2 m before the second room, nothing walks in it: its ground stays. Not if it ends elsewhere.

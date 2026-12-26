@@ -132,6 +132,40 @@ class SharedTest(unittest.TestCase):
                              in_game(shared.unpack(self.base, section)))
 
 
+class SharedAnchors(unittest.TestCase):
+    """Points on the paths of several modes, on a flat floor of 20 x 10 m with walls around it."""
+
+    def setUp(self):
+        floor = [0.0, 1.0, 0, -1]
+        self.grid = navzones._Merged([{"x0": 0.0, "z0": 0.0, "step": 0.5, "columns": 41, "rows": 21, "layers": 1, "center": [10, 0, 5],
+                                       "radius": 12, "cells": [[list(floor) for _ in range(41)] for _ in range(21)]}], [1])
+        self.surfaces = set(self.grid.surfaces)
+        self.clearance = navzones._clearance(self.grid)
+
+    def _anchors(self, z: float, known: list | None) -> list:
+        walked = [(1, number + 1, [x, 0.0, z], self.grid.by_cell[self.grid.cell_of(x, z)][0])
+                  for number, x in enumerate(range(2, 19))]
+        return navzones._anchors(self.grid, self.surfaces, self.clearance, walked, navzones.SOLDIER, known)
+
+    def test_path_of_another_mode_beside_it_shares_the_points(self):
+        first, _, _ = self._anchors(3.0, [])
+        points, visits, stops = self._anchors(6.0, first)
+        self.assertEqual(points, first)
+        self.assertEqual([index for _, index in stops[1]], list(range(len(first))))
+        self.assertEqual(visits, [1] * len(first))
+
+    def test_path_farther_away_gets_its_own(self):
+        first, _, _ = self._anchors(3.0, [])
+        self.assertGreater(len(self._anchors(8.0, first)[0]), len(first))
+
+    def test_new_points_keep_off_the_wall(self):
+        beside = [self.grid.pos(key)[2] for key in self._anchors(0.5, None)[0]]
+        shared_points = self._anchors(0.5, [])[0]
+        self.assertEqual(set(beside), {0.5})
+        self.assertGreater(min(self.clearance[key] for key in shared_points), min(self.clearance[key] for key in self._anchors(0.5, None)[0]))
+        self.assertTrue(all(self.grid.pos(key)[2] <= 0.5 + navzones.ANCHOR_SHIFT for key in shared_points))
+
+
 class LostGround(unittest.TestCase):
     def test_points_without_a_way_nearby(self):
         before = {"points": [[0, 0, 0], [6, 0, 0], [12, 0, 0], [30, 0, 0], [30, 5, 0]],

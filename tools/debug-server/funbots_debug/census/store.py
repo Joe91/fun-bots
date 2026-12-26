@@ -40,6 +40,8 @@ class Census:
         self.mode = str(event.get("mode") or "")
         self.paths_name = str(event.get("paths") or "")
         self.parts = as_list(event.get("parts"))
+        # A strip of the ground of a level (census level): only saved, for level.join.
+        self.strip = bool(event.get("strip"))
         self.created = time.strftime("%Y-%m-%d %H:%M:%S")
         self.entities: dict | None = None
         self.nodes: dict[int, dict] = {}

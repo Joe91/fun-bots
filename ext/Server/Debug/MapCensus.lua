@@ -853,7 +853,9 @@ function MapCensus:Start(p_Bridge, p_CommandId, p_Args)
 		census = s_Task.Census,
 		level = s_Level,
 		mode = s_Mode,
-		paths = m_NodeCollection:GetMapName(),
+		-- census level: a strip of the ground of the level, not the census of this mode.
+		paths = type(p_Args.save) == 'string' and p_Args.save or m_NodeCollection:GetMapName(),
+		strip = type(p_Args.save) == 'string',
 		parts = s_PartList,
 	})
 
@@ -1253,6 +1255,14 @@ function CensusTask:_DefaultAreas()
 				spawns = type(l_Area.spawns) == 'table' and l_Area.spawns or nil,
 				discs = type(l_Area.discs) == 'table' and l_Area.discs or nil,
 				polygon = type(l_Area.polygon) == 'table' and l_Area.polygon or nil,
+				-- census level: the cells to measure, per row { start, count, start, count, ... } from column 0 on.
+				runs = type(l_Area.runs) == 'table' and l_Area.runs or nil,
+				x0 = tonumber(l_Area.x0),
+				z0 = tonumber(l_Area.z0),
+				columns = tonumber(l_Area.columns),
+				rows = tonumber(l_Area.rows),
+				top = tonumber(l_Area.top),
+				bottom = tonumber(l_Area.bottom),
 			}
 		end
 		return s_Areas
@@ -2169,7 +2179,11 @@ function CensusTask:_NextArea(p_Bridge)
 	local s_Step = math.max(0.25, tonumber(self.Args.areaStep) or AREA_STEP)
 	s_Area.step = s_Step
 	s_Area.layers = math.max(1, math.floor(tonumber(self.Args.areaLayers) or AREA_LAYERS))
-	if s_Area.discs ~= nil then
+	if s_Area.runs ~= nil then
+		-- The grid of the command.
+		s_Area.columns = math.floor(s_Area.columns)
+		s_Area.rows = math.floor(s_Area.rows)
+	elseif s_Area.discs ~= nil then
 		-- A way: the box around its discs, only the cells in a disc are measured (_ProbeCell).
 		local s_MinX, s_MaxX, s_MinZ, s_MaxZ = math.huge, -math.huge, math.huge, -math.huge
 		for l_Index = 1, #s_Area.discs do
@@ -2228,7 +2242,7 @@ end
 ---            the other hits: -1 for surfaces too steep to walk on).
 ---  headroom  free height above the surface, -1 = more than CEILING_MAX (or nothing above it)
 function CensusTask:_ProbeCell(p_Area, p_X, p_Z)
-	if not _Covers(p_Area, Vec3(p_X, 0, p_Z), 0.0) then
+	if p_Area.runs == nil and not _Covers(p_Area, Vec3(p_X, 0, p_Z), 0.0) then
 		return false
 	end
 
@@ -2303,6 +2317,21 @@ function CensusTask:_ProbeCell(p_Area, p_X, p_Z)
 	return s_Cell or false
 end
 
+---Whether the cell is in a run of the current row (the columns come one after the other).
+---@param p_Area table
+---@param p_Column integer from 0 on
+---@return boolean
+local function _InRuns(p_Area, p_Column)
+	local s_Runs = p_Area.runs[p_Area.row + 1]
+	if p_Column == 0 then
+		p_Area.run = 1
+	end
+	while s_Runs[p_Area.run] ~= nil and p_Column >= s_Runs[p_Area.run] + s_Runs[p_Area.run + 1] do
+		p_Area.run = p_Area.run + 2
+	end
+	return s_Runs[p_Area.run] ~= nil and p_Column >= s_Runs[p_Area.run]
+end
+
 ---@return boolean done
 function CensusTask:_UpdateAreas(p_Bridge, p_EndMs)
 	while _NowMs() < p_EndMs do
@@ -2316,8 +2345,13 @@ function CensusTask:_UpdateAreas(p_Bridge, p_EndMs)
 		---@cast s_Area -nil
 
 		s_Area.column = s_Area.column + 1
-		s_Area.cells[s_Area.column] = self:_ProbeCell(s_Area, s_Area.x0 + (s_Area.column - 1) * s_Area.step,
-			s_Area.z0 + s_Area.row * s_Area.step)
+		if s_Area.runs ~= nil and not _InRuns(s_Area, s_Area.column - 1) then
+			-- Not to measure, up to the next run or the end of the row.
+			s_Area.cells[s_Area.column] = false
+		else
+			s_Area.cells[s_Area.column] = self:_ProbeCell(s_Area, s_Area.x0 + (s_Area.column - 1) * s_Area.step,
+				s_Area.z0 + s_Area.row * s_Area.step)
+		end
 
 		if s_Area.column >= s_Area.columns then
 			p_Bridge:Event('census_area_row', {

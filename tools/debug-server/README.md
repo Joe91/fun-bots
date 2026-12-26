@@ -616,6 +616,16 @@ python -m funbots_debug.census learn recordings/*XP5_001*.jsonl.gz            # 
 python -m funbots_debug.census learn recordings/*XP5_001*.jsonl.gz --write
 ```
 
+All rounds of a level at once, of all modes and on whatever mesh they were played (`--level`): where bots get stuck is a matter
+of the ground. A round on the mesh as it is now counts by the connection the event names, one on an older mesh by the place and
+the direction. For each connection the closest rounds with at least 8 tries decide: the mode's own on this mesh, then those of
+all modes on it, then older meshes. `--build` names the meshes of another build with the same points. About a minute per 100 recordings with
+3 processes (`--jobs`), faster with `orjson` installed:
+
+```bash
+python -m funbots_debug.census learn --level XP5_001 recordings/*XP5_001*.jsonl.gz --write
+```
+
 The other way round, `census learn --free` takes back what the check found blocked although bots walk there (at least three
 times from end to end): the rays called the gangways of the ship of MP_018 Rush blocked, without them the attackers were
 stranded there. About one in 25 findings of that level. For the next build, recordings of any mesh of the level will do:
@@ -624,7 +634,7 @@ stranded there. About one in 25 findings of that level. For the next build, reco
 python -m funbots_debug.census learn recordings/*MP_018*.jsonl.gz --free -v   # shows what it found, --write keeps it
 ```
 
-**One mesh for all modes of a level** (`census/shared.py`, so far MP_018): the points and connections are in
+**One mesh for all modes of a level** (`census/shared.py`): the points and connections are in
 `navzones/shared/<Level>.json` (table `<Level>_navzones`), `navzones/<Level>_<Mode>.json` only has the section of the mode:
 which of them it uses, its zones and junctions. A mode only gets ground its own census measured and its own check found
 free. Built from the censuses and checks of all modes, never mode by mode (`census navpaths` refuses such a level). Where
@@ -632,8 +642,30 @@ the new mesh loses ground of the one from before, it takes over its points. Then
 it against the mesh from before:
 
 ```
-python -m funbots_debug.census shared MP_018 --write --db ../../mod.db
+python -m funbots_debug.census level MP_018 --servers http://127.0.0.1:8766,http://127.0.0.1:8767
+python -m funbots_debug.census shared MP_018 --fresh --write
+python -m funbots_debug.census check MP_018_RushLarge0 --server http://127.0.0.1:8766         # every mode
+python -m funbots_debug.census learn recordings/*MP_018*.jsonl.gz --free --write --map MP_018_RushLarge0
+python -m funbots_debug.census shared MP_018 --write --db ../../mod.db                       # again after each check
 ```
+
+- `census level` (`census/level.py`) measures the ground of all modes once, on one lattice, into `census/<Level>.json.gz`:
+  the censuses of two modes disagree on 3 to 5 % of the floors they share. The rows are split between the servers. The
+  censuses of the modes are still needed: objectives, spawns, waypoints, zones, and which of the ground is theirs. Ground
+  only one mode has (a carrier, containers) is taken from its own census.
+- What stands in one mode only (sandbags around an MCOM) is missing in the census of the level: where the census of the mode
+  has a wall and the level none, the ground isn't the mode's. A gap one cell wide in a wall no census of a mode has is a ray
+  that missed: no connection leads through.
+- Small parts of the mesh (up to `CLOSED_PART` points) no navigation path leads out of are left out, also with a spawn on them:
+  the bots there come onto the mesh next to it instead.
+- The ends of a connection along waypoints, from the point to the path, lead around what stands in between (`_lead_around`).
+- The points are the same in every build without `--fresh`: `census learn --level` can use the rounds of earlier builds.
+- `census/<mode>.json.gz` has to be the census the mesh of the mode is meant to be built from. A wide scan that was tried and
+  not taken over must not stay there: the shared mesh would open that mode again.
+- `--fresh` looks again for ground of the mesh from before that got lost (after a new census or new waypoints), the points it
+  takes over are kept in `census/<Level>.proven.json`; without it those stay.
+- Each mode gets the points on the recorded paths of all modes. The paths share their points up to 3.5 m apart
+  (`ANCHOR_SHARE`), and new points move up to 1 m away from a wall (`ANCHOR_ROOM`).
 
 `check --junctions` casts only the rays of the junctions (seconds instead of minutes): a cut attaches the loose ends of
 the paths after the check (`navzones._attach_loose`), those were never checked. Repeat check and cut until nothing new is

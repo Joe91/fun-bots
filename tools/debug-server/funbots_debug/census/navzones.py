@@ -38,7 +38,7 @@ from __future__ import annotations
 import heapq
 import json
 import math
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -56,6 +56,8 @@ BASE_ZONE = 40.0          # Metres around an HQ that count as the base.
 SPAWN_ZONE = 25.0         # Metres around the spawns of a spawn area that count as its zone.
 SPAWN_HEIGHT = 1.0        # A spawn (on the ground) is on the surface this close above or below it.
 SPAWN_ALIVE = 8.0         # A part of the mesh this close to a spawn stays (_drop_dead_parts).
+CLOSED_PART = 20          # A part no path leads out of with fewer points goes, even with a spawn or in a zone: without it the
+                          # bots take the path next to them (XP4_Quake Rush: they never got off a spawn 5 m below the way).
 CROUCH_HEADROOM = 1.7     # Less headroom: crouching.
 COVER_RANGE = 3           # Cells in each of the 8 directions that are checked for cover.
 ATTACH_HEIGHT = 1.0       # A waypoint belongs to a surface this close below or above it...
@@ -645,6 +647,8 @@ def _network(grid: _Area, clearance: dict[Surface, float], allowed: set[Surface]
             edges += _trace_edges(grid, owner, points, edges, before, nodes)
     elif cover:
         edges += _trace_edges(grid, owner, points, edges, walked + before, nodes)
+    if cover:
+        _lead_around(grid, clearance, owner, points, edges, profile)
 
     point_entries = []
     for index, key in enumerate(points):
@@ -897,6 +901,48 @@ def _trace_edges(grid: _Area, owner: dict[Surface, int], points: list[Surface], 
     return result
 
 
+LEAD_RANGE = 12.0          # The way from a point to the first waypoint of a connection: over the areas of points this close,
+LEAD_DETOUR = 3.0          # at most this many times as long as the straight line, plus LEAD_SLACK metres.
+LEAD_SLACK = 4.0
+
+
+def _lead_around(grid: _Area, clearance: dict[Surface, float], owner: dict[Surface, int], points: list[Surface],
+                 edges: list, profile: Profile) -> int:
+    """The connections along waypoints begin and end at the points of the mesh: straight from there to the first waypoint
+    and from the last one on, nobody walked that (XP5_004 Rush: through the handrail of stairs, half of the bots that got
+    stuck). Where the ground doesn't connect that line, around it. Returns how many ends changed."""
+    changed = 0
+    for edge in edges:
+        if len(edge) <= 4 or edge[4] != 1 or not edge[3]:
+            continue
+        for end in (0, 1):
+            start = points[edge[end]]
+            corner = edge[3][-1 if end else 0]
+            goal = _nearest_owned(grid, owner, corner, 1.0)
+            if goal is None or goal == start or abs(grid.pos(goal)[1] - corner[1]) > MERGE_HEIGHT \
+                    or _straight(grid, clearance, start, goal, profile):
+                continue
+            here, there = grid.pos(start), grid.pos(goal)
+            allowed = {index for index, key in enumerate(points) if math.dist(grid.pos(key), here) <= LEAD_RANGE}
+            way = _grid_way(grid, clearance, start, goal, allowed, owner, profile)
+            if way is None:
+                continue
+            corners = [_round(grid.pos(key)) for key in _simplify(grid, clearance, way, profile, owner)[1:-1]]
+            line = [here, *corners, there]
+            length, straight = sum(math.dist(p, q) for p, q in zip(line, line[1:])), math.dist(here, there)
+            if not corners or length > LEAD_DETOUR * straight + LEAD_SLACK:
+                continue
+            if end:
+                edge[3] = edge[3] + corners[::-1]
+            else:
+                edge[3] = corners + edge[3]
+                if len(edge) > 5 and edge[5]:
+                    edge[5] = [number + len(corners) for number in edge[5]]
+            edge[2] = round(edge[2] + length - straight, 1)
+            changed += 1
+    return changed
+
+
 # Deathmatch: the bots prefer the ways a person recorded (stairs, passages, jumps), so they are in the mesh as they are.
 ARENA = "arena"           # The name of the area (MapCensus.lua: _ArenaArea, _ArenaDiscs).
 ANCHOR_SPACING = 5.0      # Metres along a path between two points on it...
@@ -904,7 +950,34 @@ ANCHOR_SQUEEZED = 7.5     # ...up to this far if the waypoints there stand again
 ANCHOR_SAME = 1.0         # A point of another path (or lap) this close is taken instead, from ANCHOR_MIN metres on...
 ANCHOR_MIN = 2.5
 ANCHOR_MERGE = 2.0        # ...and this close where a new one is due.
+ANCHOR_SHARE = 3.5        # A point of another mode (shared.py) this close is taken where a new one is due: each mode gets
+                          # the points on the paths of all, and where they lie close together beside a wall bots got
+                          # stuck 8 times as often as elsewhere (0.9 % of the moves, 60 % of what the shared meshes had
+                          # more than the ones before).
+ANCHOR_ROOM = 1.0         # A new one with less room moves up to ANCHOR_SHIFT to where it has more.
+ANCHOR_SHIFT = 1.0
 RECORDED_LINE = 0.25      # Waypoints this close to the line between two others are left out of a connection.
+
+
+def _roomier(grid: _Area, surfaces: set[Surface], clearance: dict[Surface, float], key: Surface,
+             profile: Profile = SOLDIER) -> Surface:
+    """The surface with the most room (up to ANCHOR_ROOM) a straight line away from this one, ANCHOR_SHIFT at most; the
+    closest of several."""
+    if clearance.get(key, 0.0) >= ANCHOR_ROOM:
+        return key
+    x, y, z = grid.pos(key)
+    cells = math.ceil(ANCHOR_SHIFT / grid.step)
+    best, best_score = key, (clearance.get(key, 0.0), 0.0)
+    for d_row in range(-cells, cells + 1):
+        for d_column in range(-cells, cells + 1):
+            for other in grid.by_cell.get((key[0] + d_row, key[1] + d_column), []):
+                there = grid.pos(other)
+                away = math.hypot(there[0] - x, there[2] - z)
+                score = min(clearance.get(other, 0.0), ANCHOR_ROOM), -away
+                if other in surfaces and away <= ANCHOR_SHIFT and abs(there[1] - y) <= MERGE_HEIGHT and score > best_score \
+                        and _straight(grid, clearance, key, other, profile, surfaces):
+                    best, best_score = other, score
+    return best
 
 
 def _anchors(grid: _Area, surfaces: set[Surface], clearance: dict[Surface, float],
@@ -912,7 +985,8 @@ def _anchors(grid: _Area, surfaces: set[Surface], clearance: dict[Surface, float
              profile: Profile, known: list[Surface] | None = None
              ) -> tuple[list[Surface], list[int], dict[int, list[tuple[int, int]]]]:
     """Points of the mesh on the paths, one every ANCHOR_SPACING metres; paths that run along each other share them.
-    known: points that are there already (of another mode, shared.py), the paths share them as well.
+    known: points that are there already (of other modes, shared.py), the paths share them as well, also a bit farther
+    away (ANCHOR_SHARE), and the new ones keep off the walls (_roomier).
     Returns the points, how many times a path comes by each, and per path its waypoints at a point: (waypoint, index of
     the point)."""
     anchors: list[Surface] = list(known or [])
@@ -923,13 +997,15 @@ def _anchors(grid: _Area, surfaces: set[Surface], clearance: dict[Surface, float
     for path, point, pos, key in walked:
         by_path[path].append((point, pos, key))
 
+    others = len(anchors)
+
     def bucket(pos) -> tuple[int, int]:
-        return math.floor(pos[0] / ANCHOR_MERGE), math.floor(pos[2] / ANCHOR_MERGE)
+        return math.floor(pos[0] / ANCHOR_SHARE), math.floor(pos[2] / ANCHOR_SHARE)
 
     for index, key in enumerate(anchors):
         buckets[bucket(grid.pos(key))].append(index)
 
-    def closest(key: Surface, distance: float) -> int | None:
+    def closest(key: Surface, distance: float, share: float = 0.0) -> int | None:
         pos = grid.pos(key)
         cell = bucket(pos)
         found = []
@@ -938,7 +1014,8 @@ def _anchors(grid: _Area, surfaces: set[Surface], clearance: dict[Surface, float
                 for index in buckets.get((cell[0] + d_x, cell[1] + d_z), []):
                     other = grid.pos(anchors[index])
                     away = math.hypot(other[0] - pos[0], other[2] - pos[2])
-                    if away <= distance and abs(other[1] - pos[1]) <= MERGE_HEIGHT:
+                    if away <= (max(distance, share) if index < others else distance) \
+                            and abs(other[1] - pos[1]) <= MERGE_HEIGHT:
                         found.append((away, index))
         for _, index in sorted(found):
             if anchors[index] == key or _straight(grid, clearance, key, anchors[index], profile, surfaces):
@@ -962,10 +1039,12 @@ def _anchors(grid: _Area, surfaces: set[Surface], clearance: dict[Surface, float
             if index is None:
                 if run < ANCHOR_SPACING and not end:
                     continue
-                index = closest(key, ANCHOR_MERGE)
+                index = closest(key, ANCHOR_MERGE, ANCHOR_SHARE)
                 if index is None:
                     if clearance.get(key, 0.0) < profile.point_clearance and run < ANCHOR_SQUEEZED and not end:
                         continue
+                    if known is not None:
+                        key = _roomier(grid, surfaces, clearance, key, profile)
                     index = len(anchors)
                     anchors.append(key)
                     visits.append(0)
@@ -1101,8 +1180,8 @@ def _reattach(network: dict, checks: dict | None = None) -> dict:
 
 
 def _drop_dead_parts(network: dict, nav_paths: set[int], spawns: list | None = None) -> dict:
-    """Without the parts of the mesh that have no point in a zone and no junction of a navigation path: no way leads
-    out of them (a strip beside a tunnel the stub of a beacon path attaches to), a bot that gets there stays. Their
+    """Without the parts of the mesh that have no point in a zone (or fewer than CLOSED_PART points) and no junction of a
+    navigation path: no way leads out of them (a strip beside a tunnel the stub of a beacon path attaches to), a bot that gets there stays. Their
     junctions go as well. Only for cut paths (nav_paths: the navigation paths)."""
     points = network.get("points") or []
     parent = list(range(len(points)))
@@ -1115,14 +1194,16 @@ def _drop_dead_parts(network: dict, nav_paths: set[int], spawns: list | None = N
 
     for edge in network.get("edges") or []:
         parent[find(int(edge[0]))] = find(int(edge[1]))
+    sizes = Counter(find(index) for index in range(len(points)))
     alive = {find(index) for index, point in enumerate(points) if int(point[5]) & IN_ZONE}
-    alive |= {find(int(entry[2])) for entry in network.get("attach") or [] if int(entry[0]) in nav_paths}
     # Where soldiers spawn the ground stays (the deck of a ship: they walk to its boats).
     for spawn in spawns or []:
         near = [(math.dist(point[:3], spawn[:3]), index) for index, point in enumerate(points)
                 if abs(point[1] - spawn[1]) <= SPAWN_HEIGHT]
         if near and min(near)[0] <= SPAWN_ALIVE:
             alive.add(find(min(near)[1]))
+    alive = {part for part in alive if sizes[part] >= CLOSED_PART}
+    alive |= {find(int(entry[2])) for entry in network.get("attach") or [] if int(entry[0]) in nav_paths}
     kept = [index for index in range(len(points)) if find(index) in alive]
     if len(kept) == len(points):
         return network

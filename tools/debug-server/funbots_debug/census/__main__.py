@@ -23,18 +23,23 @@ only 5 % faster, and crashed the game-server on rush maps (the vehicles they lea
 from __future__ import annotations
 
 import argparse
+import gc
+import gzip
 import json
 import math
+import multiprocessing
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from ..backups import backup
 from ..paths.mapfile import MapData
-from . import autoroads, check, connect, learn, lint, navpaths, navzones, record, roads, shared
+from . import autoroads, check, connect, learn, level as level_census, lint, navpaths, navzones, record, roads, shared
 from .report import build_report
 from .store import load
 
@@ -234,7 +239,7 @@ def probe_zones(server: Server) -> str:
     return f"{len(active)} zones" + (f", not active: {', '.join(inactive)}" if inactive else "")
 
 
-def run_census(server: Server, args: dict, timeout: float) -> dict:
+def run_census(server: Server, args: dict, timeout: float, quiet: bool = False) -> dict:
     """Starts the census and waits until the debug-server saved it. Retries while the waypoints are still loading."""
     end = time.monotonic() + WAYPOINT_TIMEOUT
     saves = int(server.request("/api/census").get("saves") or 0)
@@ -255,13 +260,15 @@ def run_census(server: Server, args: dict, timeout: float) -> dict:
             entry = next((item for item in server.request("/api/commands") if item.get("id") == command_id), None)
             status = server.request("/api/census")
             current = status.get("current") or {}
-            print(f"\r  {current.get('nodes', 0)} waypoints, {current.get('areas', 0)} areas, rows "
-                  f"{current.get('areaRows', '-')}   ", end="", flush=True)
+            if not quiet:
+                print(f"\r  {current.get('nodes', 0)} waypoints, {current.get('areas', 0)} areas, rows "
+                      f"{current.get('areaRows', '-')}   ", end="", flush=True)
             if entry and entry.get("status") in ("ok", "error"):
                 break
         else:
             raise RuntimeError(f"census not done within {timeout:.0f} s")
-        print()
+        if not quiet:
+            print()
         if entry.get("status") == "ok":
             break
         if "still loading" in str(entry.get("error")) and time.monotonic() < end:
@@ -572,8 +579,97 @@ def command_ground(options) -> int:
     return 0
 
 
+_learned: learn.Level | None = None      # Of the level command_learn_level works on: its processes take it over.
+
+
+def _round_failures(recording: Path) -> tuple[Path, tuple[str | None, bool], learn.Tries]:
+    tries, same = learn.Tries(), False
+    name = next(filter(None, map(learn.layout, learn.read(recording))), None)
+    if name in _learned.networks:
+        messages = list(learn.read(recording, b"zone_stuck"))
+        same = _learned.is_same_mesh(name, messages)
+        _learned.failures(messages, tries, str(recording), name)
+    return recording, (name, same), tries
+
+
+def _round_passes(job: tuple[Path, list, list]) -> tuple[Path, learn.Tries]:
+    recording, pairs, barriers = job
+    tries = learn.Tries()
+    tries.barriers = barriers
+    for barrier in barriers:
+        barrier.passes = 0
+    # Only what the two need: a whole recording takes some 500 MB.
+    messages = [{"frames": [{"bots": [{key: bot.get(key) for key in ("id", "alive", "vehicle", "pos")} for bot in frame.get("bots") or []]}
+                            for frame in message["frames"]]} for message in learn.read(recording) if message.get("frames")]
+    learn.passes(messages, _learned.points, pairs, tries, _learned.pairs)
+    learn.cross_barriers(messages, tries)
+    return recording, tries
+
+
+def command_learn_level(options) -> int:
+    """census learn --level: from the rounds of all modes of a level, on whatever mesh they were played."""
+    global _learned
+    files = [file for file in sorted(options.navzones.glob(f"{options.level}_*.json")) if file.stem.rpartition("_")[0] == options.level]
+    if not files:
+        print(f"{options.level}: no mesh", file=sys.stderr)
+        return 1
+    builds = [{file.stem: shared.load(folder / file.name) for file in files if (folder / file.name).is_file()}
+              for folder in options.build]
+    _learned = learn.Level({file.stem: shared.load(file) for file in files}, builds)
+    rounds: dict[tuple[str, bool], learn.Tries] = {}
+    names = {}
+    # fork: the processes have the meshes without copying them.
+    with ProcessPoolExecutor(options.jobs, mp_context=multiprocessing.get_context("fork")) as pool:
+        for recording, name, tries in pool.map(_round_failures, sorted(set(options.recordings))):
+            if name[0] not in _learned.networks:
+                continue
+            names[recording] = name
+            known = rounds.setdefault(name, learn.Tries())
+            known.fails.update(tries.fails)
+            known.spots += tries.spots
+            for pair, recordings in tries.rounds.items():
+                known.rounds[pair] |= recordings
+    together = learn.Tries()
+    for tries in rounds.values():
+        together.spots += tries.spots
+    learn.find_barriers(together)
+    # Only the ones that can count (judge): most of the time goes into the ways of all bots.
+    pairs = sorted(pair for pair in {pair for tries in rounds.values() for pair in tries.rounds}
+                   if sum(tries.fails[pair] + tries.fails[pair[1], pair[0]] for tries in rounds.values()) >= learn.MIN_FAILS
+                   and sum(len(tries.rounds.get(pair, ())) for tries in rounds.values()) >= learn.MIN_ROUNDS)
+    with ProcessPoolExecutor(options.jobs, mp_context=multiprocessing.get_context("fork")) as pool:
+        known, batch = list(names), 4 * options.jobs
+        for start in range(0, len(known), batch):
+            # Barriers somebody got across are none: from thousands to a few after the first recordings.
+            barriers = [barrier for barrier in together.barriers if barrier.passes == 0]
+            for recording, tries in pool.map(_round_passes, [(recording, pairs, barriers) for recording in known[start:start + batch]]):
+                rounds[names[recording]].passes.update(tries.passes)
+                for barrier, counted in zip(barriers, tries.barriers):
+                    barrier.passes += counted.passes
+    for tries in rounds.values():
+        tries.barriers = together.barriers
+    print(f"{options.level}: {len(names)} rounds of {len({mode for mode, _ in rounds})} modes "
+          f"({sum(same for _, same in names.values())} on this mesh), {sum(sum(tries.fails.values()) for tries in rounds.values())} "
+          f"times stuck on {len(pairs)} of {len(_learned.pairs)} connections, "
+          f"{sum(barrier.passes == 0 for barrier in together.barriers)} pieces of barriers")
+    for file in files:
+        name = file.stem
+        found = learn.judge(_learned.networks[name], _learned.of(name, rounds))
+        print(f"  {name}: {len(found['blockedEdges'])} left out, {len(found['blockedTraces'])} along waypoints, "
+              f"{len(found['oneWay'])} one way only, {len(found['only'])} without another way stay")
+        for key in found if options.verbose else ():
+            for entry, (there, over, back, over_back) in found[key]:
+                print(f"    {key}: {entry[:3]} - {entry[3:]}: failed {there} and {back} times, got past {over} and {over_back}")
+        if options.write:
+            count = learn.write(name, found, f"census learn --level, {time.strftime('%Y-%m-%d')}: {len(names)} rounds.")
+            print(f"    {count} new in {check.OVERRIDES.name}, for the next build of the mesh")
+    return 0
+
+
 def command_learn(options) -> int:
     """census learn: the connections bots failed on in recorded rounds into check_overrides.json."""
+    if options.level:
+        return command_learn_level(options)
     by_layout: dict[str, list[Path]] = {}
     for recording in options.recordings:
         name = options.map or next(filter(None, map(learn.layout, learn.read(recording))), None)
@@ -608,8 +704,12 @@ def command_learn(options) -> int:
         pairs = [pair for pair, rounds in tries.rounds.items() if len(rounds) >= learn.MIN_ROUNDS
                  and tries.fails[pair] + tries.fails[pair[1], pair[0]] >= learn.MIN_FAILS]
         learn.find_barriers(tries)
+        corners = {}
+        for edge in network["edges"]:
+            way = edge[3] if len(edge) > 3 and edge[3] else []
+            corners[int(edge[0]), int(edge[1])], corners[int(edge[1]), int(edge[0])] = way, way[::-1]
         for recording in recordings if pairs else []:
-            learn.passes(learn.read(recording), network["points"], pairs, tries)
+            learn.passes(learn.read(recording), network["points"], pairs, tries, corners)
         for recording in recordings if tries.barriers else []:
             learn.cross_barriers(learn.read(recording), tries)
         found = learn.judge(network, tries)
@@ -699,8 +799,96 @@ def command_navpaths(options) -> int:
     return 0
 
 
+def measure_strip(server: Server, name: str, level: str, mode: str, strip: dict, options) -> dict:
+    """The ground of a strip of the level into census/<name>.json.gz, returns it."""
+    settings = quiet_bots(server)
+    try:
+        switch_level(server, level, mode, fresh=True)
+        wait_objectives(server, mode)
+        kill_bots(server, mode)
+        args = {"parts": ["areas"], "exactAreas": True, "areas": [strip], "save": name, "budgetMs": options.budget_ms}
+        status = run_census(server, args, options.timeout, quiet=True)
+        file = Path(status["last"]["file"])
+        result = load(file)
+        file.unlink()
+        return result
+    finally:
+        restore_bots(server, settings)
+
+
+def command_level(options) -> int:
+    """census level: the ground of all modes of a level in one measurement (level.py), strips of it on several servers."""
+    servers = [Server(url) for url in options.servers.split(",")]
+    failed = 0
+    for level in options.levels:
+        started = time.time()
+        censuses = {}
+        for file in sorted(options.mapfiles.glob(f"{level}_*.map")):
+            census_file = options.census / f"{file.stem}.json.gz"
+            if file.stem.rpartition("_")[0] == level and census_file.is_file():
+                censuses[file.stem] = load(census_file)
+        modes = {name: [area for area in census.get("areas") or [] if area.get("cells")] for name, census in censuses.items()}
+        if not modes:
+            print(f"{level}: no census of a mode", file=sys.stderr)
+            failed += 1
+            continue
+        ground = level_census.raster(modes)
+        low, high = level_census.heights(list(censuses.values()))
+        cells = {name: sum(area["columns"] * area["rows"] for area in areas) for name, areas in modes.items()
+                 if not name.rpartition("_")[2].startswith(("GunMaster", "BFLAG"))}
+        mode = options.mode or max(cells, key=cells.get).rpartition("_")[2]
+        strips = level_census.strips(ground, low, high, len(servers))
+        del censuses, modes, ground
+        print(f"{level}: {sum(strip['count'] for strip in strips)} cells in {len(strips)} strips, as in {mode}, floors from "
+              f"{low:.0f} to {high:.0f} m", flush=True)
+        todo = [(number, strip, 0) for number, strip in enumerate(strips)]
+        parts: dict[int, dict] = {}
+        lock = threading.Lock()
+
+        def work(server: Server) -> None:
+            while True:
+                with lock:
+                    if not todo:
+                        return
+                    number, strip, tries = todo.pop(0)
+                try:
+                    part = measure_strip(server, f"{level}.strip{number}", level, mode,
+                                         {key: value for key, value in strip.items() if key != "count"}, options)
+                    with lock:
+                        parts[number] = part
+                except (RuntimeError, OSError) as error:
+                    print(f"  strip {number} on {server.url}: {error}", file=sys.stderr, flush=True)
+                    if tries < 1:
+                        with lock:
+                            todo.append((number, strip, tries + 1))
+                    return      # This server is gone or doesn't load the level, another one takes the strip.
+
+        while todo:
+            before = len(parts)
+            threads = [threading.Thread(target=work, args=(server,)) for server in servers]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+            if len(parts) == before:
+                break
+        if len(parts) < len(strips):
+            print(f"{level}: {len(strips) - len(parts)} strips missing", file=sys.stderr)
+            failed += 1
+            continue
+        area = level_census.join([parts[number] for number in sorted(parts)])
+        file = options.census / f"{level}.json.gz"
+        backup(level, "census", [file], None)
+        with gzip.open(file, "wt", encoding="utf-8") as stream:
+            json.dump({"version": 1, "level": level, "mode": mode, "created": time.strftime("%Y-%m-%d %H:%M:%S"),
+                       "areas": [area]}, stream, separators=(",", ":"))
+        print(f"{level}: saved {file.name}, {time.time() - started:.0f} s", flush=True)
+    return 1 if failed else 0
+
+
 def command_shared(options) -> int:
     """census shared: one mesh for all modes of each level (shared.py), from the censuses of all of them."""
+    gc.disable()    # Millions of small objects without cycles: looking through them again and again took most of the time.
     for level in options.levels:
         names = [file.stem for file in sorted(options.mapfiles.glob(f"{level}_*.map"))
                  if file.stem.rpartition("_")[0] == level and (options.census / f"{file.stem}.json.gz").is_file()]
@@ -716,12 +904,31 @@ def command_shared(options) -> int:
             modes[name] = (load(census_file), None) if name.rpartition("_")[2].startswith(DEATHMATCH) else \
                 (navpaths.with_recorded(load(census_file), data[name]), navpaths.attach_nodes(data[name]))
             checks[name] = check.load_checks(census_file)
+        # The ground of all modes measured at once (census level), their own grids aren't needed anymore then.
+        ground = level_census.load_ground(options.census, level)
+        grid = None
+        if ground is not None:
+            areas = {name: [area for area in census.get("areas") or [] if area.get("cells")]
+                     for name, (census, _) in modes.items()}
+            grid = level_census.Ground(ground, areas)
+            for own in areas.values():
+                for area in own:
+                    area["cells"] = [True]
+            ground.clear()
+            print(f"{level}: measured at once, {len(grid.surfaces)} floors; only in one mode: " + (", ".join(
+                f"{name.rpartition('_')[2]} {count} cells" for name, count in grid.patched.items()) or "nothing")
+                + "; in the way in one mode only: " + (", ".join(
+                    f"{name.rpartition('_')[2]} {count} cells" for name, count in grid.obstacles.items()) or "nothing")
+                + f"; {len(grid.closed)} of {grid.gaps} gaps in walls closed, no mode has them")
         corners = [entry for found in checks.values() for entry in (found or {}).get("blockedCentered") or []]
         before = {name: shared.load(options.proven / f"{name}.json") for name in names
                   if (options.proven / f"{name}.json").is_file()}
-        proven: dict[str, list] = {}
+        # The proven points of the last build: the same points again, what the check found on them holds.
+        kept = options.census / f"{level}.proven.json"
+        proven: dict[str, list] = json.loads(kept.read_text(encoding="utf-8")) \
+            if kept.is_file() and not options.fresh else {}
         while True:
-            made = shared.Shared(level, modes, corners, proven)
+            made = shared.Shared(level, modes, corners, proven, grid)
             base = made.base()
             print(f"{level}: {len(base['points'])} points and {len(base['edges'])} connections for {len(names)} modes, "
                   f"{time.time() - started:.0f} s")
@@ -734,6 +941,8 @@ def command_shared(options) -> int:
                   + ", ".join(f"{name.rpartition('_')[2]} {len(points)}" for name, points in proven.items()))
             if not any(proven.values()):
                 break
+        if options.write:
+            kept.write_text(json.dumps(proven, separators=(",", ":")), encoding="utf-8")
         cuts = {}
         for name in names:
             if name.rpartition("_")[2].startswith(DEATHMATCH):
@@ -1204,6 +1413,17 @@ def main() -> int:
     paths.add_argument("-v", "--verbose", action="store_true", help="list the dropped paths")
     paths.set_defaults(handler=command_navpaths)
 
+    levels = commands.add_parser("level", help="the ground of all modes of a level in one measurement, for census shared")
+    levels.add_argument("levels", nargs="+", help="<Level>, e.g. MP_018 (needs the censuses of its modes)")
+    levels.add_argument("--servers", default="http://127.0.0.1:8765", help="debug-servers, comma separated: each measures a "
+                        "strip")
+    levels.add_argument("--mode", help="the mode it is measured in (default: the one with the largest areas)")
+    levels.add_argument("--mapfiles", type=Path, default=MAPFILES)
+    levels.add_argument("--census", type=Path, default=CENSUS)
+    levels.add_argument("--budget-ms", type=float, default=20.0)
+    levels.add_argument("--timeout", type=float, default=3600.0, help="seconds per strip")
+    levels.set_defaults(handler=command_level)
+
     together = commands.add_parser("shared", help="one mesh for all modes of a level, from the censuses of all of them")
     together.add_argument("levels", nargs="+", help="<Level>, e.g. MP_018")
     together.add_argument("--mapfiles", type=Path, default=MAPFILES)
@@ -1211,6 +1431,8 @@ def main() -> int:
     together.add_argument("--census", type=Path, default=CENSUS)
     together.add_argument("--proven", type=Path, default=NAVZONES, help="meshes from before (checked and played): where "
                           "the new one loses their ground, it takes their points")
+    together.add_argument("--fresh", action="store_true", help="look for lost ground again (after a new census), else the "
+                          "points of the last build stay")
     together.add_argument("--write", action="store_true", help="write the shared mesh, the sections and the waypoint-files")
     together.add_argument("--db", type=Path, metavar="MOD_DB", help="with --write: also into this mod.db")
     together.add_argument("-v", "--verbose", action="store_true", help="list the dropped paths")
@@ -1228,6 +1450,10 @@ def main() -> int:
                                  "recordings (learn.py): left out of the next build")
     learns.add_argument("recordings", nargs="+", type=Path, help="recordings of rounds on the mesh as it is now")
     learns.add_argument("--map", help="<Level>_<Mode> of the recordings (default: from the recording)")
+    learns.add_argument("--level", help="from the rounds of all modes of this level, on whatever mesh they were played")
+    learns.add_argument("--build", type=Path, action="append", default=[],
+                        help="with --level: the meshes of another build of the same points that rounds were played on")
+    learns.add_argument("--jobs", type=int, default=3, help="with --level: processes")
     learns.add_argument("--navzones", type=Path, default=NAVZONES)
     learns.add_argument("--census", type=Path, default=CENSUS)
     learns.add_argument("--free", action="store_true", help="the other way round: connections the check found blocked and "
