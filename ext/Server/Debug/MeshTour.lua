@@ -9,6 +9,7 @@ MeshTour = class('MeshTour')
 --   walked   { { from, to, seconds, bot }, ... }
 --   failed   { { from, to, "stuck"|"crowded"|"dead", bot, seconds since the start, pos, target }, ... }
 --            target: the corner of its way it walked to
+--            and what is in the way there (rays from the bot): { { x, y, z, made to break: 1|0 }, ... }
 -- Points are counted from 0, as in the file of the mesh.
 
 ---@type BotManager
@@ -20,6 +21,11 @@ local m_NavZones = require('NavZones')
 local TOUR_STRETCH = 8
 -- Points the bot may have skipped (it cuts corners).
 local TOUR_SKIP = 3
+
+-- Rays from a stuck bot towards its target: metres beside it, above its feet, and how far.
+local OBSTACLE_SIDES = { 0.0, -0.15, 0.15, -0.3, 0.3 }
+local OBSTACLE_HEIGHTS = { 0.4, 0.8, 1.2, 1.6 }
+local OBSTACLE_RANGE = 0.9
 
 ---@class MeshTourState
 ---@field Number integer
@@ -187,6 +193,38 @@ function MeshTour:Passed(p_Bot, p_Point)
 	end
 end
 
+---@param p_Position Vec3 of the soldier
+---@param p_Target Vec3
+---@return number[][]
+local function _InTheWay(p_Position, p_Target)
+	local s_X, s_Z = p_Target.x - p_Position.x, p_Target.z - p_Position.z
+	local s_Length = math.sqrt(s_X * s_X + s_Z * s_Z)
+	local s_Result = {}
+	if s_Length < 0.1 then
+		return s_Result
+	end
+	s_X, s_Z = s_X / s_Length, s_Z / s_Length
+	local s_Range = math.min(OBSTACLE_RANGE, s_Length)
+	local s_Flags = RayCastFlags.DontCheckCharacter | RayCastFlags.DontCheckRagdoll | RayCastFlags.DontCheckWater
+	---@cast s_Flags RayCastFlags
+	---@type MaterialFlags|integer
+	local s_NoMaterialFlags = 0
+	for _, l_Side in ipairs(OBSTACLE_SIDES) do
+		for _, l_Height in ipairs(OBSTACLE_HEIGHTS) do
+			local s_FromX, s_FromZ = p_Position.x - s_Z * l_Side, p_Position.z + s_X * l_Side
+			local s_Hit = RaycastManager:CollisionRaycast(Vec3(s_FromX, p_Position.y + l_Height, s_FromZ),
+				Vec3(s_FromX + s_X * s_Range, p_Position.y + l_Height, s_FromZ + s_Z * s_Range),
+				1, s_NoMaterialFlags, s_Flags)[1]
+			if s_Hit ~= nil then
+				local s_Spot = DebugBridge.Vec(s_Hit.position)
+				s_Spot[4] = s_Hit.rigidBody ~= nil and s_Hit.rigidBody.typeInfo.name == 'BreakablePhysicsEntity' and 1 or 0
+				s_Result[#s_Result + 1] = s_Spot
+			end
+		end
+	end
+	return s_Result
+end
+
 ---@param p_Bot Bot
 ---@param p_Tour MeshTourState
 ---@param p_Kind string
@@ -200,7 +238,8 @@ function MeshTour:_Fail(p_Bot, p_Tour, p_Kind, p_Target)
 	self._Failed[#self._Failed + 1] = { p_Tour.Points[p_Tour.Index] - 1, s_Next - 1, p_Kind, p_Bot.m_Id,
 		DebugBridge.Round(SharedUtils:GetTime() - self._Started, 1),
 		s_Soldier ~= nil and DebugBridge.Vec(s_Soldier.worldTransform.trans) or nil,
-		s_Soldier ~= nil and p_Target ~= nil and DebugBridge.Vec(p_Target) or nil }
+		s_Soldier ~= nil and p_Target ~= nil and DebugBridge.Vec(p_Target) or nil,
+		s_Soldier ~= nil and p_Target ~= nil and _InTheWay(s_Soldier.worldTransform.trans, p_Target) or nil }
 	p_Tour.Index = p_Tour.Index + 1
 end
 

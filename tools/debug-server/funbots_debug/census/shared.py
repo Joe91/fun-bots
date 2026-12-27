@@ -34,6 +34,8 @@ LOST_HEIGHT = 2.0         # ...and on this height.
 WAY_END = 6.0             # Metres from the end of a proven connection to a point of the mesh that takes it, at most.
 SPAWN_SIGHT = 8.0        # Metres from a spawn to a point a straight line away, else it gets its own (_shut_spawns).
 WAY_AROUND = 20.0         # Metres the way in the mesh of a mode may be longer than a proven connection between two points.
+OBSTACLE_RADIUS = 0.35    # Metres around the spot rays hit from a stuck bot: no ground.
+OBSTACLE_HEIGHT = 0.8     # Its y is the one of the feet of the bot.
 IN_MODE_HEIGHT = 1.0    # The line of a connection may be this far above or below the ground of the mode.
 
 
@@ -256,6 +258,46 @@ class _Mode:
         self.arena = nz.is_arena(self.areas)
 
 
+def put_obstacles(grid: nz._Merged, obstacles: list) -> int:
+    """Takes the ground right at each obstacle out of the grid: the connections lead around it, through the same door if
+    there is room. Returns the number of cells."""
+    reach = math.ceil(OBSTACLE_RADIUS / grid.step)
+    gone = set()
+    for x, y, z in obstacles:
+        row, column = grid.cell_of(x, z)
+        for i in range(-reach, reach + 1):
+            for j in range(-reach, reach + 1):
+                for key in grid.by_cell.get((row + i, column + j), ()):
+                    here = grid.pos(key)
+                    if abs(here[1] - y) <= OBSTACLE_HEIGHT and math.hypot(here[0] - x, here[2] - z) <= OBSTACLE_RADIUS:
+                        gone.add(key)
+    for key in gone:
+        for other in grid.links.pop(key, ()):
+            if other in grid.links:
+                grid.links[other] = [link for link in grid.links[other] if link != key]
+        grid.by_cell[key[0], key[1]] = [other for other in grid.by_cell[key[0], key[1]] if other != key]
+        del grid.surfaces[key]
+        grid.groups.pop(key, None)
+    for key, links in grid.links.items():
+        if any(link in gone for link in links):
+            grid.links[key] = [link for link in links if link not in gone]
+    if gone and getattr(grid, "closed", None):
+        grid.closed = [pair for pair in grid.closed if not gone & set(pair)]
+    return len(gone)
+
+
+def hits_obstacle(way: list, obstacles: list) -> bool:
+    """Whether the line of a proven way leads right through an obstacle."""
+    for (x1, y1, z1, *_), (x2, y2, z2, *_) in zip(way, way[1:]):
+        square = (x2 - x1) ** 2 + (z2 - z1) ** 2
+        for x, y, z in obstacles:
+            share = max(0.0, min(1.0, ((x - x1) * (x2 - x1) + (z - z1) * (z2 - z1)) / square)) if square else 0.0
+            if math.hypot(x1 + (x2 - x1) * share - x, z1 + (z2 - z1) * share - z) <= OBSTACLE_RADIUS \
+                    and abs(y1 + (y2 - y1) * share - y) <= OBSTACLE_HEIGHT:
+                return True
+    return False
+
+
 def lost_ground(before: dict, after: dict) -> list[list[float]]:
     """The points of the mesh from before (whole, load()) the new one has no way close to, with their neighbours. The rays
     of the game found the connections there free; between points a metre or two beside they may hit a railing (MP_018
@@ -307,11 +349,12 @@ class Shared:
     """The mesh of a level from the censuses of its modes: {name of the mode's mesh: (census, waypoints to attach)}."""
 
     def __init__(self, level: str, modes: dict[str, tuple[dict, dict | None]], keep_corners: list | None = None,
-                 proven: dict[str, list] | None = None, grid: nz._Merged | None = None, ways: dict[str, list] | None = None
-                 ) -> None:
+                 proven: dict[str, list] | None = None, grid: nz._Merged | None = None, ways: dict[str, list] | None = None,
+                 obstacles: list | None = None) -> None:
         """proven: positions per mode that get a point as they are (lost_ground). grid: the ground of all modes measured
         at once (level.Ground), else the censuses of the modes on one lattice. ways: proven connections per mode
-        (mesh_ways), taken where the mesh of the mode has no way or a long one around; the ones in use are in used_ways."""
+        (mesh_ways), taken where the mesh of the mode has no way or a long one around; the ones in use are in used_ways.
+        obstacles: where bots got stuck at something the census missed (put_obstacles)."""
         self.level = level
         self.keep_corners = keep_corners
         self.proven = proven or {}
@@ -321,6 +364,9 @@ class Shared:
                       for number, (name, (census, attach)) in enumerate(sorted(modes.items()))}
         areas = [(area, mode.bit) for mode in self.modes.values() for area in mode.areas]
         self.grid = grid or nz._Merged([area for area, _ in areas], [bit for _, bit in areas])
+        if obstacles:
+            put_obstacles(self.grid, obstacles)
+            self.ways = {name: [way for way in found if not hits_obstacle(way, obstacles)] for name, found in self.ways.items()}
         self.clearance = nz._clearance(self.grid)
         self.walls = self._closed_gaps()
         self.views = {}

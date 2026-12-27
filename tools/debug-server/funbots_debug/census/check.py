@@ -84,6 +84,15 @@ OVERRIDES = Path(__file__).with_name("check_overrides.json")
 FINDINGS = ("blockedEdges", "blockedCentered", "blockedTraces", "blockedJunctions", "lowPoints", "insidePoints", "oneWay")
 
 
+def obstacles(level: str) -> list[list[float]]:
+    """Where bots got stuck at something the census didn't see (census tour --learn), for all modes of the level."""
+    try:
+        overrides = json.loads(OVERRIDES.read_text(encoding="utf-8")).get("maps") or {}
+    except (OSError, ValueError):
+        return []
+    return ((overrides.get(level) or {}).get("add") or {}).get("obstacles") or []
+
+
 def apply_overrides(name: str, checks: dict | None, overrides: dict | None = None) -> dict | None:
     """The findings set by hand for the level (check_overrides.json): 'add' entries are blocked, 'remove' entries are
     not, whatever the rays found. A new check of the level writes its file anew, these stay."""

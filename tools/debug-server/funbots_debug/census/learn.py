@@ -635,7 +635,7 @@ def write(name: str, found: dict[str, list], note: str, file: Path = OVERRIDES) 
     level = data.setdefault("maps", {}).setdefault(name, {})
     count = 0
     for what, key, source in (("add", "blockedEdges", "blockedEdges"), ("add", "blockedTraces", "blockedTraces"),
-                              ("add", "oneWay", "oneWay"), ("remove", "blockedEdges", "free")):
+                              ("add", "oneWay", "oneWay"), ("add", "obstacles", "obstacles"), ("remove", "blockedEdges", "free")):
         for entry, _ in found.get(source) or []:
             known = level.setdefault(what, {}).setdefault(key, [])
             if not _same_way(entry, known):
@@ -648,7 +648,7 @@ def write(name: str, found: dict[str, list], note: str, file: Path = OVERRIDES) 
     if count:
         level["why"] = (level["why"] + " " if level.get("why") else "") + note
         text = json.dumps(data, indent=1, ensure_ascii=False)
-        # One entry (six numbers) per line.
-        text = re.sub(r"\[\s+(-?[\d.]+(?:,\s+-?[\d.]+){5})\s+\]", lambda m: "[" + re.sub(r"\s+", " ", m[1]) + "]", text)
+        # One entry (six numbers, or a position) per line.
+        text = re.sub(r"\[\s+(-?[\d.]+(?:,\s+-?[\d.]+){2,5})\s+\]", lambda m: "[" + re.sub(r"\s+", " ", m[1]) + "]", text)
         file.write_text(text + "\n", encoding="utf-8")
     return count

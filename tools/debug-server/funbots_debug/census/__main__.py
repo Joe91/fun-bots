@@ -929,9 +929,10 @@ def command_shared(options) -> int:
             if kept.is_file() and not options.fresh else {}
         # Its proven connections, then the ones of the mesh from before (only used where the new mesh has a long way around).
         kept_ways = proven.pop("ways", {})
+        obstacles = check.obstacles(level)
         ways = {name: kept_ways.get(name, []) + (shared.mesh_ways(before[name]) if name in before else []) for name in names}
         while True:
-            made = shared.Shared(level, modes, corners, proven, grid, ways)
+            made = shared.Shared(level, modes, corners, proven, grid, ways, obstacles)
             base = made.base()
             print(f"{level}: {len(base['points'])} points and {len(base['edges'])} connections for {len(names)} modes, "
                   f"{time.time() - started:.0f} s")

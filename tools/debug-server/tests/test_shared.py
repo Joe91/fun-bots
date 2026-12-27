@@ -216,5 +216,13 @@ class LostGround(unittest.TestCase):
         self.assertEqual(shared.lost_ground(before, before), [])
 
 
+
+class ObstacleTest(unittest.TestCase):
+    def test_line_of_a_way(self):
+        way = [[0, 0, 0], [10, 0, 0], [10, 0, 10]]
+        self.assertTrue(shared.hits_obstacle(way, [[5, 0.1, 0.2]]))
+        self.assertFalse(shared.hits_obstacle(way, [[5, 0.1, 1.0], [5, 3.0, 0.0]]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -48,6 +48,16 @@ class TourTest(unittest.TestCase):
         down = [[0, 1, 10.0, [], 0, [], 1], *EDGES[1:]]
         self.assertEqual(tour.suspects(Server(), {"points": POINTS, "edges": down}), [[0, 1]])
 
+    def test_what_stands_in_the_way(self):
+        def fail(a, b, spots, up=0.0):
+            return [a, b, "stuck", 1, 5, [5, 0, 0], [10, up, 0], spots]
+        mesh = {"points": POINTS, "edges": EDGES}
+        runs = [{"failed": [fail(0, 1, [[5.4, 0.8, 0.1, 0]]), fail(1, 2, [[5.4, 0.8, 0.1, 1]]), fail(2, 3, [[7, 1, 7, 0]], 2.0)]}] * 3
+        breakable, solid = tour.causes(mesh, runs, [])
+        self.assertEqual((breakable, solid), ({(1, 2)}, [[[5.4, 0, 0.1], [3]]]))
+        self.assertEqual(tour.causes(mesh, runs, [[5.5, 0, 0.1]])[1], [])
+        self.assertEqual(tour.causes(mesh, runs[:1], [])[1], [])
+
     def test_dead_end_behind_a_wall(self):
         network = {"points": POINTS + [[20, 0, 0]], "edges": EDGES + [[1, 4, 10.0]]}
         stay = [POINTS[1] + [20, 0, 0], [6, 0, 6, 0]]
