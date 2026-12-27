@@ -31,6 +31,7 @@ SEND = 2500             # Points in one command.
 MAX_SECONDS = 1500.0
 WALK_WEIGHT = 2         # A walk counts as this many tries of a round for learn.judge: every walk is the same, two failures of
                         # three are no accident.
+DEAD_END = 6            # Points behind a connection nobody ever got past: a dead end, out of the mesh with it.
 WALK_SPEED = 3.0        # m/s, below it a connection counts as slow.
 
 
@@ -103,6 +104,32 @@ def tries(mesh: dict, runs: list[dict], network: dict) -> SimpleNamespace:
     return result
 
 
+def dead_ends(network: dict, stays: list) -> list:
+    """Of the connections without another way ("only" of learn.judge) the ones nobody got past in either direction with at
+    most DEAD_END points behind them."""
+    number = {tuple(point[:3]): index for index, point in enumerate(network["points"])}
+    others: dict[int, set[int]] = defaultdict(set)
+    for edge in network["edges"]:
+        others[edge[0]].add(edge[1])
+        others[edge[1]].add(edge[0])
+    result = []
+    for entry, numbers in stays:
+        if numbers[1] or numbers[3] or not numbers[0] or not numbers[2]:
+            continue
+        ends = number[tuple(entry[:3])], number[tuple(entry[3:])]
+        for start, behind in (ends, ends[::-1]):
+            part, todo = {start}, [start]
+            while todo and len(part) <= DEAD_END:
+                here = todo.pop()
+                found = {other for other in others[here] if (here, other) != (start, behind)} - part
+                part |= found
+                todo += found
+            if len(part) <= DEAD_END and behind not in part:
+                result.append([entry, numbers])
+                break
+    return result
+
+
 def learn_walks(level: str, mode: str, navzones: Path, files: list[Path]) -> None:
     mesh = shared.load(navzones / f"{level}_{mode}.json")
     runs = [json.loads(file.read_text()) for file in files]
@@ -111,6 +138,9 @@ def learn_walks(level: str, mode: str, navzones: Path, files: list[Path]) -> Non
             continue
         network = shared.load(file)
         found = learn.judge(network, tries(mesh, runs, network))
+        dead = dead_ends(network, found["only"])
+        found["blockedEdges"] += dead
+        found["only"] = [stay for stay in found["only"] if stay not in dead]
         count = learn.write(file.stem, found, f"Walking test on {mode}, {len(runs)} times.")
         print(f"{file.stem}: {len(found['blockedEdges']) + len(found['blockedTraces'])} left out, "
               f"{len(found['oneWay'])} one way only, {len(found['only'])} without another way stay, {count} new")

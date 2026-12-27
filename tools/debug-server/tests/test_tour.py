@@ -38,6 +38,14 @@ class TourTest(unittest.TestCase):
         self.assertEqual([entry for entry, _ in found["blockedEdges"]], [POINTS[2] + POINTS[0]])
         self.assertEqual([entry for entry, _ in found["oneWay"]], [POINTS[2] + POINTS[3]])
 
+    def test_dead_end_behind_a_wall(self):
+        network = {"points": POINTS + [[20, 0, 0]], "edges": EDGES + [[1, 4, 10.0]]}
+        stay = [POINTS[1] + [20, 0, 0], [6, 0, 6, 0]]
+        self.assertEqual(tour.dead_ends(network, [stay]), [stay])
+        self.assertEqual(tour.dead_ends(network, [[stay[0], [6, 0, 0, 6]]]), [])
+        # There is another way: not a dead end.
+        self.assertEqual(tour.dead_ends(network, [[POINTS[0] + POINTS[1], [6, 0, 6, 0]]]), [])
+
 
 if __name__ == "__main__":
     unittest.main()
