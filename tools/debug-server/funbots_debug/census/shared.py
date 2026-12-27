@@ -32,6 +32,7 @@ TILE = 40.0             # Metres: points of the same modes are sorted by such ti
 LOST_RANGE = 4.0          # Ground of the mesh from before is lost without a way of the new one this close...
 LOST_HEIGHT = 2.0         # ...and on this height.
 WAY_END = 6.0             # Metres from the end of a proven connection to a point of the mesh that takes it, at most.
+SPAWN_SIGHT = 8.0        # Metres from a spawn to a point a straight line away, else it gets its own (_shut_spawns).
 WAY_AROUND = 20.0         # Metres the way in the mesh of a mode may be longer than a proven connection between two points.
 IN_MODE_HEIGHT = 1.0    # The line of a connection may be this far above or below the ground of the mode.
 
@@ -373,6 +374,9 @@ class Shared:
             first = self._path_ends(own, first)
         parts = nz._components(self.grid, surfaces)
         points = nz._place_points(self.grid, surfaces, self.clearance, parts, profile, first)
+        shut = self._shut_spawns(own, points) if anchors else []
+        if shut:
+            points = nz._place_points(self.grid, surfaces, self.clearance, parts, profile, first + shut)
         # Sorted by the modes that have them, then by place: the section of a mode is a few runs.
         masks = [sum(self.modes[name].bit for name, ground in own.items() if key in ground) for key in points]
 
@@ -392,6 +396,28 @@ class Shared:
         owner, distance = nz._regions(self.grid, points, self.clearance, surfaces, profile)
         edges, centered = nz._connect(self.grid, self.clearance, surfaces, points, owner, profile, keep_corners)
         return nz._Ground(surfaces, len(parts), points, owner, distance, edges, centered, [], {})
+
+    def _shut_spawns(self, own: dict[str, set], points: list) -> list:
+        """The spawns no point is a straight line away from: a point there as well. A bot goes straight to the closest
+        one, against the pane beside the door of the room (XP2_Skybar: 41 of 58 times stuck in three rounds)."""
+        near: dict[tuple[int, int], list] = defaultdict(list)
+        for key in points:
+            x, _, z = self.grid.pos(key)
+            near[math.floor(x / SPAWN_SIGHT), math.floor(z / SPAWN_SIGHT)].append(key)
+        result: list = []
+        for mode in self.modes.values():
+            for pos in nz.spawn_positions(mode.census):
+                key = self.views[mode.name].surface_at(pos)
+                if key is None or key not in own[mode.name]:
+                    continue
+                here = self.grid.pos(key)
+                row, column = math.floor(here[0] / SPAWN_SIGHT), math.floor(here[2] / SPAWN_SIGHT)
+                others = [other for i in (-1, 0, 1) for j in (-1, 0, 1) for other in near[row + i, column + j]]
+                if any(math.dist(here, self.grid.pos(other)) <= SPAWN_SIGHT and (key == other or nz._straight(
+                        self.grid, self.clearance, key, other, nz.SOLDIER, own[mode.name])) for other in others + result):
+                    continue
+                result.append(nz._roomier(self.grid, own[mode.name], self.clearance, key))
+        return result
 
     def _path_ends(self, own: dict[str, set], first: list) -> list:
         """Also a point where each trimmed foot path begins and ends. The path is there because the mesh doesn't lead on:
