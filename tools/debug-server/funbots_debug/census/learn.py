@@ -635,7 +635,8 @@ def write(name: str, found: dict[str, list], note: str, file: Path = OVERRIDES) 
     level = data.setdefault("maps", {}).setdefault(name, {})
     count = 0
     for what, key, source in (("add", "blockedEdges", "blockedEdges"), ("add", "blockedTraces", "blockedTraces"),
-                              ("add", "oneWay", "oneWay"), ("add", "obstacles", "obstacles"), ("remove", "blockedEdges", "free")):
+                              ("add", "oneWay", "oneWay"), ("add", "obstacles", "obstacles"), ("add", "frames", "frames"),
+                              ("remove", "blockedEdges", "free")):
         for entry, _ in found.get(source) or []:
             known = level.setdefault(what, {}).setdefault(key, [])
             if not _same_way(entry, known):

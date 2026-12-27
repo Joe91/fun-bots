@@ -23,7 +23,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import shared
+from . import check, shared
 
 FITS = Path(__file__).with_name("fits")
 
@@ -34,6 +34,7 @@ RANGE = 1.5             # Metres beside the line the fine map covers.
 ROWS = 0.1              # Metres between its rays...
 RAY = 0.5               # ...and their length: short, they follow the ground.
 CELL = 0.05
+FRAME = 2               # Cells around a spot of a frame that belong to it.
 GROUND = 0.1            # Metres between the rays down to the ground.
 CLIMB = 0.3             # Ground this much higher than right beside it: a sill, a low crate. Bots don't walk up there.
 DROP = 0.6              # No ground this far below the line: not there.
@@ -164,7 +165,8 @@ class FineMap:
             if not breakable or cell not in self.taken:
                 self.taken[cell] = 2 if breakable else 1
 
-    def measure(self, cast) -> None:
+    def measure(self, cast, frames: list | None = None) -> None:
+        """frames: what stays of breakable things, solid."""
         jobs = [(segment, height) for segment in self.segments() for height in HEIGHTS]
 
         def ray(segment: tuple, height: float, back: bool) -> list[float]:
@@ -190,6 +192,12 @@ class FineMap:
                     self.mark(segment, start, start, soft)
                 if end is not None:
                     self.mark(segment, end, end, soft_back)
+        for x, y, z in frames or []:
+            row, column = self.cell(x, z)
+            for i in range(-FRAME, FRAME + 1):
+                for j in range(-FRAME, FRAME + 1):
+                    if self.taken.get((row + i, column + j)) == 2 and abs(self.on_line(x, z)[1] - y) < 1.0:
+                        self.taken[row + i, column + j] = 1
         down, cells = [], []
         for i in range(round(self.wide / GROUND) + 1):
             for j in range(round(self.deep / GROUND) + 1):
@@ -301,10 +309,10 @@ class FineMap:
         return result
 
 
-def fit_line(line: list, cast) -> tuple[str, list | None, float, float]:
+def fit_line(line: list, cast, frames: list | None = None) -> tuple[str, list | None, float, float]:
     """What became of the connection ("fine", "better", "closed"), its new corners, its least room before and after."""
     fine = FineMap(line)
-    fine.measure(cast)
+    fine.measure(cast, frames)
     fine.prepare()
     cost, room = fine.line_cost(line)
     way = fine.way()
@@ -378,6 +386,7 @@ def main() -> int:
         tools.switch_level(server, options.level, options.mode, True)
         time.sleep(4)
         tools.kill_bots(server, options.mode)
+        frames = check.obstacles(options.level, "frames")
         started, cast, found = time.monotonic(), Rays(server), {}
         chosen, measured = tight(mesh, cast), 0
         for index in chosen:
@@ -387,7 +396,7 @@ def main() -> int:
             if known and line[1:-1] in known:
                 continue
             measured += 1
-            what, new, room, after = fit_line(line, cast)
+            what, new, room, after = fit_line(line, cast, frames)
             found.setdefault(what, []).append((edge[0], edge[1], round(room, 2), round(after, 2)))
             lines[key_of(line[0], line[-1])] = (line[1:-1], new)
             if measured % 100 == 0:

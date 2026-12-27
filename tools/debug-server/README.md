@@ -691,11 +691,30 @@ python -m funbots_debug.census.tour XP2_Office Domination0 --learn walk1.json wa
 python -m funbots_debug.census shared XP2_Office --write
 ```
 
-- `--learn`: what most of the walks failed on goes into `check_overrides.json` for all modes of the level, as with
-  `census learn`: blocked, or one way only where the other way works. A connection without another way stays, unless nobody
-  got past in either direction and only a dead end of a few points lies behind it. Then build and walk again: two times are enough
-  (XP2 maps: 45 failures per walk before, 8 after).
+- `--learn`: first what the stuck bots stood in front of (rays from them) goes into `check_overrides.json` as an *obstacle*: the
+  next build takes the ground 0.45 m around it away and leads the way past it. Only a connection bots still fail on with that
+  known is left out, or one way only where the other way works. Always kept: connections through things that break, ones
+  without another way (unless only a dead end of a few points nobody ever got to lies behind), and ones right past an obstacle
+  that were walked every time (`census/walked/<Level>.json`).
+- Then build and walk again, two rounds are enough. Failures per walk with the released mesh and after: the four XP2 maps 55 and
+  13 to 15 of about 4,800, MP_Subway Rush 25 and 15 (one round) of 7,471.
+- `--suspects`, for large maps: rays first, bots only walk the tenth of the way where something stands beside the line.
 - `--only 18-51,250-236` walks only these connections. Every walk starts the level again: what bots broke is whole.
+
+### Exact ways through narrow places
+
+The ground of the census has cells of half a metre, a door is hardly wider than a soldier. `census/fit.py` finds the places with
+less than 0.5 m of room beside a connection and makes a map of them with cells of 5 cm from short rays (a few minutes on a small
+map, ten on a large one). The way goes over it again, in the middle of doors and gaps. Panes count as open but dearer.
+
+```
+python -m funbots_debug.census shared XP2_Office --write
+python -m funbots_debug.census.fit XP2_Office Domination0 --server http://127.0.0.1:8766
+python -m funbots_debug.census shared XP2_Office --write      # puts the lines of census/fits/<Level>.json in
+```
+
+A soldier needs **0.4 m to each side**: bots that got stuck stood 0.39 to 0.42 m from what held them. Connections it finds no way
+for ("closed") stay and are listed. After another build only the connections with a new line are measured again.
 
 ### Recording missing ways with a bot
 

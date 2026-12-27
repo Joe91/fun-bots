@@ -30,7 +30,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from . import __main__ as tools
-from . import check, learn, shared
+from . import check, fit, learn, shared
 
 PIECES_PER_BOT = 3
 SEND = 2500             # Points in one command.
@@ -178,9 +178,10 @@ def dead_ends(network: dict, stays: list) -> list:
     return result
 
 
-def causes(mesh: dict, runs: list[dict], known: list) -> tuple[set, list]:
+def causes(mesh: dict, runs: list[dict], known: list) -> tuple[set, list, list]:
     """Of the connections at least two walks failed on in the same direction: the ones something breakable stands in (a way
-    all the same, the bots have to break it), and the obstacles in the others the census missed: [position, [fails]].
+    all the same, the bots have to break it), the obstacles in the others the census missed: [position, [fails]], and what
+    stays of the breakable things (their frames) in the same form.
     With the obstacles known already in the build and still no way past, the connection itself is wrong."""
     edges = {(min(edge[0], edge[1]), max(edge[0], edge[1])): edge for edge in mesh["edges"]}
     found: dict[tuple[int, int], dict[int, list]] = defaultdict(dict)
@@ -188,13 +189,18 @@ def causes(mesh: dict, runs: list[dict], known: list) -> tuple[set, list]:
         for fail in run["failed"]:
             if fail[2] == "stuck" and len(fail) > 7 and fail[5] and fail[6]:
                 found[fail[0], fail[1]][number] = fail
-    breakable, solid = set(), []
+    breakable, solid, frames = set(), [], []
     for (first, second), fails in sorted(found.items()):
         if len(fails) < 2:
             continue
         pair = min(first, second), max(first, second)
         if any(spot[3] for fail in fails.values() for spot in fail[7]):
             breakable.add(pair)
+            for fail in fails.values():
+                for x, _, z, kind in fail[7]:
+                    spot = [round(x, 1), round(fail[5][1], 1), round(z, 1)]
+                    if kind == 2 and not any(math.dist(spot, other) < 0.1 for other, _ in frames):
+                        frames.append([spot, [len(fails)]])
             continue
         edge = edges.get(pair)
         # Along waypoints the way isn't made from the ground of the census.
@@ -208,7 +214,7 @@ def causes(mesh: dict, runs: list[dict], known: list) -> tuple[set, list]:
                 spot = [round(x, 1), round(position[1], 1), round(z, 1)]
                 if not any(math.dist(spot, other) < OBSTACLE_SAME for other in [*known, *(entry for entry, _ in solid)]):
                     solid.append([spot, [len(fails)]])
-    return breakable, solid
+    return breakable, solid, frames
 
 
 def walked_ways(mesh: dict, runs: list[dict], obstacles: list, known: list) -> list:
@@ -234,10 +240,16 @@ def learn_walks(level: str, mode: str, navzones: Path, files: list[Path]) -> Non
     mesh = shared.load(navzones / f"{level}_{mode}.json")
     runs = [json.loads(file.read_text()) for file in files]
     note = f"Walking test on {mode}, {len(runs)} times."
-    breakable, solid = causes(mesh, runs, check.obstacles(level))
+    breakable, solid, frames = causes(mesh, runs, check.obstacles(level))
     ends = [[mesh["points"][point][:3] for point in pair] for pair in breakable]
-    count = learn.write(level, {"obstacles": solid}, note)
-    print(f"{level}: {len(breakable)} connections through breakable things stay, {count} obstacles new")
+    count = learn.write(level, {"obstacles": solid, "frames": frames}, note)
+    # Lines through a frame are measured again.
+    lines = fit.load(level)
+    new = {ends: line for ends, line in lines.items() if not frames or not shared.hits_obstacle(
+        [ends[:3], *(line[0] if line[1] is None else line[1]), ends[3:]], [spot for spot, _ in frames])}
+    if len(new) < len(lines):
+        fit.save(level, new)
+    print(f"{level}: {len(breakable)} connections through breakable things stay, {count} obstacles and frames new")
     for first, second in ends:
         print("  breakable:", first, second)
 

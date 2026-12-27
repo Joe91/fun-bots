@@ -3688,10 +3688,12 @@
      [-183.0, 61.03, -579.5, -184.5, 59.9, -575.0],
      [-116.0, 58.55, -159.5, -115.5, 59.3, -166.0],
      [-206.0, 64.43, -501.5, -201.5, 64.43, -502.5],
-     [-190.5, 63.35, -609.0, -196.0, 63.07, -608.5]
+     [-190.5, 63.35, -609.0, -196.0, 63.07, -608.5],
+     [-198.5, 64.63, -616.0, -202.5, 64.63, -621.5],
+     [-190.0, 61.62, -329.0, -193.5, 59.28, -332.5]
     ]
    },
-   "why": "census learn, 2026-12-24: 2 rounds. census learn, 2026-12-24: 2 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 236 rounds. Walking test on RushLarge0, 3 times.",
+   "why": "census learn, 2026-12-24: 2 rounds. census learn, 2026-12-24: 2 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 236 rounds. Walking test on RushLarge0, 3 times. Walking test on RushLarge0, 3 times.",
    "remove": {
     "blockedEdges": [
      [-174.5, 59.9, -574.0, -178.0, 60.95, -579.0],
@@ -8975,7 +8977,7 @@
      [-199.5, 59.9, -577.5, -188.0, 59.9, -575.0]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 1 rounds. census learn --level, 2026-12-26: 236 rounds. Walking test on RushLarge0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 1 rounds. census learn --level, 2026-12-26: 236 rounds. Walking test on RushLarge0, 3 times. Walking test on RushLarge0, 3 times.",
    "add": {
     "blockedEdges": [
      [-183.0, 64.63, -389.5, -183.0, 64.63, -382.0],
@@ -8985,7 +8987,8 @@
     "oneWay": [
      [-218.5, 60.91, -611.0, -223.0, 61.4, -609.0],
      [-190.5, 63.35, -609.0, -196.0, 63.07, -608.5],
-     [-190.5, 62.13, -582.0, -183.0, 61.03, -579.5]
+     [-190.5, 62.13, -582.0, -183.0, 61.03, -579.5],
+     [-198.5, 64.63, -616.0, -202.5, 64.63, -621.5]
     ]
    }
   },
@@ -9009,7 +9012,9 @@
      [-218.5, 62.13, -581.0, -216.5, 59.9, -575.5],
      [-169.5, 62.13, -581.0, -173.0, 60.06, -576.0],
      [-190.5, 62.13, -582.0, -183.0, 61.03, -579.5],
-     [-47.5, 66.24, -8.5, -49.5, 69.06, -4.5]
+     [-47.5, 66.24, -8.5, -49.5, 69.06, -4.5],
+     [-198.5, 64.63, -616.0, -202.5, 64.63, -621.5],
+     [-190.0, 61.62, -329.0, -193.5, 59.28, -332.5]
     ],
     "blockedEdges": [
      [-117.0, 68.33, -115.5, -115.5, 68.33, -110.5],
@@ -9025,6 +9030,9 @@
      [-117.0, 68.33, -115.5, -118.5, 70.11, -119.0],
      [-199.5, 59.27, -407.0, -198.5, 64.31, -418.5],
      [-88.5, 67.02, -135.0, -82.0, 70.35, -134.5],
+     [-117.0, 68.33, -115.5, -117.5, 65.34, -117.0]
+    ],
+    "blockedTraces": [
      [-117.0, 68.33, -115.5, -117.5, 65.34, -117.0]
     ]
    },
@@ -9128,7 +9136,7 @@
      [-171.0, 65.13, -519.0, -171.0, 64.43, -515.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn, 2026-12-26: 2 rounds. census learn --level, 2026-12-26: 236 rounds. Walking test on RushLarge0, 3 times."
+   "why": "census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn, 2026-12-26: 2 rounds. census learn --level, 2026-12-26: 236 rounds. Walking test on RushLarge0, 3 times. Walking test on RushLarge0, 3 times."
   },
   "MP_Subway_SquadDeathMatch0": {
    "add": {
@@ -9156,14 +9164,15 @@
      [-205.5, 65.03, -525.5, -209.5, 65.03, -528.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 2 rounds. census learn --level, 2026-12-26: 236 rounds. Walking test on RushLarge0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 2 rounds. census learn --level, 2026-12-26: 236 rounds. Walking test on RushLarge0, 3 times. Walking test on RushLarge0, 3 times.",
    "add": {
     "blockedEdges": [
      [-167.5, 60.06, -563.0, -167.5, 60.06, -558.0]
     ],
     "oneWay": [
      [-171.0, 59.25, -331.0, -171.5, 59.25, -336.5],
-     [-190.5, 63.35, -609.0, -196.0, 63.07, -608.5]
+     [-190.5, 63.35, -609.0, -196.0, 63.07, -608.5],
+     [-190.0, 61.62, -329.0, -193.5, 59.28, -332.5]
     ]
    }
   },
@@ -10202,10 +10211,14 @@
      [-203.8, 64.6, -434.3],
      [-181.0, 64.6, -434.2],
      [-180.7, 64.6, -434.2],
-     [-181.3, 64.6, -434.3]
+     [-181.3, 64.6, -434.3],
+     [-197.6, 64.6, -617.4],
+     [-197.9, 64.6, -617.4],
+     [-193.5, 63.7, -611.2],
+     [-193.5, 63.7, -610.9]
     ]
    },
-   "why": "Walking test on RushLarge0, 3 times."
+   "why": "Walking test on RushLarge0, 3 times. Walking test on RushLarge0, 3 times."
   }
  }
 }

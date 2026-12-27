@@ -107,6 +107,9 @@ local BREACH_STILL_THERE = 1.6    -- After a breach, from where the bot shot (th
 
 -- Breaches at the spots of walls in this level, by all bots (_TryBreach): { Position, Count }.
 local s_BreachSpots = {}
+-- What was still there after the tries at it (the frame of a pane): positions (Bot.StaysAt).
+local s_BreachLeft = {}
+local BREACH_LEFT_SIZE = 0.3        -- Metres (flat) around one.
 local BREACH_AIM = 0.15           -- Radians off the wall at most: then it fires.
 local BREACH_EYE = 1.5            -- Metres above the feet the bot shoots from.
 
@@ -757,9 +760,24 @@ function Bot.BreaksAt(p_Position)
 	return true
 end
 
+---Whether bots tried to break the part of something at the position and it stayed (walking test).
+---@param p_Position Vec3
+---@return boolean
+function Bot.StaysAt(p_Position)
+	for _, l_Left in ipairs(s_BreachLeft) do
+		local s_DeltaX, s_DeltaZ = l_Left.x - p_Position.x, l_Left.z - p_Position.z
+		if s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ <= BREACH_LEFT_SIZE * BREACH_LEFT_SIZE
+			and math.abs(l_Left.y - p_Position.y) <= 2.0 then
+			return true
+		end
+	end
+	return false
+end
+
 ---The level starts again, everything is whole: forget what didn't break.
 function Bot.ForgetBreaches()
 	s_BreachSpots = {}
+	s_BreachLeft = {}
 end
 
 ---Starts a breach if something that can be shot away blocks the way towards the target, right in front of the bot.
@@ -854,6 +872,9 @@ function Bot:_UpdateBreach(p_DeltaTime)
 		-- Nothing of it broke (BreaksAt).
 		if s_Done then
 			s_Breach.Spot.Whole = not s_Breach.Opened and s_Aim ~= nil and s_Breach.Spot.Whole ~= false
+			if s_Aim ~= nil and s_Aim:Distance(s_Breach.Position) <= BREACH_PART_SIZE and not Bot.StaysAt(s_Aim) then
+				s_BreachLeft[#s_BreachLeft + 1] = s_Aim
+			end
 		end
 	end
 	if s_Done then

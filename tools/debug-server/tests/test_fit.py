@@ -68,6 +68,12 @@ class FitTest(unittest.TestCase):
         line = [LINE[0], *(corners or []), LINE[1]]
         self.assertAlmostEqual(crossing(line, 2.0), 0.0, delta=0.3)
 
+    def test_beside_the_frame_of_a_pane(self):
+        # The pane breaks, the post in its middle stays.
+        cast = world((-3, 1.9, -1.2, 2.1, False), (1.2, 1.9, 3, 2.1, False), (-1.2, 1.98, 1.2, 2.02, True))
+        _, corners, _, _ = fit.fit_line(LINE, cast, [[0.0, 0.0, 2.0]])
+        self.assertGreaterEqual(abs(crossing([LINE[0], *corners, LINE[1]], 2.0)), 0.4)
+
     def test_wall_is_reported_and_stays(self):
         what, corners, _, _ = fit.fit_line(LINE, world((-9, 1.9, 9, 2.1, False)))
         self.assertEqual((what, corners), ("closed", None))

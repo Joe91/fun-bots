@@ -197,7 +197,7 @@ class OverridesTest(unittest.TestCase):
         for name, entry in maps.items():
             for part in ("add", "remove"):
                 for key, entries in (entry.get(part) or {}).items():
-                    self.assertIn(key, (*check.FINDINGS, "obstacles"), name)
+                    self.assertIn(key, (*check.FINDINGS, "obstacles", "frames"), name)
                     self.assertTrue(all(len(found) in (3, 6) for found in entries), name)
 
 

@@ -94,13 +94,14 @@ def walked(level: str) -> list[list[list[float]]]:
     return json.loads(file.read_text(encoding="utf-8")) if file.is_file() else []
 
 
-def obstacles(level: str) -> list[list[float]]:
-    """Where bots got stuck at something the census didn't see (census tour --learn), for all modes of the level."""
+def obstacles(level: str, key: str = "obstacles") -> list[list[float]]:
+    """Where bots got stuck at something the census didn't see (census tour --learn), for all modes of the level. "frames":
+    what stays of a pane once it is broken (fit.py leads beside it, the build doesn't know them)."""
     try:
         overrides = json.loads(OVERRIDES.read_text(encoding="utf-8")).get("maps") or {}
     except (OSError, ValueError):
         return []
-    return ((overrides.get(level) or {}).get("add") or {}).get("obstacles") or []
+    return ((overrides.get(level) or {}).get("add") or {}).get(key) or []
 
 
 def apply_overrides(name: str, checks: dict | None, overrides: dict | None = None) -> dict | None:

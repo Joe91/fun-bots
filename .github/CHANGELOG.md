@@ -34,6 +34,8 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
   of them, and what bots learn in one mode helps the others. `mod.db` shrinks from 90 to 73 MB
 * Places where bots got stuck again and again in recorded rounds are out of the meshes of all maps (from about 4,300
   rounds of bots, no player needed)
+* **Doors, gaps and pillars**: on the Close Quarters maps and Metro Rush the ways lead through the middle of narrow places and
+  around things the bots used to get caught on, found by letting them walk every connection of the map
 * **Bots block each other less**: they no longer wait in dead ends at the edge of an MCOM zone or on the landings of stairs, and
   not all in one spot
 * **Bots break glass, glass doors and railings in their way with the knife**, part by part, and only shoot if that fails.

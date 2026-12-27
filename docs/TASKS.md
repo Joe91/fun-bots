@@ -18,11 +18,18 @@ Next, in this order:
 
 1. **Walking test** (`census/tour.py`, README of the debug-server): all bots walk every connection in both directions, the same
    every time. Branch `walk-test`, not merged. State on the Close Quarters maps (XP2_Factory, XP2_Office, XP2_Palace, XP2_Skybar):
-   - 45 connections failed per walk, now about 8 to 12 of 4,800. In 12 rounds each against dev3: stuck 64 against 105 times per
-     10 minutes, blocked by others 43 against 71.
+   - 55 failures per walk with dev3, now 13 to 15 of about 4,800, without leaving valid connections out (a build before had 8 to
+     12, but had dropped passages the bots can use). MP_Subway Rush: 25 before, 15 after one round, of 7,471; one valid way lost.
+   - What brought it: a stuck bot tells what it stands in front of, the next build leads around it. And a soldier needs 0.4 m to
+     each side, not 0.3. Exact lines through doors (`census/fit.py`) add a little (14 instead of 18).
+   - Real rounds, 12 each on the four small maps: stuck 61 against 154 times per 10 minutes, blocked by others 18 against 35,
+     kills equal.
    - [x] One way at drops (304 of them in dev3 are used both ways, on 105 layouts: fixed by the next build of all maps), breaking
      glass with the knife, spawns in closed rooms, failures of the walks into the build
-   - [ ] The larger maps, `--suspects` first (rays pick a tenth of the way, with 23 of the 28 failures on the small maps)
+   - [ ] Frames of panes stay when the glass is gone, some ways lead right through them (XP2_Skybar -30, 15, 4; XP2_Office
+     door -41, 1, -29): report the part that is left, let `fit.py` lead beside it
+   - [ ] Steep steps on recorded paths where a person jumped (most of what is left on Metro)
+   - [ ] The other larger maps
    - [ ] Lines: straight across the map at equal distances, for ground, ways and breakable things the mesh misses (walking its
      connections never meets them). First rays, then bots only where the rays found something
    - [ ] Crowds: groups of 4 to 8 that meet on stairs, in doors and on narrow ways

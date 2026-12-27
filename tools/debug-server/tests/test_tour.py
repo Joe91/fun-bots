@@ -53,8 +53,11 @@ class TourTest(unittest.TestCase):
             return [a, b, "stuck", 1, 5, [5, 0, 0], [10, up, 0], spots]
         mesh = {"points": POINTS, "edges": EDGES}
         runs = [{"failed": [fail(0, 1, [[5.4, 0.8, 0.1, 0]]), fail(1, 2, [[5.4, 0.8, 0.1, 1]]), fail(2, 3, [[7, 1, 7, 0]], 2.0)]}] * 3
-        breakable, solid = tour.causes(mesh, runs, [])
-        self.assertEqual((breakable, solid), ({(1, 2)}, [[[5.4, 0, 0.1], [3]]]))
+        breakable, solid, frames = tour.causes(mesh, runs, [])
+        self.assertEqual((breakable, solid, frames), ({(1, 2)}, [[[5.4, 0, 0.1], [3]]], []))
+        runs = [{"failed": [fail(1, 2, [[5.4, 0.8, 0.1, 2], [5.4, 0.8, 0.5, 1]])]}] * 2
+        self.assertEqual(tour.causes(mesh, runs, []), ({(1, 2)}, [], [[[5.4, 0, 0.1], [2]]]))
+        runs = [{"failed": [fail(0, 1, [[5.4, 0.8, 0.1, 0]])]}] * 3
         self.assertEqual(tour.causes(mesh, runs, [[5.5, 0, 0.1]])[1], [])
         self.assertEqual(tour.causes(mesh, runs[:1], [])[1], [])
 
