@@ -84,17 +84,20 @@ local CROWD_MAX_TIME = 4.0     -- Seconds of stepping aside for one target at mo
 -- The bot shoots at it before it tries anything else. Only materials bullets go through (MfPenetrable: wood, thin
 -- walls, glass): not concrete or rock, nothing happens there.
 local BREACH_RANGE = 3.0          -- Metres towards the target that are checked.
-local BREACH_HEIGHTS = { 0.9, 1.5 } -- Heights of the rays: both blocked, a wall (not a step).
-local BREACH_TIME = 2.5           -- Seconds of shooting at it.
+local BREACH_HEIGHTS = { 0.9, 1.5, 0.4 } -- Heights of the rays: the first two blocked, a wall (not a step).
+local BREACH_SIDES = { 0.0, -0.25, 0.25 } -- Metres beside the middle: a soldier fits through (a pane breaks in parts).
+local BREACH_TIME = 6.0           -- Seconds of shooting at most, it goes on once the way is open.
+local BREACH_PART_TIME = 2.0      -- Seconds at one part of it: then it doesn't break.
+local BREACH_CHECK = 0.25         -- Seconds between two looks whether it is open.
 local BREACH_MAX = 2              -- Breaches on the way to one target...
 local BREACH_SPOT_MAX = 3         -- ...and at one spot of a wall by all bots: it doesn't break (a fence of a
 local BREACH_SPOT_SIZE = 1.5      -- GroupPhysicsEntity, MP_013), nobody shoots at it again. Metres around a spot.
+local BREACH_PART_SIZE = 0.2      -- Metres the hit moves: another part of it.
 local BREACH_STILL_THERE = 0.75   -- After a breach, from where the bot shot (this close), the way is still blocked: it
                                   -- doesn't break, nobody shoots there again (XP3_Shield: one bot 7 times at a fence).
 
 -- Breaches at the spots of walls in this level, by all bots (_TryBreach): { Position, Count }.
 local s_BreachSpots = {}
-local s_BreachLevel = nil
 local BREACH_AIM = 0.15           -- Radians off the wall at most: then it fires.
 local BREACH_EYE = 1.5            -- Metres above the feet the bot shoots from.
 
@@ -640,16 +643,18 @@ end
 ---Something that may be shot away: made to break (doors of glass, panes, crates), or bullets go through it.
 ---@param p_Hit RayCastHit
 ---@return boolean
+---@return boolean made to break
 local function _Breaks(p_Hit)
 	if p_Hit.rigidBody ~= nil and p_Hit.rigidBody.typeInfo.name == 'BreakablePhysicsEntity' then
-		return true
+		return true, true
 	end
 	return p_Hit.material ~= nil and p_Hit.material:Is('MaterialContainerPair')
-		and (MaterialContainerPair(p_Hit.material).flagsAndIndex & MaterialFlags.MfPenetrable) ~= 0
+		and (MaterialContainerPair(p_Hit.material).flagsAndIndex & MaterialFlags.MfPenetrable) ~= 0, false
 end
 
----What blocks the way from p_From towards p_Target within BREACH_RANGE: the spot to shoot at if a wall bullets go
----through (MfPenetrable) does at all BREACH_HEIGHTS, else nil; and whether anything is hit at any of them.
+---What blocks the way from p_From towards p_Target within BREACH_RANGE, as wide as a soldier: the spot to shoot at if
+---it can be shot away (something made to break anywhere, or a wall bullets go through at the first two BREACH_HEIGHTS),
+---else nil; and whether anything is in the way at all.
 ---@param p_From Vec3
 ---@param p_Target Vec3
 ---@return Vec3|nil
@@ -661,27 +666,48 @@ local function _BreachWall(p_From, p_Target)
 	if s_Length < 0.5 then
 		return nil, false
 	end
+	s_DeltaX, s_DeltaZ = s_DeltaX / s_Length, s_DeltaZ / s_Length
 	local s_Range = math.min(BREACH_RANGE, s_Length)
 	local s_Flags = RayCastFlags.DontCheckCharacter | RayCastFlags.DontCheckRagdoll | RayCastFlags.DontCheckWater
 	---@cast s_Flags RayCastFlags
 	---@type MaterialFlags|integer
 	local s_NoMaterialFlags = 0
 	local s_Aim = nil
-	local s_Wall = true
+	local s_Made = false
+	local s_Wall = 0
 	local s_Any = false
-	for _, l_Height in ipairs(BREACH_HEIGHTS) do
-		local s_Start = Vec3(p_From.x, p_From.y + l_Height, p_From.z)
-		local s_End = Vec3(p_From.x + s_DeltaX / s_Length * s_Range, p_From.y + l_Height,
-			p_From.z + s_DeltaZ / s_Length * s_Range)
-		local s_Hit = RaycastManager:CollisionRaycast(s_Start, s_End, 1, s_NoMaterialFlags, s_Flags)[1]
-		s_Any = s_Any or s_Hit ~= nil
-		if s_Hit == nil or not _Breaks(s_Hit) then
-			s_Wall = false
-		elseif s_Aim == nil then
-			s_Aim = s_Hit.position:Clone()
+	for l_Index, l_Height in ipairs(BREACH_HEIGHTS) do
+		for _, l_Side in ipairs(BREACH_SIDES) do
+			local s_X, s_Z = p_From.x - s_DeltaZ * l_Side, p_From.z + s_DeltaX * l_Side
+			local s_Hit = RaycastManager:CollisionRaycast(Vec3(s_X, p_From.y + l_Height, s_Z),
+				Vec3(s_X + s_DeltaX * s_Range, p_From.y + l_Height, s_Z + s_DeltaZ * s_Range),
+				1, s_NoMaterialFlags, s_Flags)[1]
+			if s_Hit ~= nil then
+				local s_Breaks, s_MadeTo = _Breaks(s_Hit)
+				if s_Breaks and (s_Aim == nil or s_MadeTo and not s_Made) then
+					s_Aim = s_Hit.position:Clone()
+					s_Made = s_MadeTo
+				end
+				if l_Side == 0.0 and l_Index <= 2 then
+					if not s_Breaks then
+						return nil, true
+					end
+					s_Wall = s_Wall + 1
+				end
+				-- Low things beside the middle: a step, the frame of a door.
+				s_Any = s_Any or l_Side == 0.0 or s_Breaks
+			end
 		end
 	end
-	return s_Wall and s_Aim or nil, s_Any
+	if s_Made or s_Wall == 2 then
+		return s_Aim, s_Any
+	end
+	return nil, s_Any
+end
+
+---The level starts again, everything is whole: forget what didn't break.
+function Bot.ForgetBreaches()
+	s_BreachSpots = {}
 end
 
 ---Starts a breach if something that can be shot away blocks the way towards the target, right in front of the bot.
@@ -707,11 +733,6 @@ function Bot:_TryBreach(p_Target, p_Key)
 	if s_Aim == nil then
 		return false
 	end
-	local s_Level = SharedUtils:GetLevelName()
-	if s_BreachLevel ~= s_Level then
-		s_BreachLevel = s_Level
-		s_BreachSpots = {}
-	end
 	local s_Spot = nil
 	for _, l_Spot in ipairs(s_BreachSpots) do
 		if l_Spot.Position:Distance(s_Aim) <= BREACH_SPOT_SIZE then
@@ -729,6 +750,7 @@ function Bot:_TryBreach(p_Target, p_Key)
 	s_Spot.Count = s_Spot.Count + 1
 	self._BreachCount = self._BreachCount + 1
 	self._Breach = { Position = s_Aim, Time = BREACH_TIME, Fire = false, Target = p_Target:Clone(), Spot = s_Spot,
+		Check = BREACH_CHECK, PartTime = BREACH_PART_TIME,
 		From = s_Soldier.worldTransform.trans:Clone() }
 	m_Logger:Write(self.m_Player.name .. ' breaches at ' .. tostring(s_Aim))
 	if m_DebugBridge.m_Enabled then
@@ -748,16 +770,33 @@ function Bot:_UpdateBreach(p_DeltaTime)
 		return false
 	end
 	s_Breach.Time = s_Breach.Time - p_DeltaTime
-	if s_Breach.Time <= 0.0 or s_Soldier == nil then
-		self._Breach = nil
+	s_Breach.PartTime = s_Breach.PartTime - p_DeltaTime
+	s_Breach.Check = s_Breach.Check - p_DeltaTime
+	local s_Done = s_Soldier == nil or s_Breach.Time <= 0.0
+	if s_Soldier ~= nil and (s_Done or s_Breach.Check <= 0.0) then
+		s_Breach.Check = BREACH_CHECK
+		-- Shot away a part of it: the next one that is in the way (a pane breaks in parts).
+		local s_Aim, s_Blocked = _BreachWall(s_Soldier.worldTransform.trans, s_Breach.Target)
+		if s_Aim == nil then
+			s_Done = true
+		elseif s_Aim:Distance(s_Breach.Position) > BREACH_PART_SIZE then
+			s_Breach.Position = s_Aim
+			s_Breach.PartTime = BREACH_PART_TIME
+		elseif s_Breach.PartTime <= 0.0 then
+			s_Done = true
+		end
 		-- Not open now (the wall still there, only holes shot into it, something else behind it): it doesn't break,
 		-- nobody shoots at it again. XP5_004: three breaches at the same spot of a wall.
-		if s_Soldier ~= nil and s_Soldier.worldTransform.trans:Distance(s_Breach.From) <= BREACH_STILL_THERE then
-			local _, s_Blocked = _BreachWall(s_Soldier.worldTransform.trans, s_Breach.Target)
-			if s_Blocked then
-				s_Breach.Spot.Count = BREACH_SPOT_MAX
-			end
+		if s_Done and s_Blocked and s_Soldier.worldTransform.trans:Distance(s_Breach.From) <= BREACH_STILL_THERE then
+			s_Breach.Spot.Count = BREACH_SPOT_MAX
 		end
+	end
+	if s_Done then
+		if m_DebugBridge.m_Enabled then
+			m_DebugBridge:Event('breached', { bot = self.m_Id, pos = DebugBridge.Vec(s_Breach.Position),
+				data = { left = s_Breach.Time, failed = s_Breach.Spot.Count >= BREACH_SPOT_MAX } })
+		end
+		self._Breach = nil
 		self:_ResetObstacleSequence()
 		return false
 	end

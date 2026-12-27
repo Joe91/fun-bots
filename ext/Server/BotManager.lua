@@ -86,6 +86,7 @@ end
 
 ---VEXT Shared Level:Destroy Event
 function BotManager:OnLevelDestroy()
+	Bot.ForgetBreaches()
 	m_Logger:Write("destroyLevel")
 
 	self._InitDone = false
