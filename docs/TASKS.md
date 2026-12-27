@@ -2,32 +2,44 @@
 
 What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.md](REVIEW_FINDINGS.md).
 
-## Where we are (2026-12-25)
+## Where we are (2026-12-27)
 
-- Everything is on the branch `tasks`, committed. The last push is `v3.7.0-dev2`; the commits after it (bots back onto their
-  way, open Conquest meshes, straight ways) are only local. The version in the repository already says dev3.
-- Conquest Large: 10 levels are on an open mesh, 6 stay on the old one after comparison, XP1_002 and XP3_Shield are
-  undecided, XP3_Alborz, XP3_Desert and XP3_Valley have no wide scan yet.
+- All 29 maps have one mesh for all their modes (`navzones/shared`), built by the tools alone, nothing set by hand. `dev` is
+  at `v3.7.0-dev3`.
+- Played against the meshes from before (15 map and mode combinations, one to five rounds of 8 minutes each, sum of the averages):
+  stuck 673 against 671 times per 10 minutes, 16.5 against 18.4 MCOMs, 60 against 60 captures. About as good, not better.
+- Metro Rush: stuck 41 and 34 times against 33 and 10, MCOMs 3 and 2 against 3 and 3. Its old mesh probably had corrections
+  made by hand.
+- Five connections on XP3_Alborz, XP3_Shield and XP5_003 are blocked in the game and still in their meshes (found by the last check,
+  not built again).
 - Nothing is half done in the code. Parked branches are listed below.
 
 Next, in this order:
 
-1. Play a round or two yourself on an open Conquest level (MP_018, XP5_002, XP5_003): so far only bots played there, not
-   tested with a real player who watches how they walk.
-2. If it looks good: release dev3 (`dev` to the state of `tasks`, tag `v3.7.0-dev3`, push both; the tag publishes to VUMM).
-   Check before: `DEBUG_BRIDGE` and `USE_SERVER_RAYCASTS` false, no table `FB_Settings` in `mod.db`.
-3. The rest of Conquest Large (list below), then Conquest Small and Assault on open meshes, level by level: scan, build, compare, keep or restore. The commands are in the
-   [README of the debug-server](../tools/debug-server/README.md), "A mesh over open ground". Mind the size of `mod.db`: 91 MB, GitHub refuses files over 100 MB, and an open mesh
-   adds about half a MB (see "Later").
-4. The rest of the list below.
+1. **Walking test** instead of more rounds (rounds of the same version differ by 30 % in how often bots get stuck, a change of
+   10 % takes over 100 of them). No fight, `vu.DesertingAllowed true` (bots may leave the combat area), all bots of a server at
+   once:
+   - Mesh: every connection in both directions, each bot its own route. All 29 maps have 3,000 km of connections. Measured per
+     connection: time, detour, stuck. Same routes for two versions, so they compare one to one.
+   - Lines: straight across the map at equal distances, in two directions, for ground, ways and things that break the mesh misses
+     (it goes round them, so walking its connections never meets them). First rays along the lines (cheap, whole map), then
+     bots only where the rays found something: a free way without a connection, or something bullets go through.
+   - Crowds: groups of 4 to 8 that meet on stairs, in doors and on narrow ways.
+   - A number for how natural it looks: sharp turns, turning back, standing, single file.
+   - Things that break (fences, boards, glass): the census and the check take them for walls, so the mesh goes round them. Whole and
+     broken are two results: test on a fresh level, with the bots shooting at what is in the way (they do that already), and note
+     what opened. What opens every time can become a connection the bots break through. The check has to keep the material
+     of what it hits for that (`MfPenetrable`, `MfClientDestructible`).
+2. Play a round or two yourself on an open level (MP_018, XP5_002, XP5_003): so far only bots played there.
+3. Metro Rush: find what the old mesh did better, as a rule for the tools.
+4. XP5_004 Rush, MCOM 4: bots going up and down meet on stairs 1.5 m wide at (-918, 150, -906).
+5. MP_013 Squad Rush, second stage: bots queue at the railing they jump down from (14, 618, -132) and on the footbridge one
+   soldier wide at (19, 219, 85): 280 to 330 times stuck per 10 minutes. The same places are in the old mesh.
+6. The list below.
 
-The tools for the comparison rounds and the meshes that weren't taken over are only on this computer, in
-`tools/debug-server/census/scratch_tools/2026-12-25` (not in git, start with its README.md).
-
-**One mesh per map** (branch `shared-mesh`, from `tasks`, local): done for MP_018 as a trial, plays like the separate meshes
-(48 rounds and what they showed: see "Done"). Open: whether the other 28 maps follow. A third less mesh data on
-MP_018, all maps would bring `mod.db` from 91 to about 70 MB. Per map: build (5 min, 3 GB of memory, the XP5 maps need
-about three times that: to be reduced first), check every mode, `census learn --free`, build again, comparison rounds.
+To make the meshes better with new rounds: play and record, `census learn --level <Level> recordings.. --write`, `census shared
+<Level> --write`, then `census lint`. The commands are in the [README of the debug-server](../tools/debug-server/README.md). The
+tools for the comparison rounds are only on this computer, in `tools/debug-server/census/scratch_tools/2026-12-25` (not in git).
 
 ## To do
 
@@ -72,11 +84,16 @@ about three times that: to be reduced first), check every mode, `census learn --
 
 ## Later
 
-- `mod.db` out of the normal commits (R1): stays in for now (2026-12-23), `tools/build_mod_db.py` is ready for it. It gets
-  necessary soon: 81 MB on 2026-12-24, 91 MB a day later, 100 MB is the limit of GitHub.
+- `mod.db` out of the normal commits (R1): stays in for now (2026-12-23), `tools/build_mod_db.py` is ready for it. 73 MB
+  on 2026-12-26 (91 MB before the shared meshes), 100 MB is the limit of GitHub.
 
 ## Done
 
+- [x] One mesh per map for all 29 maps (2026-12-26): `mod.db` 73 instead of 90 MB. What made the first builds worse, now rules
+      of the tools: the ground measured once for all modes, gaps in walls only one ray saw, dead ends inside MCOM zones,
+      winding connections judged in the wrong place, and ways that were gone in one mode (B to C on XP2_Factory: half
+      as many captures)
+- [x] `census learn --level`: all rounds of all modes of a map together, on whatever mesh they were played
 - [x] One mesh for all modes of MP_018 (2026-12-25): 9,500 points for 7 modes instead of about 19,700, 1.6 instead of 2.5 MB. The first
       version was worse in Rush: the check called the gangways of the attackers' ship blocked, more bots stranded there. With the
       proven points of the old mesh and `census learn --free` it is even (three pairs, stuck 15/9/6 against 14/14/11, MCOMs

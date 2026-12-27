@@ -30,9 +30,12 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
   pushing on against the pillar or railing it leads around, and after getting out of a vehicle they wait until they are
   on the ground before they choose their way. They went for a slope beside the vehicle before. On the mesh they prefer
   straight ways over ones that wind around obstacles, where that is only a little longer
-* Places where bots got stuck in every round are out of the mesh (Conquest Large, Capture the Flag, several
-  Rush levels, XP2_Factory Domination)
-* MP_018: one navigation mesh for all game modes instead of one for each (a smaller `mod.db`), a trial for the other maps
+* **One navigation mesh per map**: all game modes of a map share it, each uses its part. The ground is measured once for all
+  of them, and what bots learn in one mode helps the others. `mod.db` shrinks from 90 to 73 MB
+* Places where bots got stuck again and again in recorded rounds are out of the meshes of all maps (from about 4,300
+  rounds of bots, no player needed)
+* **Bots block each other less**: they no longer wait in dead ends at the edge of an MCOM zone or on the landings of stairs, and
+  not all in one spot
 * Shorter hitches on the server: the routes over large meshes are measured in the background
 * **Vehicles find their way**: drivers take the shortest way over the roads to their objective and stay around it. Until
   now they drove their road to and fro, with a new road only by chance at a link
