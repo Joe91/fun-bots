@@ -679,6 +679,24 @@ of an aircraft, from the state of the debug-server, and of the vehicle-spawns of
 vehicle yet) don't count, the stationary weapons do: the roads start at the vehicle-spawns, and their junctions were
 all "blocked" by the vehicles standing there.
 
+### Walking test
+
+Rounds of the same version differ by 30 % in how often bots get stuck, and most connections are never walked in them. In
+the walking test (`census/tour.py`) all bots of a server walk every connection of a mesh once in each direction, without a
+fight, with the movement of a round. It takes one to two minutes on a small map and finds the same places every time:
+
+```
+python -m funbots_debug.census.tour XP2_Office Domination0 --server http://127.0.0.1:8766 --out walk1.json   # three times
+python -m funbots_debug.census.tour XP2_Office Domination0 --learn walk1.json walk2.json walk3.json
+python -m funbots_debug.census shared XP2_Office --write
+```
+
+- `--learn`: what most of the walks failed on goes into `check_overrides.json` for all modes of the level, as with
+  `census learn`: blocked, or one way only where the other way works. A connection without another way stays, unless nobody
+  got past in either direction and only a dead end of a few points lies behind it. Then build and walk again: two times are enough
+  (XP2 maps: 45 failures per walk before, 8 after).
+- `--only 18-51,250-236` walks only these connections. Every walk starts the level again: what bots broke is whole.
+
 ### Recording missing ways with a bot
 
 A spawn the bots can't walk to any objective from (lint: `spawn-cut-off`) gets its way recorded

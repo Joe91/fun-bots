@@ -38,6 +38,16 @@ class TourTest(unittest.TestCase):
         self.assertEqual([entry for entry, _ in found["blockedEdges"]], [POINTS[2] + POINTS[0]])
         self.assertEqual([entry for entry, _ in found["oneWay"]], [POINTS[2] + POINTS[3]])
 
+    def test_suspects(self):
+        class Server:
+            def request(self, _url, body, _timeout):
+                # A post at (5, 0, -0.2), beside the way from 0 to 1.
+                return {"result": {"hits": [5.0 if ray[2] == ray[5] == -0.2 else -1 for ray in body["args"]["rays"]]}}
+        mesh = {"points": POINTS, "edges": EDGES}
+        self.assertEqual(tour.suspects(Server(), mesh), [[0, 1], [1, 0]])
+        down = [[0, 1, 10.0, [], 0, [], 1], *EDGES[1:]]
+        self.assertEqual(tour.suspects(Server(), {"points": POINTS, "edges": down}), [[0, 1]])
+
     def test_dead_end_behind_a_wall(self):
         network = {"points": POINTS + [[20, 0, 0]], "edges": EDGES + [[1, 4, 10.0]]}
         stay = [POINTS[1] + [20, 0, 0], [6, 0, 6, 0]]

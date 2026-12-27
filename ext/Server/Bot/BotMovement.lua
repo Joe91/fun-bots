@@ -81,8 +81,9 @@ local CROWD_MAX_TIME = 4.0     -- Seconds of stepping aside for one target at mo
 
 -- Breaching: a wall of the level right in front of a bot that doesn't get along, on the way to its target (boards over
 -- the doors of a train, a wooden fence: the paths were recorded after they were shot away, the census saw them whole).
--- The bot shoots at it before it tries anything else. Only materials bullets go through (MfPenetrable: wood, thin
--- walls, glass): not concrete or rock, nothing happens there.
+-- The bot gets it out of the way before it tries anything else. Something made to break (panes, glass doors, railings: a
+-- BreakablePhysicsEntity) with the knife, part by part, the gun if that fails. Walls bullets go through (MfPenetrable:
+-- wood, thin walls) with the gun. Not concrete or rock, nothing happens there.
 local BREACH_RANGE = 3.0          -- Metres towards the target that are checked.
 local BREACH_HEIGHTS = { 0.9, 1.5, 0.4 } -- Heights of the rays: the first two blocked, a wall (not a step).
 local BREACH_SIDES = { 0.0, -0.25, 0.25 } -- Metres beside the middle: a soldier fits through (a pane breaks in parts).

@@ -8,6 +8,9 @@ there are bots, so that all are busy until the end. The bots walk as in a round 
   python3 -m funbots_debug.census.tour <Level> <Mode> [--server URL] [--out FILE] [--share 0.2] [--seed 1]
   python3 -m funbots_debug.census.tour <Level> <Mode> --learn FILE.. [--navzones DIR]
 
+--suspects: for large maps. First rays along all connections, in the middle and SUSPECT_SIDE metres beside it; bots only walk
+the ones where something is hit. XP2 maps: 9 % of the way with 23 of the 28 connections the bots failed on.
+
 --learn: the connections several walks failed on (their --out files, three of the same mesh) go into check_overrides.json for
 all modes of the level, as census learn does with recorded rounds: the next build of the mesh leads around them.
 """
@@ -31,6 +34,9 @@ SEND = 2500             # Points in one command.
 MAX_SECONDS = 1500.0
 WALK_WEIGHT = 2         # A walk counts as this many tries of a round for learn.judge: every walk is the same, two failures of
                         # three are no accident.
+SUSPECT_SIDE = 0.2      # Metres beside the line...
+SUSPECT_HEIGHTS = (0.5, 0.9, 1.3, 1.6)  # ...and above it: anything in the way there, a bot may get stuck.
+RAYS = 3500             # In one command.
 DEAD_END = 6            # Points behind a connection nobody ever got past: a dead end, out of the mesh with it.
 WALK_SPEED = 3.0        # m/s, below it a connection counts as slow.
 
@@ -104,6 +110,43 @@ def tries(mesh: dict, runs: list[dict], network: dict) -> SimpleNamespace:
     return result
 
 
+def side_rays(mesh: dict) -> tuple[list[list[float]], list[int]]:
+    """The rays along all connections, and the index of the connection of each."""
+    points = mesh["points"]
+    rays, owners = [], []
+    for index, edge in enumerate(mesh["edges"]):
+        line = [points[edge[0]][:3], *(edge[3] if len(edge) > 3 and edge[3] else []), points[edge[1]][:3]]
+        for (x1, y1, z1), (x2, y2, z2) in zip(line, line[1:]):
+            length = math.hypot(x2 - x1, z2 - z1)
+            if length < 0.1:
+                continue
+            for side in (0.0, -SUSPECT_SIDE, SUSPECT_SIDE):
+                right, ahead = -(z2 - z1) / length * side, (x2 - x1) / length * side
+                for height in SUSPECT_HEIGHTS:
+                    rays.append([round(value, 3) for value in (x1 + right, y1 + height, z1 + ahead,
+                                                               x2 + right, y2 + height, z2 + ahead)])
+                    owners.append(index)
+    return rays, owners
+
+
+def suspects(server, mesh: dict) -> list[list[int]]:
+    """Each connection something stands in or right beside the way of, in the directions bots walk it."""
+    rays, owners = side_rays(mesh)
+    hit = set()
+    for start in range(0, len(rays), RAYS):
+        answer = server.request("/api/command?wait=60", {"type": "rays", "args": {"rays": rays[start:start + RAYS]}}, 70)
+        hits = (answer.get("result") or {}).get("hits")
+        if hits is None:
+            raise RuntimeError(f"rays: {answer.get('error') or answer}")
+        hit |= {owner for owner, distance in zip(owners[start:], hits) if distance >= 0}
+    result = []
+    for index in sorted(hit):
+        first, second, *more = mesh["edges"][index]
+        one_way = more[4] if len(more) > 4 else 0
+        result += [way for way, against in (([first, second], -1), ([second, first], 1)) if one_way != against]
+    return result
+
+
 def dead_ends(network: dict, stays: list) -> list:
     """Of the connections without another way ("only" of learn.judge) the ones nobody got past in either direction with at
     most DEAD_END points behind them."""
@@ -158,6 +201,7 @@ def main() -> int:
     parser.add_argument("--share", type=float, default=1.0, help="only this share of the pieces (a sample)")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--only", help="only these connections, e.g. 18-51,250-236")
+    parser.add_argument("--suspects", action="store_true", help="only the connections rays hit something beside")
     parser.add_argument("--learn", type=Path, nargs="+", metavar="FILE", help="results of walks (--out)")
     options = parser.parse_args()
     if options.learn:
@@ -187,6 +231,8 @@ def main() -> int:
         cut = pieces(circuits(mesh["edges"], rng), length, max(60.0, total / (bots * PIECES_PER_BOT)), never)
         if options.only:
             cut = [[int(point) for point in way.split("-")] for way in options.only.split(",")]
+        elif options.suspects:
+            cut = suspects(server, mesh)
         rng.shuffle(cut)
         cut = cut[:max(1, math.ceil(len(cut) * options.share))]
         started, batch, first = time.monotonic(), [], True
@@ -205,7 +251,7 @@ def main() -> int:
             if sum(map(len, batch)) >= SEND or index == len(cut) - 1:
                 left = command({"tours": batch, "add": not first})["left"]
                 batch, first = [], False
-        print(f"{options.level}_{options.mode}: {bots} bots, {len(cut)} pieces, {total * options.share / 1000:.1f} km", flush=True)
+        print(f"{options.level}_{options.mode}: {bots} bots, {len(cut)} pieces, {sum(length[min(way), max(way)] for piece in cut for way in zip(piece, piece[1:])) / 1000:.1f} km", flush=True)
         while left and time.monotonic() - started < MAX_SECONDS:
             time.sleep(3)
             left = command({"add": True})["left"]
