@@ -1,0 +1,43 @@
+"""python -m unittest discover -s tests (from tools/debug-server)"""
+
+from __future__ import annotations
+
+import random
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from funbots_debug.census import learn, tour  # noqa: E402
+
+# A square with a diagonal: 0-1-2-3-0, 0-2.
+POINTS = [[0, 0, 0], [10, 0, 0], [10, 0, 10], [0, 0, 10]]
+EDGES = [[0, 1, 10.0], [1, 2, 10.0], [2, 3, 10.0], [0, 3, 10.0], [0, 2, 14.1]]
+
+
+class TourTest(unittest.TestCase):
+    def ways(self, never=frozenset()):
+        length = {(a, b): size for a, b, size in EDGES}
+        found = tour.pieces(tour.circuits(EDGES, random.Random(1)), length, 25.0, never)
+        return sorted((a, b) for piece in found for a, b in zip(piece, piece[1:]))
+
+    def test_every_connection_once_in_each_direction(self):
+        self.assertEqual(self.ways(), sorted([(a, b) for a, b, _ in EDGES] + [(b, a) for a, b, _ in EDGES]))
+
+    def test_not_against_a_jump_down(self):
+        self.assertNotIn((2, 0), self.ways({(2, 0)}))
+        self.assertEqual(len(self.ways({(2, 0)})), 9)
+
+    def test_learn_from_walks(self):
+        # Another mode has the same points with other numbers.
+        network = {"points": POINTS[::-1], "edges": [[3 - a, 3 - b, size] for a, b, size in EDGES]}
+        runs = [{"walks": [[0, 1, 3, 0], [1, 0, 3, 0], [2, 3, 3, 0]],
+                 "failed": [[0, 2, "stuck", 1, 5], [2, 0, "stuck", 1, 9], [3, 2, "stuck", 1, 9], [1, 0, "crowded", 1, 9]]}] * 3
+        found = learn.judge(network, tour.tries({"points": POINTS}, runs, network))
+        self.assertEqual([entry for entry, _ in found["blockedEdges"]], [POINTS[2] + POINTS[0]])
+        self.assertEqual([entry for entry, _ in found["oneWay"]], [POINTS[2] + POINTS[3]])
+
+
+if __name__ == "__main__":
+    unittest.main()
