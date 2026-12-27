@@ -26,8 +26,8 @@ Next, in this order:
      kills equal.
    - [x] One way at drops (304 of them in dev3 are used both ways, on 105 layouts: fixed by the next build of all maps), breaking
      glass with the knife, spawns in closed rooms, failures of the walks into the build
-   - [ ] Frames of panes stay when the glass is gone, some ways lead right through them (XP2_Skybar -30, 15, 4; XP2_Office
-     door -41, 1, -29): report the part that is left, let `fit.py` lead beside it
+   - [x] Frames of panes that stay when the glass is gone: 11 failures per walk now, was 15 (Skybar none left that repeats)
+   - [ ] The glass door of XP2_Office at (-41, 1, -29) and the pane at (-36, 6, -28): bots don't get them open
    - [ ] Steep steps on recorded paths where a person jumped (most of what is left on Metro)
    - [ ] The other larger maps
    - [ ] Lines: straight across the map at equal distances, for ground, ways and breakable things the mesh misses (walking its
