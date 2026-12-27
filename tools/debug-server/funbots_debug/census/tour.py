@@ -6,6 +6,10 @@ ways lead to a point as away from it), without a metre walked twice. It is cut i
 there are bots, so that all are busy until the end. The bots walk as in a round (ext/Server/Debug/MeshTour.lua).
 
   python3 -m funbots_debug.census.tour <Level> <Mode> [--server URL] [--out FILE] [--share 0.2] [--seed 1]
+  python3 -m funbots_debug.census.tour <Level> <Mode> --learn FILE.. [--navzones DIR]
+
+--learn: the connections several walks failed on (their --out files, three of the same mesh) go into check_overrides.json for
+all modes of the level, as census learn does with recorded rounds: the next build of the mesh leads around them.
 """
 from __future__ import annotations
 
@@ -17,13 +21,16 @@ import sys
 import time
 from collections import Counter, defaultdict
 from pathlib import Path
+from types import SimpleNamespace
 
 from . import __main__ as tools
-from . import shared
+from . import learn, shared
 
 PIECES_PER_BOT = 3
 SEND = 2500             # Points in one command.
 MAX_SECONDS = 1500.0
+WALK_WEIGHT = 2         # A walk counts as this many tries of a round for learn.judge: every walk is the same, two failures of
+                        # three are no accident.
 WALK_SPEED = 3.0        # m/s, below it a connection counts as slow.
 
 
@@ -79,6 +86,38 @@ def summary(edges: list, walks: list, fails: list) -> dict:
             "slow": len(slow), "fails": dict(Counter(fail[2] for fail in fails))}
 
 
+def tries(mesh: dict, runs: list[dict], network: dict) -> SimpleNamespace:
+    """What the walks over the mesh say about the connections of the network (another mode of the level, its points have
+    other numbers), for learn.judge. Bots that stood in each other's way or died say nothing."""
+    number = {tuple(point[:3]): index for index, point in enumerate(network["points"])}
+    numbers = [number.get(tuple(point[:3])) for point in mesh["points"]]
+    result = SimpleNamespace(fails=Counter(), passes=Counter(), rounds=defaultdict(set), barriers=[])
+    for run, found in enumerate(runs):
+        ways = [(result.passes, walk) for walk in found["walks"]]
+        ways += [(result.fails, fail) for fail in found["failed"] if fail[2] == "stuck"]
+        for counter, (first, second, *_) in ways:
+            pair = numbers[first], numbers[second]
+            if None not in pair:
+                counter[pair] += WALK_WEIGHT
+                result.rounds[min(pair), max(pair)].add(run)
+    return result
+
+
+def learn_walks(level: str, mode: str, navzones: Path, files: list[Path]) -> None:
+    mesh = shared.load(navzones / f"{level}_{mode}.json")
+    runs = [json.loads(file.read_text()) for file in files]
+    for file in sorted(navzones.glob(f"{level}_*.json")):
+        if file.stem.rpartition("_")[0] != level:
+            continue
+        network = shared.load(file)
+        found = learn.judge(network, tries(mesh, runs, network))
+        count = learn.write(file.stem, found, f"Walking test on {mode}, {len(runs)} times.")
+        print(f"{file.stem}: {len(found['blockedEdges']) + len(found['blockedTraces'])} left out, "
+              f"{len(found['oneWay'])} one way only, {len(found['only'])} without another way stay, {count} new")
+        for entry, numbers in found["only"]:
+            print("  stays:", entry, numbers)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("level")
@@ -89,7 +128,11 @@ def main() -> int:
     parser.add_argument("--share", type=float, default=1.0, help="only this share of the pieces (a sample)")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--only", help="only these connections, e.g. 18-51,250-236")
+    parser.add_argument("--learn", type=Path, nargs="+", metavar="FILE", help="results of walks (--out)")
     options = parser.parse_args()
+    if options.learn:
+        learn_walks(options.level, options.mode, options.navzones, options.learn)
+        return 0
     server = tools.Server(options.server)
     mesh = shared.load(options.navzones / f"{options.level}_{options.mode}.json")
     old = tools.quiet_bots(server)

@@ -399,7 +399,14 @@ function DebugCommands.Rays(p_Args)
 				s_Hit.rigidBody ~= nil and s_Hit.rigidBody.typeInfo.name or '' } or false
 		end
 	end
-	return { hits = s_Result, materials = s_Materials }
+	-- The values of the flags by name, to read the ones of the materials.
+	local s_Values = s_Materials ~= nil and {} or nil
+	if s_Values ~= nil then
+		for _, l_Name in ipairs(MATERIAL_FLAG_NAMES) do
+			s_Values[l_Name] = tonumber(MaterialFlags[l_Name])
+		end
+	end
+	return { hits = s_Result, materials = s_Materials, flags = s_Values }
 end
 
 function DebugCommands.Bot(p_Args)

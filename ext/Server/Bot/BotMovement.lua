@@ -89,12 +89,13 @@ local BREACH_SIDES = { 0.0, -0.25, 0.25 } -- Metres beside the middle: a soldier
 local BREACH_TIME = 10.0          -- Seconds of shooting at most, it goes on once the way is open.
 local BREACH_PART_TIME = 2.0      -- Seconds at one part of it: then it doesn't break.
 local BREACH_CHECK = 0.25         -- Seconds between two looks whether it is open.
-local BREACH_MAX = 2              -- Breaches on the way to one target...
+local BREACH_MAX = 4              -- Breaches on the way to one target...
 local BREACH_SPOT_MAX = 3         -- ...and at one spot of a wall by all bots: it doesn't break (a fence of a
 local BREACH_SPOT_SIZE = 1.5      -- GroupPhysicsEntity, MP_013), nobody shoots at it again. Metres around a spot.
 local BREACH_KNIFE_RANGE = 1.0    -- Metres (flat) to something made to break: every part of it first with the knife, as a
                                   -- player does (one swing opens a pane, 15 bullets often didn't), it steps up to it.
-local BREACH_KNIFE_TIME = 1.2     -- Seconds of one swing, then it shoots.
+local BREACH_KNIFE_TIME = 1.2     -- Seconds of one swing...
+local BREACH_SWINGS = 2           -- ...this often at one part, then it shoots.
 local BREACH_GUN_RANGE = 1.4      -- Metres (flat) to shoot from: closer the muzzle is in it, the bullets start behind it...
 local BREACH_BACK_TIME = 1.0      -- ...seconds to step back at most.
 local BREACH_PART_SIZE = 0.2      -- Metres the hit moves: another part of it.
@@ -668,7 +669,7 @@ end
 
 ---What blocks the way from p_From towards p_Target within BREACH_RANGE, as wide as a soldier: the spot to shoot at if
 ---it can be shot away (something made to break anywhere, or a wall bullets go through at the first two BREACH_HEIGHTS),
----else nil; and whether anything is in the way at all.
+---else nil; and whether anything is in the way in the middle.
 ---@param p_From Vec3
 ---@param p_Target Vec3
 ---@return Vec3|nil
@@ -690,7 +691,7 @@ local function _BreachWall(p_From, p_Target)
 	local s_Aim = nil
 	local s_Made = false
 	local s_Wall = 0
-	local s_Any = false
+	local s_Middle = false
 	for l_Index, l_Height in ipairs(BREACH_HEIGHTS) do
 		for _, l_Side in ipairs(BREACH_SIDES) do
 			local s_X, s_Z = p_From.x - s_DeltaZ * l_Side, p_From.z + s_DeltaX * l_Side
@@ -699,6 +700,7 @@ local function _BreachWall(p_From, p_Target)
 				1, s_NoMaterialFlags, s_Flags)[1]
 			if s_Hit ~= nil then
 				local s_Breaks, s_MadeTo = _Breaks(s_Hit)
+				s_Middle = s_Middle or l_Side == 0.0
 				if s_Breaks and (s_Aim == nil or s_MadeTo and not s_Made) then
 					s_Aim = s_Hit.position:Clone()
 					s_Made = s_MadeTo
@@ -709,15 +711,13 @@ local function _BreachWall(p_From, p_Target)
 					end
 					s_Wall = s_Wall + 1
 				end
-				-- Low things beside the middle: a step, the frame of a door.
-				s_Any = s_Any or l_Side == 0.0 or s_Breaks
 			end
 		end
 	end
 	if s_Made or s_Wall == 2 then
-		return s_Aim, s_Any, s_Made
+		return s_Aim, s_Middle, s_Made
 	end
-	return nil, s_Any, false
+	return nil, s_Middle, false
 end
 
 ---What is in the way, for the recording of a breach: per height { metres, type of the entity, flags of the material }.
@@ -789,7 +789,7 @@ function Bot:_TryBreach(p_Target, p_Key)
 	self._BreachCount = self._BreachCount + 1
 	self._Breach = { Position = s_Aim, Time = BREACH_TIME, Fire = false, Target = p_Target:Clone(), Spot = s_Spot,
 		Check = BREACH_CHECK, PartTime = BREACH_PART_TIME,
-		Knife = s_Made and BREACH_KNIFE_TIME or 0.0, Swing = true, Step = BREACH_BACK_TIME, By = '',
+		Knife = s_Made and BREACH_KNIFE_TIME or 0.0, Swing = true, Swings = s_Made and BREACH_SWINGS or 0, Step = BREACH_BACK_TIME, By = '',
 		From = s_Soldier.worldTransform.trans:Clone() }
 	m_Logger:Write(self.m_Player.name .. ' breaches at ' .. tostring(s_Aim))
 	if m_DebugBridge.m_Enabled then
@@ -816,21 +816,24 @@ function Bot:_UpdateBreach(p_DeltaTime)
 	if s_Soldier ~= nil and (s_Done or s_Breach.Check <= 0.0) then
 		s_Breach.Check = BREACH_CHECK
 		-- Shot away a part of it: the next one that is in the way (a pane breaks in parts).
-		local s_Aim, _, s_Made = _BreachWall(s_Soldier.worldTransform.trans, s_Breach.Target)
-		if s_Aim == nil then
+		local s_Aim, s_Middle, s_Made = _BreachWall(s_Soldier.worldTransform.trans, s_Breach.Target)
+		-- Only something at the side left after a part broke: a soldier gets past, on.
+		if s_Aim == nil or s_Breach.Opened and not s_Middle then
 			s_Done = true
 		elseif s_Aim:Distance(s_Breach.Position) > BREACH_PART_SIZE then
+			s_Breach.Opened = true
 			s_Breach.Position = s_Aim
 			s_Breach.PartTime = BREACH_PART_TIME + BREACH_BACK_TIME
 			s_Breach.Knife = s_Made and BREACH_KNIFE_TIME or 0.0
 			s_Breach.Swing = true
+			s_Breach.Swings = s_Made and BREACH_SWINGS or 0
 			s_Breach.Step = BREACH_BACK_TIME
 		elseif s_Breach.PartTime <= 0.0 and s_Breach.Knife <= 0.0 then
 			s_Done = true
 		end
 		-- Not open now (still there, only holes shot into it): it doesn't break, nobody tries it again. XP5_004: three
 		-- breaches at the same spot of a wall. A wall further on isn't it, the way turns.
-		if s_Done and s_Aim ~= nil
+		if s_Done and s_Aim ~= nil and (s_Middle or not s_Breach.Opened)
 			and s_Soldier.worldTransform.trans:Distance(s_Breach.From) <= BREACH_STILL_THERE then
 			s_Breach.Spot.Count = BREACH_SPOT_MAX
 		end
@@ -886,6 +889,11 @@ function Bot:_UpdateBreach(p_DeltaTime)
 			self:_SetInput(EntryInputActionEnum.EIAFire, 1)
 		end
 		s_Breach.Knife = s_Breach.Knife - p_DeltaTime
+		if s_Breach.Knife <= 0.0 and s_Breach.Swings > 1 then
+			s_Breach.Swings = s_Breach.Swings - 1
+			s_Breach.Knife = BREACH_KNIFE_TIME
+			s_Breach.Swing = true
+		end
 		s_Breach.PartTime = BREACH_PART_TIME + BREACH_BACK_TIME
 		return true
 	end
