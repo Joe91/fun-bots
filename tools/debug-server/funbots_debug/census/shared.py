@@ -17,6 +17,7 @@ A mode only gets the ground its own census measured: the area it is played in, a
 from __future__ import annotations
 
 import hashlib
+import heapq
 import json
 import math
 from collections import defaultdict
@@ -30,6 +31,8 @@ FOLDER = "shared"
 TILE = 40.0             # Metres: points of the same modes are sorted by such tiles, the sections are lists of runs then.
 LOST_RANGE = 4.0          # Ground of the mesh from before is lost without a way of the new one this close...
 LOST_HEIGHT = 2.0         # ...and on this height.
+WAY_END = 6.0             # Metres from the end of a proven connection to a point of the mesh that takes it, at most.
+WAY_AROUND = 20.0         # Metres the way in the mesh of a mode may be longer than a proven connection between two points.
 IN_MODE_HEIGHT = 1.0    # The line of a connection may be this far above or below the ground of the mode.
 
 
@@ -278,15 +281,41 @@ def lost_ground(before: dict, after: dict) -> list[list[float]]:
     return [list(before["points"][index][:3]) for index in sorted(lost)]
 
 
+def _within(links: dict[int, dict[int, float]], start: int, goal: int, limit: float) -> bool:
+    """Whether the way over the connections is at most this long."""
+    cost, heap = {start: 0.0}, [(0.0, start)]
+    while heap:
+        current, index = heapq.heappop(heap)
+        if index == goal:
+            return True
+        if current > cost[index]:
+            continue
+        for other, length in links[index].items():
+            if current + length <= limit and current + length < cost.get(other, math.inf):
+                cost[other] = current + length
+                heapq.heappush(heap, (current + length, other))
+    return False
+
+
+def mesh_ways(data: dict) -> list[list[list[float]]]:
+    """The connections of a whole mesh as lines: [end, corners.., end]."""
+    return [[list(data["points"][edge[0]][:3]), *edge[3], list(data["points"][edge[1]][:3])] for edge in data["edges"]]
+
+
 class Shared:
     """The mesh of a level from the censuses of its modes: {name of the mode's mesh: (census, waypoints to attach)}."""
 
     def __init__(self, level: str, modes: dict[str, tuple[dict, dict | None]], keep_corners: list | None = None,
-                 proven: dict[str, list] | None = None, grid: nz._Merged | None = None) -> None:
+                 proven: dict[str, list] | None = None, grid: nz._Merged | None = None, ways: dict[str, list] | None = None
+                 ) -> None:
         """proven: positions per mode that get a point as they are (lost_ground). grid: the ground of all modes measured
-        at once (level.Ground), else the censuses of the modes on one lattice."""
+        at once (level.Ground), else the censuses of the modes on one lattice. ways: proven connections per mode
+        (mesh_ways), taken where the mesh of the mode has no way or a long one around; the ones in use are in used_ways."""
         self.level = level
+        self.keep_corners = keep_corners
         self.proven = proven or {}
+        self.ways = ways or {}
+        self.used_ways: dict[str, list] = {}
         self.modes = {name: _Mode(name, census, attach, 1 << number)
                       for number, (name, (census, attach)) in enumerate(sorted(modes.items()))}
         areas = [(area, mode.bit) for mode in self.modes.values() for area in mode.areas]
@@ -457,12 +486,98 @@ class Shared:
             for number in range(count + 1):
                 t = number / count
                 pos = [a[i] + (b[i] - a[i]) * t for i in range(3)]
-                if not any(key in surfaces and abs(self.grid.surfaces[key][0] - pos[1]) <= IN_MODE_HEIGHT
-                           for key in self.grid.by_cell.get(self.grid.cell_of(pos[0], pos[2]), [])):
+                heights = {key: self.grid.surfaces[key][0]
+                           for key in self.grid.by_cell.get(self.grid.cell_of(pos[0], pos[2]), [])}
+                here = [key for key, y in heights.items() if abs(y - pos[1]) <= IN_MODE_HEIGHT]
+                if not here:
+                    # Down a ledge the ground is further from the line in every mode.
+                    here = [key for key, y in heights.items()
+                            if min(a[1], b[1]) - IN_MODE_HEIGHT <= y <= max(a[1], b[1]) + IN_MODE_HEIGHT]
+                if not any(key in surfaces for key in here):
                     return False
         return True
 
-    def _part_ground(self, name: str, ground: nz._Ground, kept: list[set], recorded: bool) -> nz._Ground:
+    def _joined(self, name: str, points: list, edges: list, surfaces: set, blocked: list) -> tuple[list, list]:
+        """More connections of the mode, over its own ground, where the ones all modes share leave parts of its mesh apart: the
+        shared one leads over ground of another mode, to a point of another mode, or the rays of the game hit something
+        (XP2_Palace Domination: B in the middle was cut off). Then the connections of the mesh from before this one only
+        has a way around for, or none (XP4_FD Squad Rush: one cell of the slope at the first base is missing in the census;
+        XP2_Factory Domination: 103 m from B to C instead of 54, half as many captures)."""
+        view = self.views[name]
+        parent = list(range(len(points)))
+
+        def find(index: int) -> int:
+            while parent[index] != index:
+                parent[index] = parent[parent[index]]
+                index = parent[index]
+            return index
+
+        def is_blocked(a: int, b: int) -> bool:
+            return bool(blocked) and nz._listed(blocked, nz._round(self.grid.pos(points[a])) + nz._round(self.grid.pos(points[b])))
+
+        for edge in edges:
+            if not is_blocked(edge[0], edge[1]):
+                parent[find(edge[0])] = find(edge[1])
+        found, centered = [], []
+        if len({find(index) for index in range(len(points))}) > 1:
+            owner, _ = nz._regions(view, points, self.clearance, surfaces, nz.SOLDIER)
+            found, centered = nz._connect(view, self.clearance, surfaces, points, owner, nz.SOLDIER, self.keep_corners,
+                                          lambda a, b: find(a) != find(b) and not is_blocked(a, b))
+        result = []
+        for edge in found:
+            way = [self.grid.pos(points[edge[0]]), *edge[3], self.grid.pos(points[edge[1]])]
+            if not (self.walls and any(self._through_wall(a, b) for a, b in zip(way, way[1:]))):
+                result.append(edge)
+        self.used_ways[name] = []
+        links: dict[int, dict[int, float]] = defaultdict(dict)
+        for edge in edges + result:
+            if not is_blocked(edge[0], edge[1]):
+                links[edge[0]][edge[1]] = links[edge[1]][edge[0]] = edge[2]
+        for way in self.ways.get(name, []):
+            if blocked and nz._listed(blocked, list(way[0]) + list(way[-1])):
+                continue
+            near = [self._points_at(view, points, surfaces, pos) for pos in (way[0], way[-1])]
+            if not all(near):
+                continue
+            ends = [near[0][0][1], near[1][0][1]]
+            if ends[0] == ends[1] or ends[1] in links[ends[0]]:
+                continue
+            if is_blocked(*ends):
+                # The straight line between the points next to its ends is blocked, half a metre aside from the way
+                # (XP2_Factory Domination, the direct way from B to C): from the next points around. Only the closest two:
+                # most of the others are blocked as well, every build would try the next ones.
+                others = [(a + b, first, second) for a, first in near[0] for b, second in near[1]
+                          if first != second and {first, second} != set(ends)]
+                if not others:
+                    continue
+                ends = list(min(others)[1:])
+                if ends[1] in links[ends[0]] or is_blocked(*ends):
+                    continue
+            line = [nz._round(self.grid.pos(points[ends[0]])), *way, nz._round(self.grid.pos(points[ends[1]]))]
+            line = [pos for index, pos in enumerate(line) if index == 0 or math.dist(pos, line[index - 1]) > 0.1]
+            length = sum(math.dist(a, b) for a, b in zip(line, line[1:]))
+            if _within(links, ends[0], ends[1], length + WAY_AROUND):
+                continue
+            result.append([*ends, round(length, 1), line[1:-1]])
+            links[ends[0]][ends[1]] = links[ends[1]][ends[0]] = length
+            self.used_ways[name].append(way)
+        return result, centered
+
+    def _points_at(self, view: _View, points: list, surfaces: set, pos) -> list[tuple[float, int]]:
+        """The points a straight line over the ground of the mode away from an end of a proven way: (distance, index), the
+        closest first. Only with one within ANCHOR_SHARE."""
+        key = view.surface_at(pos)
+        if key is None or key not in surfaces:
+            return []
+        near = sorted((math.dist(self.grid.pos(point), pos), index) for index, point in enumerate(points)
+                      if math.dist(self.grid.pos(point), pos) <= WAY_END)
+        near = [(away, index) for away, index in near if points[index] == key
+                or nz._straight(self.grid, self.clearance, key, points[index], nz.SOLDIER, surfaces)]
+        return near if near and near[0][0] <= nz.ANCHOR_SHARE else []
+
+    def _part_ground(self, name: str, ground: nz._Ground, kept: list[set], recorded: bool, blocked: list | None = None
+                     ) -> nz._Ground:
+        """blocked: the connections the check of the mode found blocked, None: none are added (_joined)."""
         surfaces = set().union(*kept) if kept else set()
         where = [index for index, key in enumerate(ground.points) if key in surfaces]
         local = {index: number for number, index in enumerate(where)}
@@ -478,12 +593,17 @@ class Shared:
         owner = {key: local[index] for key, index in ground.owner.items() if index in local and key in surfaces}
         ends = {tuple(nz._round(self.grid.pos(ground.points[index]))) for index in where}
         centered = [entry for entry in ground.centered if tuple(entry[:3]) in ends and tuple(entry[3:]) in ends]
+        if blocked is not None:
+            more, moved = self._joined(name, [ground.points[index] for index in where], edges, surfaces, blocked)
+            edges += more
+            centered += moved
         return nz._Ground(surfaces, len(kept), [ground.points[index] for index in where], owner, ground.distance, edges,
                           centered, visits, stops)
 
-    def part(self, name: str) -> Part:
+    def part(self, name: str, checks: dict | None = None) -> Part:
+        """checks: what the check of the mode found (check.load_checks)."""
         view = self.views[name]
         vehicle = self._part_ground(name, self.vehicle, self.vehicle_kept[name], False) if name in self.vehicle_kept else None
         clearance = {key: self.clearance[key] for key in view.own if key in self.clearance}
-        return Part(view, clearance, view.own, self._part_ground(name, self.soldier, self.kept[name], self.modes[name].arena),
-                    vehicle)
+        return Part(view, clearance, view.own, self._part_ground(name, self.soldier, self.kept[name], self.modes[name].arena,
+                                      (checks or {}).get("blockedEdges") or []), vehicle)

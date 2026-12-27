@@ -664,6 +664,11 @@ python -m funbots_debug.census shared MP_018 --write --db ../../mod.db          
   not taken over must not stay there: the shared mesh would open that mode again.
 - `--fresh` looks again for ground of the mesh from before that got lost (after a new census or new waypoints), the points it
   takes over are kept in `census/<Level>.proven.json`; without it those stay.
+- Where the mesh of a mode falls apart, it gets connections over its own ground, and where a connection of the mesh from before
+  (`--proven`) is 20 m shorter than the way in the new one (`WAY_AROUND`), it stays (kept in `census/<Level>.proven.json` as
+  well). A junction whose point only leads back past its waypoint goes on to the next point. The new ones haven't seen the rays of
+  the game, and many of them are blocked: check those modes and build again until the check finds nothing new (4 builds for all
+  maps). `census lint` shows what is still cut off.
 - Each mode gets the points on the recorded paths of all modes. The paths share their points up to 3.5 m apart
   (`ANCHOR_SHARE`), and new points move up to 1 m away from a wall (`ANCHOR_ROOM`).
 

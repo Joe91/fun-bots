@@ -112,6 +112,40 @@ class SharedTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             shared.unpack(dict(self.base, id="other"), section)
 
+    def test_proven_way_is_kept_where_the_mesh_has_none(self):
+        name = "MP_001_ConquestSmall0"
+        ground = self.shared.part(name).soldier
+        pos = [navzones._round(self.shared.grid.pos(key)) for key in ground.points]
+        # The rays found every connection between the two halves blocked.
+        middle = sum(entry[0] for entry in pos) / len(pos)
+        crossing = [edge for edge in ground.edges if (pos[edge[0]][0] < middle) != (pos[edge[1]][0] < middle)]
+        self.assertTrue(crossing)
+        checks = {"blockedEdges": [pos[edge[0]] + pos[edge[1]] for edge in crossing]}
+        known = {frozenset(edge[:2]) for edge in ground.edges}
+        a, b = next((a, b) for a in range(len(pos)) for b in range(len(pos))
+                    if pos[a][0] < middle <= pos[b][0] and frozenset((a, b)) not in known)
+        self.assertEqual(self.shared.part(name, checks).soldier.edges, ground.edges)
+        self.shared.ways = {name: [[pos[a], [middle, 0.0, 5.0], pos[b]]]}
+        self.assertIn([a, b], [edge[:2] for edge in self.shared.part(name, checks).soldier.edges])
+        self.assertEqual(self.shared.used_ways[name], self.shared.ways[name])
+        # Not without need, and not where bots got stuck on it.
+        self.assertEqual(self.shared.part(name).soldier.edges, ground.edges)
+        checks["blockedEdges"].append(pos[a] + pos[b])
+        self.assertEqual(self.shared.part(name, checks).soldier.edges, ground.edges)
+
+    def test_way_down_a_ledge_is_ground_of_the_mode(self):
+        view = self.shared.views["MP_001_ConquestSmall0"]
+        keys = sorted(view.own)[:1]
+        x, y, z = self.shared.grid.pos(keys[0])
+        self.shared.grid.by_cell = {cell: [("low", cell)] if cell != self.shared.grid.cell_of(x, z) else ["top"]
+                                    for cell in {self.shared.grid.cell_of(x + step / 4, z) for step in range(0, 25)}}
+        self.shared.grid.surfaces = {"top": [2.0], **{("low", cell): [0.0] for cell in self.shared.grid.by_cell}}
+        self.shared.grid.pos = lambda key: {"top": (x, 2.0, z), "end": (x + 6, 0.0, z)}[key]
+        own = set(self.shared.grid.surfaces)
+        self.assertTrue(self.shared._walkable(view, [0, 1, 6, []], ["top", "end"], own))
+        gone = own - {("low", self.shared.grid.cell_of(x + 3, z))}
+        self.assertFalse(self.shared._walkable(view, [0, 1, 6, []], ["top", "end"], gone))
+
     def test_files(self):
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name)
@@ -167,6 +201,12 @@ class SharedAnchors(unittest.TestCase):
 
 
 class LostGround(unittest.TestCase):
+    def test_way_within_a_limit(self):
+        links = {0: {1: 5.0, 2: 1.0}, 1: {0: 5.0, 2: 2.0}, 2: {0: 1.0, 1: 2.0}, 3: {}}
+        self.assertTrue(shared._within(links, 0, 1, 3.0))
+        self.assertFalse(shared._within(links, 0, 1, 2.9))
+        self.assertFalse(shared._within(links, 0, 3, 99.0))
+
     def test_points_without_a_way_nearby(self):
         before = {"points": [[0, 0, 0], [6, 0, 0], [12, 0, 0], [30, 0, 0], [30, 5, 0]],
                   "edges": [[0, 1, 6, []], [1, 2, 6, []], [2, 3, 18, []]]}

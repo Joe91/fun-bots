@@ -392,6 +392,20 @@ class NavzonesTest(unittest.TestCase):
         self.assertTrue(climbing)
         self.assertTrue(any(len(edge) > 4 and edge[4] == 1 for edge in climbing))
 
+    def test_junction_not_back_past_its_waypoint(self):
+        from funbots_debug.census import navzones
+        # The path ends at (0, 0, 0) on the connection from the dead end 0 to 1.
+        def network(more=()):
+            return {"points": [[-4.0, 0, 0, 1, 0, 0], [6.0, 0, 2.0, 1, 0, 0], [-4.0, 0, 8.0, 1, 0, 0]],
+                    "edges": [[0, 1, 11.0, [[0.5, 0, 0], [4.0, 0, 0]]], *more], "attach": [[5, 9, 0, 4.0, [0.0, 0.0, 0.0], []]]}
+        moved = navzones._not_back(network())["attach"][0]
+        self.assertEqual((moved[2], moved[5]), (1, [[4.0, 0, 0]]))
+        self.assertAlmostEqual(moved[3], 6.8, places=1)
+        # Another way on from there: it stays. So does it where the game's rays found the new one blocked.
+        self.assertEqual(navzones._not_back(network([[0, 2, 8.0, []]]))["attach"][0][2], 0)
+        blocked = {"blockedJunctions": [[6.0, 0, 2.0, 0.0, 0.0, 0.0]]}
+        self.assertEqual(navzones._not_back(network(), blocked)["attach"][0][2], 0)
+
     def test_loose_end_past_a_blocked_point(self):
         # The checks blocked the way to the only point within LOOSE_RANGE: the next one, 17 m away, is taken instead
         # of cutting the path back (MP_001 Squad Rush: spawn us 1 was cut off). Not one beyond LOOSE_FALLBACK.

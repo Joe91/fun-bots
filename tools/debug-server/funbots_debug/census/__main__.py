@@ -927,32 +927,38 @@ def command_shared(options) -> int:
         kept = options.census / f"{level}.proven.json"
         proven: dict[str, list] = json.loads(kept.read_text(encoding="utf-8")) \
             if kept.is_file() and not options.fresh else {}
+        # Its proven connections, then the ones of the mesh from before (only used where the new mesh has a long way around).
+        kept_ways = proven.pop("ways", {})
+        ways = {name: kept_ways.get(name, []) + (shared.mesh_ways(before[name]) if name in before else []) for name in names}
         while True:
-            made = shared.Shared(level, modes, corners, proven, grid)
+            made = shared.Shared(level, modes, corners, proven, grid, ways)
             base = made.base()
             print(f"{level}: {len(base['points'])} points and {len(base['edges'])} connections for {len(names)} modes, "
                   f"{time.time() - started:.0f} s")
             if proven or not before:
                 break
             for name in before:
-                whole = navzones.build(modes[name][0], checks=checks[name], shared=made.part(name))
+                whole = navzones.build(modes[name][0], checks=checks[name], shared=made.part(name, checks[name]))
                 proven[name] = shared.lost_ground(before[name], whole)
             print("  ground of the meshes from before gets its points back: "
                   + ", ".join(f"{name.rpartition('_')[2]} {len(points)}" for name, points in proven.items()))
             if not any(proven.values()):
                 break
-        if options.write:
-            kept.write_text(json.dumps(proven, separators=(",", ":")), encoding="utf-8")
         cuts = {}
         for name in names:
             if name.rpartition("_")[2].startswith(DEATHMATCH):
-                networks = navzones.build(modes[name][0], checks=checks[name], shared=made.part(name))
+                networks = navzones.build(modes[name][0], checks=checks[name], shared=made.part(name, checks[name]))
                 cuts[name] = (navpaths.Result(data[name]), dict(networks, map=name))
                 print(f"{name}\n  {len(networks['points'])} points, the paths stay whole")
             else:
-                cuts[name] = cut_paths(name, data[name], modes[name][0], checks[name], options, made.part(name))
+                cuts[name] = cut_paths(name, data[name], modes[name][0], checks[name], options, made.part(name, checks[name]))
+        used = {name: found for name, found in made.used_ways.items() if found}
+        if used:
+            print("  proven connections of the mesh from before in use: "
+                  + ", ".join(f"{name.rpartition('_')[2]} {len(found)}" for name, found in used.items()))
         if not options.write:
             continue
+        kept.write_text(json.dumps(proven | ({"ways": used} if used else {}), separators=(",", ":")), encoding="utf-8")
         file = shared.base_file(options.navzones, level)
         file.parent.mkdir(exist_ok=True)
         backup(level, "shared", [file], None)

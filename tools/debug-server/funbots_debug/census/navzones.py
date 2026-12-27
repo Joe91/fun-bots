@@ -584,14 +584,16 @@ def _split_before(walked: list) -> tuple[list, list]:
 
 
 def _connect(grid: _Area, clearance: dict[Surface, float], surfaces: set[Surface], points: list[Surface],
-             owner: dict[Surface, int], profile: Profile, keep_corners: list | None) -> tuple[list, list]:
-    """Connections between points whose areas touch, and the ones with moved corners."""
+             owner: dict[Surface, int], profile: Profile, keep_corners: list | None, wanted=None) -> tuple[list, list]:
+    """Connections between points whose areas touch (wanted(a, b): only these), and the ones with moved corners."""
     pairs = set()
     for key in surfaces:
         for neighbour in grid.links.get(key, []):
             a, b = owner.get(key), owner.get(neighbour)
             if a is not None and b is not None and a != b:
                 pairs.add((min(a, b), max(a, b)))
+    if wanted is not None:
+        pairs = {pair for pair in pairs if wanted(*pair)}
     edges = []
     centered = []
     for a, b in sorted(pairs):
@@ -1179,6 +1181,55 @@ def _reattach(network: dict, checks: dict | None = None) -> dict:
     return network
 
 
+PAST_WAYPOINT = 0.8        # Metres: a connection passes a waypoint this close.
+PAST_DISTANCE = 1.5        # A junction with a point at least this far away can lead back past its waypoint.
+
+
+def _segment_distance(pos: list, a: list, b: list) -> float:
+    step = [b[i] - a[i] for i in range(3)]
+    square = sum(value * value for value in step)
+    t = max(0.0, min(1.0, sum((pos[i] - a[i]) * step[i] for i in range(3)) / square)) if square else 0.0
+    return math.dist(pos, [a[i] + step[i] * t for i in range(3)])
+
+
+def _not_back(network: dict, checks: dict | None = None) -> dict:
+    """Junctions with a point from where every connection leads back past their waypoint: to the other end of the
+    connection instead, along the rest of it. XP4_FD Squad Rush: the path of the attackers ends on a ledge one soldier
+    wide, its point was a dead end 4 m aside. All went there and back, against the ones behind them (6 stood there)."""
+    points = network.get("points") or []
+    blocked = [entry for entry in (checks or {}).get("blockedJunctions") or []]
+    lines: dict[int, list] = defaultdict(list)
+    for edge in network.get("edges") or []:
+        line = [points[edge[0]][:3], *(edge[3] if len(edge) > 3 and edge[3] else []), points[edge[1]][:3]]
+        lines[edge[0]].append((edge[1], line))
+        lines[edge[1]].append((edge[0], line[::-1]))
+    moved = 0
+    for entry in network.get("attach") or []:
+        pos = entry[4]
+        if math.dist(points[entry[2]][:3], pos) < PAST_DISTANCE:
+            continue
+        best = None
+        for other, line in lines[entry[2]]:
+            near = [_segment_distance(pos, a, b) for a, b in zip(line, line[1:])]
+            passed = min(range(len(near)), key=near.__getitem__)
+            if near[passed] > PAST_WAYPOINT:
+                best = None
+                break
+            way = [corner for corner in line[passed + 1:-1] if math.dist(corner, pos) > PAST_WAYPOINT]
+            whole = [pos, *way, points[other][:3]]
+            length = sum(math.dist(a, b) for a, b in zip(whole, whole[1:]))
+            if (best is None or length < best[0]) and not any(
+                    math.dist(found[:3], points[other][:3]) <= REATTACH_MATCH and math.dist(found[3:], pos[:3]) <= REATTACH_MATCH
+                    for found in blocked):
+                best = (length, other, way)
+        if best is not None:
+            entry[2], entry[3], entry[5] = best[1], round(best[0], 1), [list(corner) for corner in best[2]]
+            moved += 1
+    if moved:
+        network["stats"] = dict(network.get("stats") or {}, notBack=moved)
+    return network
+
+
 def _drop_dead_parts(network: dict, nav_paths: set[int], spawns: list | None = None) -> dict:
     """Without the parts of the mesh that have no point in a zone (or fewer than CLOSED_PART points) and no junction of a
     navigation path: no way leads out of them (a strip beside a tunnel the stub of a beacon path attaches to), a bot that gets there stays. Their
@@ -1516,6 +1567,7 @@ def build(census: dict, attach: dict | None = None, checks: dict | None = None, 
         soldier = _drop_dead_parts(soldier, nav_paths, spawn_positions(census))
     if loose:
         soldier = _attach_loose(soldier, loose, checks)
+    soldier = _not_back(soldier, checks)
     data.update(points=soldier["points"], edges=soldier["edges"], attach=soldier["attach"],
                 widths=_widths(grid, clearance, soldier["points"], soldier["edges"]),
                 centered=soldier.get("centered") or [],
