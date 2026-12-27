@@ -185,6 +185,10 @@ def unpack(base: dict, section: dict) -> dict:
     return data
 
 
+def make_id(base: dict) -> str:
+    return hashlib.sha1(json.dumps([base["points"], base["edges"], base["vehicle"]]).encode()).hexdigest()[:12]
+
+
 def base_file(folder: Path, level: str) -> Path:
     return folder / FOLDER / f"{level}.json"
 
@@ -520,7 +524,7 @@ class Shared:
         data = {"version": VERSION, "map": self.level, "spacing": nz.SPACING, **network(self.soldier, True)}
         data["widths"] = nz._widths(self.grid, self.clearance, data["points"], data["edges"])
         data["vehicle"] = network(self.vehicle, False)
-        data["id"] = hashlib.sha1(json.dumps([data["points"], data["edges"], data["vehicle"]]).encode()).hexdigest()[:12]
+        data["id"] = make_id(data)
         return data
 
     def _closed_gaps(self) -> dict[tuple[int, int], list[tuple]]:

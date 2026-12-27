@@ -1140,23 +1140,52 @@ end
 -- closest points may be behind a wall. ZoneAtVisible casts rays to the closest ones, at most this many, at these heights.
 local VISIBLE_CANDIDATES = 8
 local VISIBLE_HEIGHTS = { 0.5, 1.2 }
+local VISIBLE_SIDE = 0.25         -- Metres beside the middle.
 
 ---Whether nothing stands between two positions on the ground (rays at knee and chest height).
 ---@param p_From Vec3
 ---@param p_To Vec3
+---@param p_Wide boolean|nil as wide as a soldier
 ---@return boolean
-local function _IsWayClear(p_From, p_To)
+local function _IsWayClear(p_From, p_To, p_Wide)
 	local s_Flags = RayCastFlags.DontCheckCharacter | RayCastFlags.DontCheckRagdoll | RayCastFlags.DontCheckWater
 	---@cast s_Flags RayCastFlags
 	---@type MaterialFlags|integer
 	local s_NoMaterialFlags = 0
+	local s_X, s_Z = p_To.x - p_From.x, p_To.z - p_From.z
+	local s_Length = math.sqrt(s_X * s_X + s_Z * s_Z)
+	local s_Side = p_Wide and s_Length > 0.5 and VISIBLE_SIDE / s_Length or 0.0
 	for _, l_Height in ipairs(VISIBLE_HEIGHTS) do
-		local s_Up = Vec3(0, l_Height, 0)
-		if RaycastManager:CollisionRaycast(p_From + s_Up, p_To + s_Up, 1, s_NoMaterialFlags, s_Flags)[1] ~= nil then
-			return false
+		for l_Side = -1, 1 do
+			if l_Side == 0 or s_Side > 0.0 then
+				local s_Offset = Vec3(-s_Z * s_Side * l_Side, l_Height, s_X * s_Side * l_Side)
+				if RaycastManager:CollisionRaycast(p_From + s_Offset, p_To + s_Offset, 1, s_NoMaterialFlags, s_Flags)[1] ~= nil then
+					return false
+				end
+			end
 		end
 	end
 	return true
+end
+
+---The first point of the candidates with a free way to it, as wide as a soldier (through a door the ray in the middle
+---fits and the bot ran against the pane beside it: XP2_Skybar), else with only the middle free.
+---@param p_Position Vec3
+---@param p_Points NavZonePoint[]
+---@param p_Candidates integer[][] sorted
+---@return integer|nil
+local function _FirstClear(p_Position, p_Points, p_Candidates)
+	local s_Middle = nil
+	for l_Index = 1, math.min(VISIBLE_CANDIDATES, #p_Candidates) do
+		local l_Point = p_Candidates[l_Index][1]
+		if _IsWayClear(p_Position, p_Points[l_Point].Position) then
+			if _IsWayClear(p_Position, p_Points[l_Point].Position, true) then
+				return l_Point
+			end
+			s_Middle = s_Middle or l_Point
+		end
+	end
+	return s_Middle
 end
 
 ---@param p_From Vec3
@@ -1182,7 +1211,7 @@ function NavZones:ClosestFree(p_Zone, p_Position, p_Avoid)
 		return s_Closest
 	end
 	local s_Points = p_Zone.Points
-	if _IsWayClear(p_Position, s_Points[s_Closest].Position) then
+	if _IsWayClear(p_Position, s_Points[s_Closest].Position, true) then
 		return s_Closest
 	end
 	local s_X, s_Y, s_Z = p_Position.x, p_Position.y, p_Position.z
@@ -1193,19 +1222,13 @@ function NavZones:ClosestFree(p_Zone, p_Position, p_Avoid)
 		local s_Point = s_Points[l_Index]
 		local s_DeltaX, s_DeltaZ = s_Point.X - s_X, s_Point.Z - s_Z
 		local s_Distance = s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ
-		if l_Index ~= s_Closest and l_Index ~= p_Avoid and s_Distance <= FREE_RANGE * FREE_RANGE
+		if l_Index ~= p_Avoid and s_Distance <= FREE_RANGE * FREE_RANGE
 			and math.abs(s_Point.Y - s_Y) <= FLOOR_HEIGHT and #(p_Zone.Neighbours[l_Index] or {}) > 0 then
 			s_Candidates[#s_Candidates + 1] = { l_Index, s_Distance }
 		end
 	end
 	table.sort(s_Candidates, function(p_A, p_B) return p_A[2] < p_B[2] end)
-	for l_Index = 1, math.min(VISIBLE_CANDIDATES, #s_Candidates) do
-		local l_Point = s_Candidates[l_Index][1]
-		if _IsWayClear(p_Position, s_Points[l_Point].Position) then
-			return l_Point
-		end
-	end
-	return s_Closest
+	return _FirstClear(p_Position, s_Points, s_Candidates) or s_Closest
 end
 
 ---The mesh at the position: a point within p_Range on the same floor the soldier can walk to straight (no wall between,
@@ -1241,11 +1264,9 @@ function NavZones:ZoneAtVisible(p_Position, p_Range, p_Objective)
 		return nil, nil, nil
 	end
 	table.sort(s_Candidates, function(p_A, p_B) return p_A[2] < p_B[2] end)
-	for l_Index = 1, math.min(VISIBLE_CANDIDATES, #s_Candidates) do
-		local l_Point = s_Candidates[l_Index][1]
-		if _IsWayClear(p_Position, s_Points[l_Point].Position) then
-			return self:ZoneAtPoint(l_Point, p_Objective), l_Point, s_Candidates[1][1]
-		end
+	local s_Clear = _FirstClear(p_Position, s_Points, s_Candidates)
+	if s_Clear ~= nil then
+		return self:ZoneAtPoint(s_Clear, p_Objective), s_Clear, s_Candidates[1][1]
 	end
 	return nil, nil, s_Candidates[1][1]
 end

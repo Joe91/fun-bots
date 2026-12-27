@@ -39,7 +39,7 @@ from pathlib import Path
 
 from ..backups import backup
 from ..paths.mapfile import MapData
-from . import autoroads, check, connect, learn, level as level_census, lint, navpaths, navzones, record, roads, shared
+from . import autoroads, check, connect, fit, learn, level as level_census, lint, navpaths, navzones, record, roads, shared
 from .report import build_report
 from .store import load
 
@@ -960,6 +960,13 @@ def command_shared(options) -> int:
         if not options.write:
             continue
         kept.write_text(json.dumps(proven | ({"ways": used} if used else {}), separators=(",", ":")), encoding="utf-8")
+        # The exact lines through doors and past pillars (fit.py).
+        lines = fit.load(level)
+        if lines:
+            print(f"  exact lines through narrow places: {fit.apply(base, lines)} of {len(lines)}")
+            for _, networks in cuts.values():
+                fit.apply(networks, lines)
+            base["id"] = shared.make_id(base)
         file = shared.base_file(options.navzones, level)
         file.parent.mkdir(exist_ok=True)
         backup(level, "shared", [file], None)
