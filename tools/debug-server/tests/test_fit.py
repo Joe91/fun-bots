@@ -56,6 +56,13 @@ class FitTest(unittest.TestCase):
         self.assertLess(before, 0.15)
         self.assertGreaterEqual(after, fit.BODY - fit.CELL)
 
+    def test_not_onto_the_other_flight_of_the_stairs(self):
+        # Up along x, back down beside it: something on the way back pushes the line towards the flight above.
+        line = [[0.0, 0.0, 0.0], [4.0, 2.0, 0.0], [4.0, 2.0, 1.0], [0.0, 4.0, 1.0]]
+        _, corners, _, _ = fit.fit_line(line, world((1.0, 0.7, 2.0, 2.4, False)))
+        if corners is not None:
+            self.assertLessEqual(fit.steepest([line[0], *corners, line[-1]]), fit.steepest(line) + 0.2)
+
     def test_open_ground_stays(self):
         self.assertEqual(fit.fit_line(LINE, world())[:2], ("fine", None))
         self.assertEqual(fit.tight({"points": LINE, "edges": [[0, 1, 4.0, []]]}, world()), [])
@@ -81,8 +88,8 @@ class FitTest(unittest.TestCase):
     def test_no_jumps_drops_and_ladders(self):
         points = [[0, 0, 0], [0, 0, 4], [0, 5, 4]]
         self.assertTrue(fit.fits([0, 1, 4.0, []], points))
-        self.assertFalse(fit.fits([0, 1, 4.0, [], 1, [1]], points))
-        self.assertFalse(fit.fits([0, 1, 4.0, [], 1, [], 1], points))
+        self.assertFalse(fit.fits([0, 1, 4.0, [], 0, [1]], points))
+        self.assertFalse(fit.fits([0, 1, 4.0, [], 0, [], 1], points))
         self.assertFalse(fit.fits([1, 2, 5.0, []], points))
 
     def test_apply(self):

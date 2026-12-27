@@ -74,8 +74,12 @@ def fits(edge: list, points: list) -> bool:
     """Whether the connection is one over the ground (no jump, no drop, no ladder)."""
     if len(edge) > 5 and edge[5] or len(edge) > 6 and edge[6]:
         return False
-    line = line_of(points, edge)
-    return all(abs(b[1] - a[1]) <= STEEP * max(0.5, math.hypot(b[0] - a[0], b[2] - a[2])) for a, b in zip(line, line[1:]))
+    return steepest(line_of(points, edge)) <= STEEP
+
+
+def steepest(line: list) -> float:
+    """The most rise per metre of its pieces, short ones count as half a metre."""
+    return max(abs(b[1] - a[1]) / max(0.5, math.hypot(b[0] - a[0], b[2] - a[2])) for a, b in zip(line, line[1:]))
 
 
 class Rays:
@@ -330,6 +334,9 @@ def fit_line(line: list, cast, frames: list | None = None) -> tuple[str, list | 
     new = [line[0], *([round(x, 2), round(fine.on_line(x, z)[1], 2), round(z, 2)] for x, z in ends), line[-1]]
     new_cost, new_room = fine.line_cost(new)
     # Still against something (a step the rays take for a wall): only with more room than before.
+    # The height of the wrong flight of the stairs (MP_Subway, over an edge of 2 m): never steeper than before.
+    if steepest(new) > steepest(line) + 0.2:
+        return "stairs", None, room, new_room
     if new_cost > cost * BETTER or new_room < BODY - CELL and new_room < room + CELL:
         return ("closed" if room < BODY - CELL else "fine"), None, room, new_room
     return ("better" if new_room >= BODY - CELL else "closer"), new[1:-1], room, new_room
