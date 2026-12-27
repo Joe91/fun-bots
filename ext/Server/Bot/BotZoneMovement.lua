@@ -519,7 +519,7 @@ function Bot:_ZoneDecide(p_Rejoined)
 	s_State.ActionVia = nil
 	s_State.ActionDetours = 0
 	s_State.ArmTime = 0.0
-	if self._Objective == '' then
+	if self._Objective == '' or self._MeshTour ~= nil then
 		-- A deathmatch: over the whole mesh (Bot:_ZoneRoam), not in the zone it happens to be in.
 		s_State.Zone = (self:_ZoneRoams() and m_NavZones:GetMesh()) or m_NavZones:ZoneAtPoint(s_State.Point, nil)
 			or s_State.Zone
@@ -907,7 +907,7 @@ local ZONE_ROAM_STROLL = { 30.0, 70.0 }
 ---Whether the bot roams the mesh: no objective in a deathmatch mode (TDM, SDM, GunMaster, Scavenger).
 ---@return boolean
 function Bot:_ZoneRoams()
-	return self._Objective == '' and (Globals.IsTdm or Globals.IsSdm or Globals.IsGm or Globals.IsScavenger)
+	return self._MeshTour ~= nil or self._Objective == '' and (Globals.IsTdm or Globals.IsSdm or Globals.IsGm or Globals.IsScavenger)
 end
 
 ---A deathmatch on a mesh prefers the recorded paths (stairs, passages, jumps): how much longer the other ways seem.
@@ -923,6 +923,10 @@ end
 function Bot:_ZoneRoam()
 	local s_State = self.m_Zone
 	---@cast s_State -nil
+	if self._MeshTour ~= nil then
+		g_MeshTour:Next(self, s_State)
+		return
+	end
 	local s_Mesh = s_State.Zone
 	local s_From = s_Mesh.Points[s_State.Point]
 	local s_Goal = nil
@@ -1228,7 +1232,7 @@ end
 ---stage before fell, but the objectives are the new MCOMs at once. On the mesh the bot walks back to the point it
 ---reached last (inside) and waits there, off the mesh it turns around on its path. Then it tries again.
 function Bot:OnCombatAreaLeft()
-	if self.m_Player.soldier == nil then
+	if self.m_Player.soldier == nil or self._MeshTour ~= nil then
 		return
 	end
 	local s_Border = { Left = SharedUtils:GetTime(), Returned = nil, Inverted = false }
@@ -1359,6 +1363,9 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 		local s_Passed = s_State.Targets[s_State.Step]
 		if s_Passed ~= nil and s_Passed.Point ~= nil then
 			s_State.Point = s_Passed.Point
+			if self._MeshTour ~= nil then
+				g_MeshTour:Passed(self, s_Passed.Point)
+			end
 			self:_ZoneTrail(s_State)
 		end
 		s_State.Step = s_State.Step + 1
@@ -1504,6 +1511,9 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 		or self:_ZoneInLine(s_State, s_Target, s_TargetPoint, s_Position, s_Distance) then
 		if s_Target.Point ~= nil then
 			s_State.Point = s_Target.Point
+			if self._MeshTour ~= nil then
+				g_MeshTour:Passed(self, s_Target.Point)
+			end
 			self:_ZoneTrail(s_State)
 		end
 		s_State.Step = s_State.Step + 1
@@ -2159,7 +2169,7 @@ function Bot:_ZoneGiveUpConnection(p_Position, p_Target)
 			s_From = nil
 		end
 	end
-	if s_From ~= nil then
+	if s_From ~= nil and self._MeshTour == nil then
 		---@cast s_Next -nil
 		m_NavZones:BlockEdge(s_State.Zone, s_From, s_Next)
 		-- The only way on, and the bots keep getting stuck there: without it they would wait for good (MP_013 Rush, the
@@ -2172,7 +2182,7 @@ function Bot:_ZoneGiveUpConnection(p_Position, p_Target)
 	-- Trapped: the last ways all given up from the same spot (MP_003: in a pit at (-372, -291), 13 ways in 65 s until
 	-- it was killed). Out onto the next point, else back onto its own one (XP1_003: on stairs at MCOM 2 the mesh doesn't
 	-- cover, 20 m from it).
-	if not s_State.Vehicle then
+	if not s_State.Vehicle and self._MeshTour == nil then
 		local s_Now = SharedUtils:GetTime()
 		local s_Trap = self.m_ZoneTrap or {}
 		s_Trap[#s_Trap + 1] = { Position = p_Position:Clone(), Time = s_Now }
@@ -2223,6 +2233,11 @@ function Bot:_ZoneGiveUpConnection(p_Position, p_Target)
 			bot = self.m_Id,
 			crowded = s_Crowded or nil,
 		})
+	end
+
+	if self._MeshTour ~= nil then
+		g_MeshTour:GaveUp(self, s_State, s_Crowded)
+		return false
 	end
 
 	if s_State.Fails >= ZONE_MAX_FAILS then

@@ -31,6 +31,7 @@ DebugCommands = class('DebugCommands')
 --   walk            see BotWalker               a bot walks given points, answers where it got (stuck)
 --   drive           see BotWalker               a bot drives a vehicle along given points, answers as walk
 --   walk_stop       {}                          stops it (also drive)
+--   tour            { tours, add }              all bots walk the mesh along given points (Debug/MeshTour.lua)
 --   tdm_bots        { on }                      bots in TDM without a real player (DebugCommands.TdmBots)
 --   registry        { section, key, value }     a value of the Registry at runtime (A/B tests), -> { value }
 --   aim_probe       { on }                      where the bullets of the bots on foot go (Debug/AimProbe), -> the report
@@ -48,6 +49,7 @@ local m_MapCensus = require('Debug/MapCensus')
 local m_ZoneProbe = require('Debug/ZoneProbe')
 ---@type BotWalker
 local m_BotWalker = require('Debug/BotWalker')
+local m_MeshTour = require('Debug/MeshTour')
 ---@type NavZones
 local m_NavZones = require('NavZones')
 ---@type ServerRaycasts
@@ -156,6 +158,7 @@ function DebugCommands:__init()
 	m_DebugBridge:RegisterCommand('walk', self.Walk)
 	m_DebugBridge:RegisterCommand('drive', self.Drive)
 	m_DebugBridge:RegisterCommand('walk_stop', self.WalkStop)
+	m_DebugBridge:RegisterCommand('tour', self.Tour)
 	m_DebugBridge:RegisterCommand('navzones_apply', self.NavZonesApply)
 	m_DebugBridge:RegisterCommand('rcon', self.Rcon)
 	m_DebugBridge:RegisterCommand('chat', self.Chat)
@@ -241,6 +244,13 @@ end
 function DebugCommands.TdmBots(p_Args, p_Bridge)
 	p_Bridge.m_TdmBots = p_Args.on ~= false
 	return { on = p_Bridge.m_TdmBots }
+end
+
+---The walking test: { tours = { { point, ... }, ... } } (Debug/MeshTour.lua), without tours it stops.
+---@param p_Args table
+---@param p_Bridge DebugBridge
+function DebugCommands.Tour(p_Args, p_Bridge)
+	return m_MeshTour:Start(p_Bridge, p_Args.tours or {}, p_Args.add == true)
 end
 
 function DebugCommands.Ping()
