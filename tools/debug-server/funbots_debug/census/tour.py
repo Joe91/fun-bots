@@ -49,11 +49,17 @@ def circuits(edges: list, rng: random.Random) -> list[list[int]]:
     return result
 
 
-def pieces(routes: list[list[int]], length: dict, size: float) -> list[list[int]]:
+def pieces(routes: list[list[int]], length: dict, size: float, never: set = frozenset()) -> list[list[int]]:
+    """never: connections against their one way (a jump down), the piece ends there."""
     result = []
     for route in routes:
         piece, walked = [route[0]], 0.0
         for a, b in zip(route, route[1:]):
+            if (a, b) in never:
+                if len(piece) > 1:
+                    result.append(piece)
+                piece, walked = [b], 0.0
+                continue
             piece.append(b)
             walked += length[min(a, b), max(a, b)]
             if walked >= size:
@@ -102,8 +108,9 @@ def main() -> int:
             return 1
         length = {(min(e[0], e[1]), max(e[0], e[1])): e[2] for e in mesh["edges"]}
         total = 2 * sum(length.values())
+        never = {(e[1], e[0]) if e[6] == 1 else (e[0], e[1]) for e in mesh["edges"] if len(e) > 6 and e[6]}
         rng = random.Random(options.seed)
-        cut = pieces(circuits(mesh["edges"], rng), length, max(60.0, total / (bots * PIECES_PER_BOT)))
+        cut = pieces(circuits(mesh["edges"], rng), length, max(60.0, total / (bots * PIECES_PER_BOT)), never)
         rng.shuffle(cut)
         cut = cut[:max(1, math.ceil(len(cut) * options.share))]
         started, batch, first = time.monotonic(), [], True
@@ -129,7 +136,7 @@ def main() -> int:
         took = time.monotonic() - started
         command({"add": True})
         found = summary(mesh["edges"], walks, fails)
-        found.update(level=options.level, mode=options.mode, bots=bots, seconds=round(took), left=left, of=2 * len(mesh["edges"]))
+        found.update(level=options.level, mode=options.mode, bots=bots, seconds=round(took), left=left, of=2 * len(mesh["edges"]) - len(never))
         if options.out:
             options.out.write_text(json.dumps(found | {"walks": walks, "failed": fails}))
         print(found)

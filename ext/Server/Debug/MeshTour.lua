@@ -7,7 +7,8 @@ MeshTour = class('MeshTour')
 -- one gives up, it goes on from the next point. Each answer has what happened since the one before:
 --   left     tours not finished yet
 --   walked   { { from, to, seconds, bot }, ... }
---   failed   { { from, to, "stuck"|"crowded"|"dead", bot, seconds since the start, pos }, ... }
+--   failed   { { from, to, "stuck"|"crowded"|"dead", bot, seconds since the start, pos, target }, ... }
+--            target: the corner of its way it walked to
 -- Points are counted from 0, as in the file of the mesh.
 
 ---@type BotManager
@@ -189,7 +190,8 @@ end
 ---@param p_Bot Bot
 ---@param p_Tour MeshTourState
 ---@param p_Kind string
-function MeshTour:_Fail(p_Bot, p_Tour, p_Kind)
+---@param p_Target Vec3|nil
+function MeshTour:_Fail(p_Bot, p_Tour, p_Kind, p_Target)
 	local s_Next = p_Tour.Points[p_Tour.Index + 1]
 	if s_Next == nil then
 		return
@@ -197,7 +199,8 @@ function MeshTour:_Fail(p_Bot, p_Tour, p_Kind)
 	local s_Soldier = p_Bot.m_Player ~= nil and p_Bot.m_Player.soldier or nil
 	self._Failed[#self._Failed + 1] = { p_Tour.Points[p_Tour.Index] - 1, s_Next - 1, p_Kind, p_Bot.m_Id,
 		DebugBridge.Round(SharedUtils:GetTime() - self._Started, 1),
-		s_Soldier ~= nil and DebugBridge.Vec(s_Soldier.worldTransform.trans) or nil }
+		s_Soldier ~= nil and DebugBridge.Vec(s_Soldier.worldTransform.trans) or nil,
+		s_Soldier ~= nil and p_Target ~= nil and DebugBridge.Vec(p_Target) or nil }
 	p_Tour.Index = p_Tour.Index + 1
 end
 
@@ -206,7 +209,8 @@ end
 ---@param p_State BotZoneState
 ---@param p_Crowded boolean
 function MeshTour:GaveUp(p_Bot, p_State, p_Crowded)
-	self:_Fail(p_Bot, p_Bot._MeshTour, p_Crowded and 'crowded' or 'stuck')
+	local s_Target = p_State.Targets[p_State.Step]
+	self:_Fail(p_Bot, p_Bot._MeshTour, p_Crowded and 'crowded' or 'stuck', s_Target ~= nil and s_Target.Position or nil)
 	self:Next(p_Bot, p_State)
 end
 

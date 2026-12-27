@@ -392,6 +392,21 @@ class NavzonesTest(unittest.TestCase):
         self.assertTrue(climbing)
         self.assertTrue(any(len(edge) > 4 and edge[4] == 1 for edge in climbing))
 
+    def test_drop_leads_down_only_without_corners_in_the_air(self):
+        from funbots_debug.census import navzones
+        # XP2_Office: over the railing of the upper floor, 4 m down. The proven way didn't tell that it leads down only.
+        line = [[31.0, 10.8, -14.5], [30.0, 10.8, -13.0], [30.8, 12.6, -17.4], [30.8, 11.2, -18.2], [30.9, 9.7, -19.0],
+                [30.9, 7.4, -19.9], [31.0, 6.4, -19.0], [31.0, 6.4, -19.5]]
+        for way in (1, -1):
+            points = [[*line[0], 1, 0, 0], [*line[-1], 1, 0, 0]][::way]
+            network = navzones._drops({"points": points, "edges": [[0, 1, 15.0, line[1:-1][::way]], [0, 1, 5.0, []]]})
+            edge = network["edges"][0]
+            self.assertEqual(edge[3][::way], [[30.0, 10.8, -13.0], [30.8, 11.6, -17.4], [31.0, 6.4, -19.0]])
+            self.assertEqual((edge[5], edge[6]), ([1], way))
+        # Stairs stay as they are.
+        stairs = [[0, 1, 9.0, [[1.0, 0.8, 0], [4.0, 3.2, 0]]]]
+        self.assertEqual(navzones._drops({"points": [[0, 0, 0], [5.0, 4.0, 0]], "edges": stairs})["edges"], stairs)
+
     def test_junction_not_back_past_its_waypoint(self):
         from funbots_debug.census import navzones
         # The path ends at (0, 0, 0) on the connection from the dead end 0 to 1.

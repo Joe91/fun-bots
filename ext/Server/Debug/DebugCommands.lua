@@ -366,7 +366,8 @@ local MAX_RAYS = 4000
 
 ---Many rays at once, e.g. to check the connections of the mesh: args.rays = { {x1, y1, z1, x2, y2, z2}, ... },
 ---args.flags = names of RayCastFlags (default DontCheckCharacter, DontCheckRagdoll, DontCheckWater, as the census).
----Returns per ray the distance to the first hit, -1 without hit.
+---Returns per ray the distance to the first hit, -1 without hit. args.materials: also what it hit, per ray { flags of the
+---material (MaterialFlags), type of the entity } or false.
 function DebugCommands.Rays(p_Args)
 	local s_Rays = type(p_Args.rays) == 'table' and p_Args.rays or {}
 	if #s_Rays > MAX_RAYS then
@@ -384,14 +385,21 @@ function DebugCommands.Rays(p_Args)
 	end
 	---@cast s_Flags RayCastFlags
 	local s_Result = {}
+	local s_Materials = p_Args.materials == true and {} or nil
 	for l_Index = 1, #s_Rays do
 		local l_Ray = s_Rays[l_Index]
 		local s_From = Vec3(l_Ray[1], l_Ray[2], l_Ray[3])
 		local s_To = Vec3(l_Ray[4], l_Ray[5], l_Ray[6])
 		local s_Hit = RaycastManager:CollisionRaycast(s_From, s_To, 1, 0, s_Flags)[1]
 		s_Result[l_Index] = s_Hit ~= nil and math.floor(s_Hit.position:Distance(s_From) * 100 + 0.5) / 100 or -1
+		if s_Materials ~= nil then
+			s_Materials[l_Index] = s_Hit ~= nil and {
+				s_Hit.material ~= nil and s_Hit.material:Is('MaterialContainerPair')
+					and MaterialContainerPair(s_Hit.material).flagsAndIndex or 0,
+				s_Hit.rigidBody ~= nil and s_Hit.rigidBody.typeInfo.name or '' } or false
+		end
 	end
-	return { hits = s_Result }
+	return { hits = s_Result, materials = s_Materials }
 end
 
 function DebugCommands.Bot(p_Args)

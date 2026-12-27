@@ -1230,6 +1230,65 @@ def _not_back(network: dict, checks: dict | None = None) -> dict:
     return network
 
 
+HOP = 0.8                 # Metres above the ground: the corner at a railing the way leads over, down from a deck.
+AIR_SLOPE = 0.7           # Below a drop the way is still in the air while it goes down steeper than this.
+
+
+def _fall_line(line: list, jumps: set) -> tuple[list, set]:
+    """The way down a drop (its points in the order down) without the ones in the air: a soldier who falls can't get to
+    them, the bot landed and stood below them. Kept are the place it walks off, the railing it hops over, the landing."""
+    def in_air(index: int) -> bool:
+        return line[index][1] - line[index + 1][1] > AIR_SLOPE * max(
+            0.1, math.hypot(line[index + 1][0] - line[index][0], line[index + 1][2] - line[index][2]))
+
+    fall = next(index for index in range(len(line) - 1) if _drop(line[index:index + 2]) == 1)
+    land = fall + 1
+    while fall > 0 and in_air(fall - 1):
+        fall -= 1
+    while land + 1 < len(line) and in_air(land):
+        land += 1
+    before, off = list(line[:fall + 1]), set(index for index in jumps if index <= fall)
+    if fall > 0 and line[fall][1] - line[fall - 1][1] > HOP / 2:
+        # Up in the air already where it goes down: over something.
+        before[fall] = [line[fall][0], round(line[fall - 1][1] + HOP, 2), line[fall][2]]
+        off.add(fall)
+    rest = line[land:]
+    if any(_drop(rest[index:index + 2]) == 1 for index in range(len(rest) - 1)):
+        rest, more = _fall_line(rest, {index - land for index in jumps if index >= land})
+    else:
+        more = {index - land for index in jumps if index >= land}
+    return before + rest, off | {index + len(before) for index in more}
+
+
+def _drops(network: dict) -> dict:
+    """Connections that go down a drop lead down only, whatever they were made from (the proven ways of the mesh from
+    before didn't tell: 304 on 105 layouts were used both ways), and without corners in the air."""
+    points = network.get("points") or []
+    edges = []
+    count = 0
+    for edge in network.get("edges") or []:
+        line = [list(points[edge[0]][:3]), *map(list, edge[3] if len(edge) > 3 and edge[3] else []), list(points[edge[1]][:3])]
+        way = _drop(line)
+        if way == 0:
+            edges.append(edge)
+            continue
+        count += 1
+        if way is None:
+            continue
+        jumps = {index + 1 for index in (edge[5] if len(edge) > 5 and edge[5] else [])}
+        if way == -1:
+            line, jumps = line[::-1], {len(line) - 1 - index for index in jumps}
+        line, jumps = _fall_line(line, jumps)
+        if way == -1:
+            line, jumps = line[::-1], {len(line) - 1 - index for index in jumps}
+        edges.append([*edge[:3], [_round(pos) for pos in line[1:-1]], edge[4] if len(edge) > 4 else 0,
+                      sorted(index - 1 for index in jumps if 0 < index < len(line) - 1), way, *edge[7:]])
+    network["edges"] = edges
+    if count:
+        network["stats"] = dict(network.get("stats") or {}, drops=count)
+    return network
+
+
 def _drop_dead_parts(network: dict, nav_paths: set[int], spawns: list | None = None) -> dict:
     """Without the parts of the mesh that have no point in a zone (or fewer than CLOSED_PART points) and no junction of a
     navigation path: no way leads out of them (a strip beside a tunnel the stub of a beacon path attaches to), a bot that gets there stays. Their
@@ -1567,7 +1626,7 @@ def build(census: dict, attach: dict | None = None, checks: dict | None = None, 
         soldier = _drop_dead_parts(soldier, nav_paths, spawn_positions(census))
     if loose:
         soldier = _attach_loose(soldier, loose, checks)
-    soldier = _not_back(soldier, checks)
+    soldier = _drops(_not_back(soldier, checks))
     data.update(points=soldier["points"], edges=soldier["edges"], attach=soldier["attach"],
                 widths=_widths(grid, clearance, soldier["points"], soldier["edges"]),
                 centered=soldier.get("centered") or [],

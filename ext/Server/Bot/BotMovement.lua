@@ -637,6 +637,17 @@ function Bot:_PathLeadsToObjective()
 	return table.has(s_Objectives, self._Objective)
 end
 
+---Something that may be shot away: made to break (doors of glass, panes, crates), or bullets go through it.
+---@param p_Hit RayCastHit
+---@return boolean
+local function _Breaks(p_Hit)
+	if p_Hit.rigidBody ~= nil and p_Hit.rigidBody.typeInfo.name == 'BreakablePhysicsEntity' then
+		return true
+	end
+	return p_Hit.material ~= nil and p_Hit.material:Is('MaterialContainerPair')
+		and (MaterialContainerPair(p_Hit.material).flagsAndIndex & MaterialFlags.MfPenetrable) ~= 0
+end
+
 ---What blocks the way from p_From towards p_Target within BREACH_RANGE: the spot to shoot at if a wall bullets go
 ---through (MfPenetrable) does at all BREACH_HEIGHTS, else nil; and whether anything is hit at any of them.
 ---@param p_From Vec3
@@ -664,8 +675,7 @@ local function _BreachWall(p_From, p_Target)
 			p_From.z + s_DeltaZ / s_Length * s_Range)
 		local s_Hit = RaycastManager:CollisionRaycast(s_Start, s_End, 1, s_NoMaterialFlags, s_Flags)[1]
 		s_Any = s_Any or s_Hit ~= nil
-		if s_Hit == nil or s_Hit.material == nil or not s_Hit.material:Is('MaterialContainerPair')
-			or (MaterialContainerPair(s_Hit.material).flagsAndIndex & MaterialFlags.MfPenetrable) == 0 then
+		if s_Hit == nil or not _Breaks(s_Hit) then
 			s_Wall = false
 		elseif s_Aim == nil then
 			s_Aim = s_Hit.position:Clone()
