@@ -16,7 +16,7 @@
    }
   },
   "XP2_Office_Domination0": {
-   "why": "2026-10-30: the point (26, 1.3, -41.5) and the connection (-78.5, 3.8, -28.5)-(-78, 4.4, -34.5) lead through desks: Domination put 74 bots across a round, 3 after. census learn --free, 2026-12-25: 13 rounds. census learn --free, 2026-12-26: 13 rounds. census learn --level, 2026-12-26: 24 rounds. Walking test on Domination0, 3 times. Walking test on Domination0, 3 times.",
+   "why": "2026-10-30: the point (26, 1.3, -41.5) and the connection (-78.5, 3.8, -28.5)-(-78, 4.4, -34.5) lead through desks: Domination put 74 bots across a round, 3 after. census learn --free, 2026-12-25: 13 rounds. census learn --free, 2026-12-26: 13 rounds. census learn --level, 2026-12-26: 24 rounds. Walking test on Domination0, 3 times. Walking test on Domination0, 3 times. Walking test on Domination0, 3 times.",
    "add": {
     "blockedEdges": [
      [-78.5, 3.84, -28.5, -78.0, 4.37, -34.5],
@@ -27,7 +27,8 @@
      [-42.0, 1.28, -33.0, -41.0, 1.28, -24.5],
      [-43.5, 6.4, -19.5, -52.5, 6.4, -15.5],
      [-24.0, 1.28, -21.0, -24.5, 1.28, -25.0],
-     [-43.5, 6.4, -19.5, -49.5, 6.4, -19.5]
+     [-43.5, 6.4, -19.5, -49.5, 6.4, -19.5],
+     [-86.0, 3.84, -50.5, -93.0, 3.84, -50.5]
     ],
     "blockedTraces": [
      [-82.0, 3.84, -40.5, -73.5, 6.4, -37.0],
@@ -36,7 +37,10 @@
     "oneWay": [
      [-93.0, 3.84, -50.5, -86.0, 3.84, -50.5],
      [-19.0, 1.28, -40.0, -11.5, 1.28, -43.0],
-     [20.5, 1.28, -26.5, 19.0, 1.28, -22.0]
+     [20.5, 1.28, -26.5, 19.0, 1.28, -22.0],
+     [-75.0, 6.45, -27.0, -76.5, 5.26, -33.5],
+     [0.0, 6.4, -31.5, -4.5, 6.4, -31.0],
+     [-48.5, 6.4, -6.5, -53.0, 6.4, -1.0]
     ]
    },
    "remove": {
@@ -888,7 +892,8 @@
     "blockedEdges": [
      [-0.5, 12.8, -33.0, -6.0, 12.82, -33.5],
      [-19.0, 12.8, -29.0, -8.5, 12.8, -24.5],
-     [13.5, 19.2, 14.0, 16.0, 19.2, 28.5]
+     [13.5, 19.2, 14.0, 16.0, 19.2, 28.5],
+     [-14.0, 18.88, -28.0, -9.5, 18.88, -28.0]
     ],
     "oneWay": [
      [2.5, 12.8, -47.5, -3.0, 12.8, -44.0],
@@ -901,7 +906,7 @@
      [-24.0, 18.54, 9.5, -22.5, 17.18, -7.5]
     ]
    },
-   "why": "census learn, 2026-12-24: 2 rounds. census learn --free, 2026-12-25: 22 rounds. census learn --free, 2026-12-25: 22 rounds. census learn --free, 2026-12-26: 22 rounds. census learn --level, 2026-12-26: 36 rounds. Walking test on Domination0, 3 times. Walking test on Domination0, 3 times.",
+   "why": "census learn, 2026-12-24: 2 rounds. census learn --free, 2026-12-25: 22 rounds. census learn --free, 2026-12-25: 22 rounds. census learn --free, 2026-12-26: 22 rounds. census learn --level, 2026-12-26: 36 rounds. Walking test on Domination0, 3 times. Walking test on Domination0, 3 times. Walking test on Domination0, 3 times.",
    "remove": {
     "blockedEdges": [
      [12.0, 12.8, -39.0, 14.0, 14.97, -32.5],
@@ -9269,20 +9274,22 @@
      [39.0, 5.09, -5.5, 41.0, 4.2, -5.0]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 2 rounds. census learn --free, 2026-12-26: 2 rounds. census learn --level, 2026-12-26: 24 rounds. Walking test on Domination0, 3 times. Walking test on Domination0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 2 rounds. census learn --free, 2026-12-26: 2 rounds. census learn --level, 2026-12-26: 24 rounds. Walking test on Domination0, 3 times. Walking test on Domination0, 3 times. Walking test on Domination0, 3 times.",
    "add": {
     "blockedEdges": [
      [-22.0, 6.4, -22.0, -21.5, 6.4, -27.5],
      [-57.5, 1.28, -45.0, -59.0, 1.28, -38.5],
      [-42.0, 1.28, -33.0, -41.0, 1.28, -24.5],
      [-24.0, 1.28, -21.0, -24.5, 1.28, -25.0],
-     [-43.5, 6.4, -19.5, -49.5, 6.4, -19.5]
+     [-43.5, 6.4, -19.5, -49.5, 6.4, -19.5],
+     [-86.0, 3.84, -50.5, -93.0, 3.84, -50.5]
     ],
     "oneWay": [
      [-19.0, 1.28, -40.0, -11.5, 1.28, -43.0],
      [-93.0, 3.84, -50.5, -86.0, 3.84, -50.5],
      [-22.0, 4.77, -3.5, -21.0, 4.2, -3.0],
-     [20.5, 1.28, -26.5, 19.0, 1.28, -22.0]
+     [20.5, 1.28, -26.5, 19.0, 1.28, -22.0],
+     [0.0, 6.4, -31.5, -4.5, 6.4, -31.0]
     ]
    }
   },
@@ -9313,20 +9320,22 @@
      [8.5, 1.39, -63.5, 11.0, 1.37, -63.0]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 7 rounds. census learn --free, 2026-12-26: 7 rounds. census learn --level, 2026-12-26: 24 rounds. Walking test on Domination0, 3 times. Walking test on Domination0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 7 rounds. census learn --free, 2026-12-26: 7 rounds. census learn --level, 2026-12-26: 24 rounds. Walking test on Domination0, 3 times. Walking test on Domination0, 3 times. Walking test on Domination0, 3 times.",
    "add": {
     "blockedEdges": [
      [-22.0, 6.4, -22.0, -21.5, 6.4, -27.5],
      [-57.5, 1.28, -45.0, -59.0, 1.28, -38.5],
      [-42.0, 1.28, -33.0, -41.0, 1.28, -24.5],
      [-24.0, 1.28, -21.0, -24.5, 1.28, -25.0],
-     [-43.5, 6.4, -19.5, -49.5, 6.4, -19.5]
+     [-43.5, 6.4, -19.5, -49.5, 6.4, -19.5],
+     [-86.0, 3.84, -50.5, -93.0, 3.84, -50.5]
     ],
     "oneWay": [
      [-93.0, 3.84, -50.5, -86.0, 3.84, -50.5],
      [-19.0, 1.28, -40.0, -11.5, 1.28, -43.0],
      [-22.0, 4.77, -3.5, -21.0, 4.2, -3.0],
-     [20.5, 1.28, -26.5, 19.0, 1.28, -22.0]
+     [20.5, 1.28, -26.5, 19.0, 1.28, -22.0],
+     [0.0, 6.4, -31.5, -4.5, 6.4, -31.0]
     ]
    }
   },
@@ -9463,17 +9472,19 @@
      [-20.5, 10.88, -31.5, -16.5, 11.28, -31.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 6 rounds. census learn --free, 2026-12-26: 6 rounds. Walking test on Domination0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 6 rounds. census learn --free, 2026-12-26: 6 rounds. Walking test on Domination0, 3 times. Walking test on Domination0, 3 times.",
    "add": {
     "blockedEdges": [
      [32.5, 10.88, -1.5, 26.5, 10.88, 0.5],
      [31.5, 10.88, 4.0, 26.5, 10.88, 0.5],
      [5.0, 10.88, 13.5, 10.5, 10.88, 9.5],
-     [36.0, 10.24, 2.0, 41.5, 10.24, 6.0]
+     [36.0, 10.24, 2.0, 41.5, 10.24, 6.0],
+     [-28.5, 15.36, 2.5, -31.5, 15.39, 6.0]
     ],
     "oneWay": [
      [-38.5, 10.88, -4.0, -37.5, 10.88, 2.0],
-     [-1.5, 10.88, 32.0, -5.5, 10.88, 34.0]
+     [-1.5, 10.88, 32.0, -5.5, 10.88, 34.0],
+     [11.0, 10.88, 13.0, 13.0, 10.88, 17.5]
     ]
    }
   },
@@ -9485,18 +9496,20 @@
      [-20.5, 10.88, -31.5, -16.5, 11.28, -31.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 6 rounds. census learn --free, 2026-12-26: 6 rounds. census learn --level, 2026-12-26: 18 rounds. Walking test on Domination0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 6 rounds. census learn --free, 2026-12-26: 6 rounds. census learn --level, 2026-12-26: 18 rounds. Walking test on Domination0, 3 times. Walking test on Domination0, 3 times.",
    "add": {
     "blockedEdges": [
      [-16.0, 19.84, -14.0, -23.5, 19.84, -17.0],
      [31.5, 10.88, 4.0, 26.5, 10.88, 0.5],
      [32.5, 10.88, -1.5, 26.5, 10.88, 0.5],
      [5.0, 10.88, 13.5, 10.5, 10.88, 9.5],
-     [36.0, 10.24, 2.0, 41.5, 10.24, 6.0]
+     [36.0, 10.24, 2.0, 41.5, 10.24, 6.0],
+     [-28.5, 15.36, 2.5, -31.5, 15.39, 6.0]
     ],
     "oneWay": [
      [-38.5, 10.88, -4.0, -37.5, 10.88, 2.0],
-     [-1.5, 10.88, 32.0, -5.5, 10.88, 34.0]
+     [-1.5, 10.88, 32.0, -5.5, 10.88, 34.0],
+     [11.0, 10.88, 13.0, 13.0, 10.88, 17.5]
     ]
    }
   },
@@ -9511,18 +9524,20 @@
      [-35.0, 10.9, 16.5, -35.0, 10.88, 19.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 3 rounds. census learn --level, 2026-12-26: 18 rounds. Walking test on Domination0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 3 rounds. census learn --level, 2026-12-26: 18 rounds. Walking test on Domination0, 3 times. Walking test on Domination0, 3 times.",
    "add": {
     "blockedEdges": [
      [-16.0, 19.84, -14.0, -23.5, 19.84, -17.0],
      [31.5, 10.88, 4.0, 26.5, 10.88, 0.5],
      [32.5, 10.88, -1.5, 26.5, 10.88, 0.5],
      [5.0, 10.88, 13.5, 10.5, 10.88, 9.5],
-     [36.0, 10.24, 2.0, 41.5, 10.24, 6.0]
+     [36.0, 10.24, 2.0, 41.5, 10.24, 6.0],
+     [-28.5, 15.36, 2.5, -31.5, 15.39, 6.0]
     ],
     "oneWay": [
      [-38.5, 10.88, -4.0, -37.5, 10.88, 2.0],
-     [-1.5, 10.88, 32.0, -5.5, 10.88, 34.0]
+     [-1.5, 10.88, 32.0, -5.5, 10.88, 34.0],
+     [11.0, 10.88, 13.0, 13.0, 10.88, 17.5]
     ]
    }
   },
@@ -9538,7 +9553,8 @@
      [-15.5, 18.88, -25.0, -20.0, 18.88, -27.5]
     ],
     "blockedEdges": [
-     [13.5, 19.2, 14.0, 16.0, 19.2, 28.5]
+     [13.5, 19.2, 14.0, 16.0, 19.2, 28.5],
+     [-14.0, 18.88, -28.0, -9.5, 18.88, -28.0]
     ]
    },
    "remove": {
@@ -9546,7 +9562,7 @@
      [19.5, 25.47, -17.5, 14.0, 24.96, -15.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 2 rounds. census learn --level, 2026-12-26: 36 rounds. Walking test on Domination0, 3 times. Walking test on Domination0, 3 times."
+   "why": "census learn --free, 2026-12-25: 2 rounds. census learn --level, 2026-12-26: 36 rounds. Walking test on Domination0, 3 times. Walking test on Domination0, 3 times. Walking test on Domination0, 3 times."
   },
   "XP2_Factory_TeamDeathMatch0": {
    "add": {
@@ -9557,7 +9573,8 @@
     ],
     "blockedEdges": [
      [13.5, 19.2, 14.0, 16.0, 19.2, 28.5],
-     [-2.5, 19.2, 19.5, 0.0, 19.2, 25.0]
+     [-2.5, 19.2, 19.5, 0.0, 19.2, 25.0],
+     [-14.0, 18.88, -28.0, -9.5, 18.88, -28.0]
     ]
    },
    "remove": {
@@ -9597,7 +9614,7 @@
      [14.0, 15.07, -31.0, 14.5, 13.32, -35.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 10 rounds. census learn --free, 2026-12-25: 10 rounds. census learn --free, 2026-12-26: 10 rounds. census learn --level, 2026-12-26: 36 rounds. Walking test on Domination0, 3 times."
+   "why": "census learn --free, 2026-12-25: 10 rounds. census learn --free, 2026-12-25: 10 rounds. census learn --free, 2026-12-26: 10 rounds. census learn --level, 2026-12-26: 36 rounds. Walking test on Domination0, 3 times. Walking test on Domination0, 3 times."
   },
   "XP3_Shield_SquadDeathMatch0": {
    "remove": {

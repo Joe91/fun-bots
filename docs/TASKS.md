@@ -16,20 +16,17 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 
 Next, in this order:
 
-1. **Walking test** instead of more rounds (rounds of the same version differ by 30 % in how often bots get stuck, a change of
-   10 % takes over 100 of them). No fight, `vu.DesertingAllowed true` (bots may leave the combat area), all bots of a server at
-   once:
-   - Mesh: every connection in both directions, each bot its own route. All 29 maps have 3,000 km of connections. Measured per
-     connection: time, detour, stuck. Same routes for two versions, so they compare one to one.
-   - Lines: straight across the map at equal distances, in two directions, for ground, ways and things that break the mesh misses
-     (it goes round them, so walking its connections never meets them). First rays along the lines (cheap, whole map), then
-     bots only where the rays found something: a free way without a connection, or something bullets go through.
-   - Crowds: groups of 4 to 8 that meet on stairs, in doors and on narrow ways.
-   - A number for how natural it looks: sharp turns, turning back, standing, single file.
-   - Things that break (fences, boards, glass): the census and the check take them for walls, so the mesh goes round them. Whole and
-     broken are two results: test on a fresh level, with the bots shooting at what is in the way (they do that already), and note
-     what opened. What opens every time can become a connection the bots break through. The check has to keep the material
-     of what it hits for that (`MfPenetrable`, `MfClientDestructible`).
+1. **Walking test** (`census/tour.py`, README of the debug-server): all bots walk every connection in both directions, the same
+   every time. Branch `walk-test`, not merged. State on the Close Quarters maps (XP2_Factory, XP2_Office, XP2_Palace, XP2_Skybar):
+   - 45 connections failed per walk, now about 8 to 12 of 4,800. In 12 rounds each against dev3: stuck 64 against 105 times per
+     10 minutes, blocked by others 43 against 71.
+   - [x] One way at drops (304 of them in dev3 are used both ways, on 105 layouts: fixed by the next build of all maps), breaking
+     glass with the knife, spawns in closed rooms, failures of the walks into the build
+   - [ ] The larger maps, `--suspects` first (rays pick a tenth of the way, with 23 of the 28 failures on the small maps)
+   - [ ] Lines: straight across the map at equal distances, for ground, ways and breakable things the mesh misses (walking its
+     connections never meets them). First rays, then bots only where the rays found something
+   - [ ] Crowds: groups of 4 to 8 that meet on stairs, in doors and on narrow ways
+   - [ ] A number for how natural it looks: sharp turns, turning back, standing, single file
 2. Play a round or two yourself on an open level (MP_018, XP5_002, XP5_003): so far only bots played there.
 3. Metro Rush: find what the old mesh did better, as a rule for the tools.
 4. XP5_004 Rush, MCOM 4: bots going up and down meet on stairs 1.5 m wide at (-918, 150, -906).

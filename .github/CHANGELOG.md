@@ -36,6 +36,13 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
   rounds of bots, no player needed)
 * **Bots block each other less**: they no longer wait in dead ends at the edge of an MCOM zone or on the landings of stairs, and
   not all in one spot
+* **Bots break glass, glass doors and railings in their way with the knife**, part by part, and only shoot if that fails.
+  Before, they often looked past the pane, or gave up on glass that broke only partly. What didn't break is tried again
+  after a restart of the round
+* **Bots walked every connection of the meshes of the Close Quarters maps** (XP2_Factory, XP2_Office, XP2_Palace, XP2_Skybar):
+  the places where they got stuck each time are out. In rounds they get stuck about 40 % less there
+* Bots only jump down a drop, they no longer try to get up there again or to reach a point in the air
+* Bots that spawn in a closed room leave it through the door
 * Shorter hitches on the server: the routes over large meshes are measured in the background
 * **Vehicles find their way**: drivers take the shortest way over the roads to their objective and stay around it. Until
   now they drove their road to and fro, with a new road only by chance at a link
@@ -72,6 +79,9 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
   areas of both teams: with one of them, the ground in front of the other base was cut to strips
 * Debug-server: `census learn` finds the places where bots get stuck round after round in recordings of rounds and corrects
   the mesh, no player needed
+* Debug-server: the walking test (`census/tour.py`): all bots walk every connection of a mesh in one to two minutes, with the
+  same result every time, and what fails each time goes into the next build. `--suspects`: only where rays hit something
+  beside the way, a tenth of the walking for large maps
 * Debug-bridge: own permission (`DebugBridge`), commands only with the secret of the debug-server
 * Debug-server: the census supports Capture the Flag (mesh at the flag stands) and modes of other mods with their own
   name (BFLAG); bots record longer ways between far-apart bases and a second way between them
