@@ -1263,8 +1263,9 @@ function BotSpawner:_ConquestSpawn(p_Bot, p_Near)
 
 	-- The only spawn leads nowhere (no capture point of the team, the HQ on a carrier): only into a vehicle there or at a
 	-- mate away from it. Else the bot waits (it tries again after its respawn delay): spawned it got stuck and was killed
-	-- 50 s later, one after the other (XP1_004 conquest assault). Not for ever: DEAD_END_WAIT_TIME at most.
-	if s_Reason == 'front' then
+	-- 50 s later, one after the other (XP1_004 conquest assault). Not for ever: DEAD_END_WAIT_TIME at most. Not without
+	-- vehicles: no seat ever comes, nobody spawned at all (XP3_Desert conquest large with UseVehicles off).
+	if s_Reason == 'front' and Config.UseVehicles then
 		local s_Position = SpawnEntity(s_BestSpawnPoint).transform.trans
 		local s_Now = SharedUtils:GetTime()
 		if not self:_SeatLeft(p_Bot) and (p_Bot._DeadEndSince == nil or s_Now - p_Bot._DeadEndSince < DEAD_END_WAIT_TIME)

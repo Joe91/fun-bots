@@ -89,6 +89,8 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
   name (BFLAG); bots record longer ways between far-apart bases and a second way between them
 
 ### Bug fixes
+* With vehicles turned off (`UseVehicles`), no bot spawned in Conquest where the base only has roads leading out
+  (XP3_Desert Conquest Large): they waited for a seat for ever
 * Soldiers walked exactly on the recorded path wherever it went up or down a little (taken for stairs)
 * Shorter hitches on the server when the routes to the objectives are measured anew (in small pieces over many frames)
 * Conquest, Domination, Air and Tank Superiority: a round without players ends again when a team gets to its last
