@@ -86,7 +86,9 @@ local CROWD_MAX_TIME = 4.0     -- Seconds of stepping aside for one target at mo
 -- wood, thin walls) with the gun. Not concrete or rock, nothing happens there.
 local BREACH_RANGE = 3.0          -- Metres towards the target that are checked.
 local BREACH_HEIGHTS = { 0.9, 1.5, 0.4 } -- Heights of the rays: the first two blocked, a wall (not a step).
-local BREACH_SIDES = { 0.0, -0.25, 0.25 } -- Metres beside the middle: a soldier fits through (a pane breaks in parts).
+-- Metres beside the middle: a soldier needs 0.4 to each side (stuck bots stand 0.39 to 0.42 from what holds them), a pane
+-- breaks in parts.
+local BREACH_SIDES = { 0.0, -0.2, 0.2, -0.38, 0.38 }
 local BREACH_TIME = 10.0          -- Seconds of shooting at most, it goes on once the way is open.
 local BREACH_PART_TIME = 2.0      -- Seconds at one part of it: then it doesn't break.
 local BREACH_CHECK = 0.25         -- Seconds between two looks whether it is open.
@@ -743,6 +745,18 @@ local function _InTheWay(p_From, p_Target)
 	return s_Result
 end
 
+---Whether something made to break at the position does: false once a bot tried and nothing of it broke (walking test).
+---@param p_Position Vec3
+---@return boolean
+function Bot.BreaksAt(p_Position)
+	for _, l_Spot in ipairs(s_BreachSpots) do
+		if l_Spot.Whole and l_Spot.Position:Distance(p_Position) <= BREACH_SPOT_SIZE then
+			return false
+		end
+	end
+	return true
+end
+
 ---The level starts again, everything is whole: forget what didn't break.
 function Bot.ForgetBreaches()
 	s_BreachSpots = {}
@@ -818,8 +832,7 @@ function Bot:_UpdateBreach(p_DeltaTime)
 		s_Breach.Check = BREACH_CHECK
 		-- Shot away a part of it: the next one that is in the way (a pane breaks in parts).
 		local s_Aim, s_Middle, s_Made = _BreachWall(s_Soldier.worldTransform.trans, s_Breach.Target)
-		-- Only something at the side left after a part broke: a soldier gets past, on.
-		if s_Aim == nil or s_Breach.Opened and not s_Middle then
+		if s_Aim == nil then
 			s_Done = true
 		elseif s_Aim:Distance(s_Breach.Position) > BREACH_PART_SIZE then
 			s_Breach.Opened = true
@@ -837,6 +850,10 @@ function Bot:_UpdateBreach(p_DeltaTime)
 		if s_Done and s_Aim ~= nil and (s_Middle or not s_Breach.Opened)
 			and s_Soldier.worldTransform.trans:Distance(s_Breach.From) <= BREACH_STILL_THERE then
 			s_Breach.Spot.Count = BREACH_SPOT_MAX
+		end
+		-- Nothing of it broke (BreaksAt).
+		if s_Done then
+			s_Breach.Spot.Whole = not s_Breach.Opened and s_Aim ~= nil and s_Breach.Spot.Whole ~= false
 		end
 	end
 	if s_Done then

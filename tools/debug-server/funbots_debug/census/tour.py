@@ -14,7 +14,8 @@ the ones where something is hit. XP2 maps: 9 % of the way with 23 of the 28 conn
 --learn: the connections several walks failed on (their --out files, three of the same mesh) go into check_overrides.json for
 all modes of the level, as census learn does with recorded rounds. First only what stands there, as rays from the stuck bots
 found it ("obstacles"): the next build leads the way around it, through the same door. Where they still fail with that, the
-connection is left out. Connections through breakable things always stay.
+connection is left out. Connections through breakable things always stay, and so do the ones the bots walked every time
+right past an obstacle (walked/<Level>.json).
 """
 from __future__ import annotations
 
@@ -210,6 +211,25 @@ def causes(mesh: dict, runs: list[dict], known: list) -> tuple[set, list]:
     return breakable, solid
 
 
+def walked_ways(mesh: dict, runs: list[dict], obstacles: list, known: list) -> list:
+    """The connections right past an obstacle all walks got along in both directions, as lines: the ground around the
+    obstacle is gone in the next build, and valid ways with it. Of the known ones the ones nobody failed on now."""
+    good = Counter((walk[0], walk[1]) for run in runs for walk in run["walks"])
+    bad = {tuple(sorted(fail[:2])) for run in runs for fail in run["failed"]}
+    result, failed = [], set()
+    for edge in mesh["edges"]:
+        first, second = edge[0], edge[1]
+        line = shared.mesh_ways({"points": mesh["points"], "edges": [edge]})[0]
+        ends = frozenset((tuple(line[0]), tuple(line[-1])))
+        if tuple(sorted((first, second))) in bad:
+            failed.add(ends)
+        elif min(good[first, second], good[second, first]) >= len(runs) and not (len(edge) > 5 and edge[5]) \
+                and shared.hits_obstacle(line, obstacles):
+            result.append(line)
+    here = {frozenset((tuple(line[0]), tuple(line[-1]))) for line in result}
+    return [line for line in known if frozenset((tuple(line[0]), tuple(line[-1]))) not in failed | here] + result
+
+
 def learn_walks(level: str, mode: str, navzones: Path, files: list[Path]) -> None:
     mesh = shared.load(navzones / f"{level}_{mode}.json")
     runs = [json.loads(file.read_text()) for file in files]
@@ -220,6 +240,13 @@ def learn_walks(level: str, mode: str, navzones: Path, files: list[Path]) -> Non
     print(f"{level}: {len(breakable)} connections through breakable things stay, {count} obstacles new")
     for first, second in ends:
         print("  breakable:", first, second)
+
+    ways = walked_ways(mesh, runs, check.obstacles(level), check.walked(level))
+    file = check.walked_file(level)
+    if ways or file.is_file():
+        file.parent.mkdir(exist_ok=True)
+        file.write_text("[\n" + ",\n".join(json.dumps(way, separators=(",", ":")) for way in ways) + "\n]\n", encoding="utf-8")
+    print(f"{level}: {len(ways)} connections right past an obstacle the bots walked every time stay")
 
     around = set()
     for spot, _ in solid:

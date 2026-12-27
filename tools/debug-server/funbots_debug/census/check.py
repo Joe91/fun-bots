@@ -84,6 +84,16 @@ OVERRIDES = Path(__file__).with_name("check_overrides.json")
 FINDINGS = ("blockedEdges", "blockedCentered", "blockedTraces", "blockedJunctions", "lowPoints", "insidePoints", "oneWay")
 
 
+def walked_file(level: str) -> Path:
+    return Path(__file__).with_name("walked") / f"{level}.json"
+
+
+def walked(level: str) -> list[list[list[float]]]:
+    """The lines right past an obstacle the bots walked every time in the walking test (tour.py --learn)."""
+    file = walked_file(level)
+    return json.loads(file.read_text(encoding="utf-8")) if file.is_file() else []
+
+
 def obstacles(level: str) -> list[list[float]]:
     """Where bots got stuck at something the census didn't see (census tour --learn), for all modes of the level."""
     try:

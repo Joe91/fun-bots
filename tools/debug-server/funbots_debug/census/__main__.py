@@ -932,7 +932,7 @@ def command_shared(options) -> int:
         obstacles = check.obstacles(level)
         ways = {name: kept_ways.get(name, []) + (shared.mesh_ways(before[name]) if name in before else []) for name in names}
         while True:
-            made = shared.Shared(level, modes, corners, proven, grid, ways, obstacles)
+            made = shared.Shared(level, modes, corners, proven, grid, ways, obstacles, check.walked(level))
             base = made.base()
             print(f"{level}: {len(base['points'])} points and {len(base['edges'])} connections for {len(names)} modes, "
                   f"{time.time() - started:.0f} s")

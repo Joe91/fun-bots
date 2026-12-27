@@ -217,7 +217,8 @@ local function _InTheWay(p_Position, p_Target)
 				1, s_NoMaterialFlags, s_Flags)[1]
 			if s_Hit ~= nil then
 				local s_Spot = DebugBridge.Vec(s_Hit.position)
-				s_Spot[4] = s_Hit.rigidBody ~= nil and s_Hit.rigidBody.typeInfo.name == 'BreakablePhysicsEntity' and 1 or 0
+				s_Spot[4] = s_Hit.rigidBody ~= nil and s_Hit.rigidBody.typeInfo.name == 'BreakablePhysicsEntity'
+					and Bot.BreaksAt(s_Hit.position) and 1 or 0
 				s_Result[#s_Result + 1] = s_Spot
 			end
 		end

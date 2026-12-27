@@ -34,7 +34,7 @@ LOST_HEIGHT = 2.0         # ...and on this height.
 WAY_END = 6.0             # Metres from the end of a proven connection to a point of the mesh that takes it, at most.
 SPAWN_SIGHT = 8.0        # Metres from a spawn to a point a straight line away, else it gets its own (_shut_spawns).
 WAY_AROUND = 20.0         # Metres the way in the mesh of a mode may be longer than a proven connection between two points.
-OBSTACLE_RADIUS = 0.35    # Metres around the spot rays hit from a stuck bot: no ground.
+OBSTACLE_RADIUS = 0.45    # Metres around what a bot got stuck at that are no ground (fit.BODY, and some).
 OBSTACLE_HEIGHT = 0.8     # Its y is the one of the feet of the bot.
 IN_MODE_HEIGHT = 1.0    # The line of a connection may be this far above or below the ground of the mode.
 
@@ -354,11 +354,12 @@ class Shared:
 
     def __init__(self, level: str, modes: dict[str, tuple[dict, dict | None]], keep_corners: list | None = None,
                  proven: dict[str, list] | None = None, grid: nz._Merged | None = None, ways: dict[str, list] | None = None,
-                 obstacles: list | None = None) -> None:
+                 obstacles: list | None = None, walked: list | None = None) -> None:
         """proven: positions per mode that get a point as they are (lost_ground). grid: the ground of all modes measured
         at once (level.Ground), else the censuses of the modes on one lattice. ways: proven connections per mode
         (mesh_ways), taken where the mesh of the mode has no way or a long one around; the ones in use are in used_ways.
-        obstacles: where bots got stuck at something the census missed (put_obstacles)."""
+        obstacles: where bots got stuck at something the census missed (put_obstacles). walked: lines right past them the
+        bots walked every time (tour.walked_ways): like the proven ones, of all modes."""
         self.level = level
         self.keep_corners = keep_corners
         self.proven = proven or {}
@@ -371,6 +372,8 @@ class Shared:
         if obstacles:
             put_obstacles(self.grid, obstacles)
             self.ways = {name: [way for way in found if not hits_obstacle(way, obstacles)] for name, found in self.ways.items()}
+        if walked:
+            self.ways = {name: self.ways.get(name, []) + walked for name in self.modes}
         self.clearance = nz._clearance(self.grid)
         self.walls = self._closed_gaps()
         self.views = {}

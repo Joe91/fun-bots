@@ -1140,7 +1140,7 @@ end
 -- closest points may be behind a wall. ZoneAtVisible casts rays to the closest ones, at most this many, at these heights.
 local VISIBLE_CANDIDATES = 8
 local VISIBLE_HEIGHTS = { 0.5, 1.2 }
-local VISIBLE_SIDE = 0.25         -- Metres beside the middle.
+local VISIBLE_SIDE = 0.38         -- Metres beside the middle: what a soldier needs.
 
 ---Whether nothing stands between two positions on the ground (rays at knee and chest height).
 ---@param p_From Vec3

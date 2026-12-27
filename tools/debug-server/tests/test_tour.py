@@ -67,5 +67,21 @@ class TourTest(unittest.TestCase):
         self.assertEqual(tour.dead_ends(network, [[POINTS[0] + POINTS[1], [6, 0, 6, 0]]]), [])
 
 
+class WalkedWaysTest(unittest.TestCase):
+    MESH = {"points": [[0.0, 0.0, 0.0, 1], [5.0, 0.0, 0.0, 1], [10.0, 0.0, 0.0, 1]], "edges": [[0, 1, 5.0, []], [1, 2, 5.0, []]]}
+    WALKS = [[0, 1, 1.0], [1, 0, 1.0], [1, 2, 1.0], [2, 1, 1.0]]
+
+    def test_walked_past_an_obstacle(self):
+        runs = [{"walks": self.WALKS, "failed": []}] * 3
+        self.assertEqual(tour.walked_ways(self.MESH, runs, [[2.5, 0.0, 0.4]], []), [[[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]]])
+        # Away from every obstacle the ground stays, nothing to remember.
+        self.assertEqual(tour.walked_ways(self.MESH, runs, [[2.5, 0.0, 3.0]], []), [])
+
+    def test_failed_once_is_forgotten(self):
+        known = [[[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]], [[7.0, 0.0, 7.0], [9.0, 0.0, 9.0]]]
+        runs = [{"walks": self.WALKS, "failed": []}, {"walks": self.WALKS[1:], "failed": [[0, 1, "stuck"]]}]
+        self.assertEqual(tour.walked_ways(self.MESH, runs, [[2.5, 0.0, 0.4]], known), [known[1]])
+
+
 if __name__ == "__main__":
     unittest.main()

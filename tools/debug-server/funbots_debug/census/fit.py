@@ -28,19 +28,24 @@ from . import shared
 FITS = Path(__file__).with_name("fits")
 
 STEP = 0.25             # Metres between the places on a connection that are looked at.
-TIGHT = 0.4             # Something this close beside the line: a narrow place.
+TIGHT = 0.5             # Something this close beside the line: a narrow place.
 HEIGHTS = (0.5, 0.9, 1.3, 1.6)
 RANGE = 1.5             # Metres beside the line the fine map covers.
 ROWS = 0.1              # Metres between its rays...
 RAY = 0.5               # ...and their length: short, they follow the ground.
 CELL = 0.05
-GROUND = 0.2            # Metres between the rays down to the ground.
+GROUND = 0.1            # Metres between the rays down to the ground.
+CLIMB = 0.3             # Ground this much higher than right beside it: a sill, a low crate. Bots don't walk up there.
 DROP = 0.6              # No ground this far below the line: not there.
-BODY = 0.3              # Metres a soldier needs to each side.
-ROOM = 0.5              # More room than this isn't better.
-BREAK_COST = 4.0        # A metre through something breakable counts as this many.
+BODY = 0.4              # Metres a soldier needs to each side: 117 bots that got stuck stood 0.39 m or more from what the
+                        # rays found there, most of them 0.39 to 0.42.
+ROOM = 0.7              # More room than this isn't better.
+BREAK_COST = 12.0       # A metre through something breakable counts as this many more: about 8 m for a pane.
+# Materials (the lower half of their flags) the bots don't get broken, with the knife or the gun: still there after 103 of
+# 114 tries (grating, some glass; XP2 maps). Part of a BreakablePhysicsEntity all the same.
+NEVER_BREAK = (0x5a43, 0x26ce, 0x0488, 0x6748)
 TIGHT_COST = 6.0        # A metre with just BODY of room...
-WALL_COST = 60.0        # ...and one with less.
+WALL_COST = 60.0        # ...and one with less, up to four times as much right at the wall.
 BETTER = 0.8            # The new line has to cost less than this share of the old one.
 STEEP = 1.0             # Rise per metre: a ladder or a drop, not for this.
 RAYS = 3500             # In one command.
@@ -88,7 +93,7 @@ class Rays:
             found = answer.get("result") or {}
             if "hits" not in found:
                 raise RuntimeError(f"rays: {answer.get('error') or answer}")
-            result += [(distance, bool(material) and "Breakable" in (material[1] or ""))
+            result += [(distance, bool(material) and "Breakable" in (material[1] or "") and int(material[0]) & 0xffff not in NEVER_BREAK)
                        for distance, material in zip(found["hits"], found["materials"])]
         return result
 
@@ -117,7 +122,7 @@ class FineMap:
         self.wide = math.ceil((max(p[0] for p in line) + RANGE - self.x0) / RAY) * RAY
         self.deep = math.ceil((max(p[2] for p in line) + RANGE - self.z0) / RAY) * RAY
         self.taken: dict[tuple[int, int], int] = {}
-        self.floor: dict[tuple[int, int], bool] = {}
+        self.floor: dict[tuple[int, int], float] = {}     # Metres above the line, the cells with ground.
 
     def on_line(self, x: float, z: float) -> tuple[float, float]:
         """Distance to the line and its height there."""
@@ -193,7 +198,11 @@ class FineMap:
                 if away <= RANGE:
                     down.append([round(v, 3) for v in (x, y + 0.9, z, x, y - DROP, z)])
                     cells.append((i, j))
-        self.floor = {cell: distance >= 0 for cell, (distance, _) in zip(cells, cast(down))}
+        self.floor = {cell: 0.9 - distance for cell, (distance, _) in zip(cells, cast(down)) if distance >= 0}
+        wide = round(GROUND / CELL)
+        for (i, j), y in self.floor.items():
+            if any(y - self.floor.get((i + n, j + m), y) > CLIMB for n, m in ((0, 1), (1, 0), (0, -1), (-1, 0))):
+                self.taken[i * wide, j * wide] = 1
 
     def rooms(self) -> tuple[dict, dict]:
         """Metres to the next solid and the next breakable cell, for the ones closer than ROOM."""
@@ -219,10 +228,10 @@ class FineMap:
     def cost(self, cell: tuple[int, int]) -> float | None:
         """What a metre over the cell counts, None: not on the map."""
         x, z = self.pos(cell)
-        if not self.floor.get((round((x - self.x0) / GROUND), round((z - self.z0) / GROUND)), False):
+        if (round((x - self.x0) / GROUND), round((z - self.z0) / GROUND)) not in self.floor:
             return None
         room = self.solid.get(cell, ROOM)
-        result = WALL_COST if room < BODY - CELL / 2 else 1.0 + (TIGHT_COST - 1.0) * (ROOM - room) / (ROOM - BODY)
+        result = WALL_COST * (4.0 - 3.0 * room / BODY) if room < BODY - CELL / 2 else 1.0 + (TIGHT_COST - 1.0) * (ROOM - room) / (ROOM - BODY)
         return result + (BREAK_COST if self.soft.get(cell, ROOM) < BODY - CELL / 2 else 0.0)
 
     def straight(self, a: tuple[int, int], b: tuple[int, int]) -> tuple[float, float]:
