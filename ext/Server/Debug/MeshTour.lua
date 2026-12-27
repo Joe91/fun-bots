@@ -4,10 +4,10 @@ MeshTour = class('MeshTour')
 
 -- The walking test (funbots_debug/census/tour.py): all bots walk the mesh at once, each along given points (neighbours on
 -- the mesh), with the movement they have in a round (Bot:UpdateZoneMovement: lanes, stairs, crowds, stuck checks). Where
--- one gives up, it goes on from the next point. The answers are events:
---   tour_walk { bot, tour, walked = { { from, to, seconds }, ... } }
---   tour_fail { bot, tour, from, to, kind = "stuck"|"crowded"|"dead", pos }
---   tour_end  { tour, left }     left: tours not finished yet
+-- one gives up, it goes on from the next point. Each answer has what happened since the one before:
+--   left     tours not finished yet
+--   walked   { { from, to, seconds, bot }, ... }
+--   failed   { { from, to, "stuck"|"crowded"|"dead", bot, seconds since the start, pos }, ... }
 -- Points are counted from 0, as in the file of the mesh.
 
 ---@type BotManager
@@ -17,8 +17,6 @@ local m_NavZones = require('NavZones')
 
 -- Points of a tour that are one route.
 local TOUR_STRETCH = 8
--- Passed connections of a bot sent at once.
-local TOUR_BATCH = 20
 -- Points the bot may have skipped (it cuts corners).
 local TOUR_SKIP = 3
 
@@ -27,7 +25,6 @@ local TOUR_SKIP = 3
 ---@field Points integer[]
 ---@field Index integer the point it was at last
 ---@field Since number when
----@field Walked table[]
 ---@field Dead boolean|nil
 
 function MeshTour:__init()
@@ -39,6 +36,8 @@ function MeshTour:_Clear()
 	self._Queue = {}
 	self._Left = 0
 	self._Running = false
+	self._Walked = {}
+	self._Failed = {}
 end
 
 ---@param p_Bridge DebugBridge
@@ -66,15 +65,20 @@ function MeshTour:Start(p_Bridge, p_Tours, p_Add)
 			end
 		end
 		self._Count = self._Count + 1
-		self._Queue[#self._Queue + 1] = { Number = self._Count, Points = s_Points, Index = 1, Since = 0.0, Walked = {} }
+		self._Queue[#self._Queue + 1] = { Number = self._Count, Points = s_Points, Index = 1, Since = 0.0 }
 		self._Left = self._Left + 1
 	end
 	if not self._Running and self._Left > 0 then
 		self._Running = true
 		p_Bridge:AddTask(self)
 	end
-	self._Bridge = p_Bridge
-	return { left = self._Left, points = #s_Mesh.Points }
+	if not p_Add then
+		self._Started = SharedUtils:GetTime()
+	end
+	local s_Result = { left = self._Left, walked = self._Walked, failed = self._Failed }
+	self._Walked = {}
+	self._Failed = {}
+	return s_Result
 end
 
 ---@param p_Bot Bot
@@ -136,24 +140,13 @@ function MeshTour:Abort(p_Bridge, p_Reason)
 	end
 end
 
----@param p_Bot Bot
----@param p_Tour MeshTourState
-function MeshTour:_Flush(p_Bot, p_Tour)
-	if #p_Tour.Walked > 0 then
-		self._Bridge:Event('tour_walk', { bot = p_Bot.m_Id, tour = p_Tour.Number, walked = p_Tour.Walked })
-		p_Tour.Walked = {}
-	end
-end
-
 ---The next stretch of the tour (Bot:_ZoneRoam).
 ---@param p_Bot Bot
 ---@param p_State BotZoneState
 function MeshTour:Next(p_Bot, p_State)
 	local s_Tour = p_Bot._MeshTour
 	if s_Tour.Index >= #s_Tour.Points then
-		self:_Flush(p_Bot, s_Tour)
 		self._Left = self._Left - 1
-		self._Bridge:Event('tour_end', { tour = s_Tour.Number, left = self._Left })
 		p_Bot._MeshTour = nil
 		p_Bot:_ZoneRouteTo(nil)
 		p_State.Wait = 1.0
@@ -183,14 +176,11 @@ function MeshTour:Passed(p_Bot, p_Point)
 			local s_Now = SharedUtils:GetTime()
 			local s_Steps = l_Index - s_Tour.Index
 			for l_Step = s_Tour.Index, l_Index - 1 do
-				s_Tour.Walked[#s_Tour.Walked + 1] = { s_Tour.Points[l_Step] - 1, s_Tour.Points[l_Step + 1] - 1,
-					DebugBridge.Round((s_Now - s_Tour.Since) / s_Steps, 1) }
+				self._Walked[#self._Walked + 1] = { s_Tour.Points[l_Step] - 1, s_Tour.Points[l_Step + 1] - 1,
+					DebugBridge.Round((s_Now - s_Tour.Since) / s_Steps, 1), p_Bot.m_Id }
 			end
 			s_Tour.Index = l_Index
 			s_Tour.Since = s_Now
-			if #s_Tour.Walked >= TOUR_BATCH then
-				self:_Flush(p_Bot, s_Tour)
-			end
 			return
 		end
 	end
@@ -205,8 +195,9 @@ function MeshTour:_Fail(p_Bot, p_Tour, p_Kind)
 		return
 	end
 	local s_Soldier = p_Bot.m_Player ~= nil and p_Bot.m_Player.soldier or nil
-	self._Bridge:Event('tour_fail', { bot = p_Bot.m_Id, tour = p_Tour.Number, from = p_Tour.Points[p_Tour.Index] - 1,
-		to = s_Next - 1, kind = p_Kind, pos = s_Soldier ~= nil and DebugBridge.Vec(s_Soldier.worldTransform.trans) or nil })
+	self._Failed[#self._Failed + 1] = { p_Tour.Points[p_Tour.Index] - 1, s_Next - 1, p_Kind, p_Bot.m_Id,
+		DebugBridge.Round(SharedUtils:GetTime() - self._Started, 1),
+		s_Soldier ~= nil and DebugBridge.Vec(s_Soldier.worldTransform.trans) or nil }
 	p_Tour.Index = p_Tour.Index + 1
 end
 

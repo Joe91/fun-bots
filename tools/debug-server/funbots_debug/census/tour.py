@@ -10,13 +10,12 @@ there are bots, so that all are busy until the end. The bots walk as in a round 
 from __future__ import annotations
 
 import argparse
-import gzip
 import json
 import math
 import random
 import sys
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from . import __main__ as tools
@@ -65,33 +64,13 @@ def pieces(routes: list[list[int]], length: dict, size: float) -> list[list[int]
     return result
 
 
-def read_events(file: Path, since: float) -> list[dict]:
-    result = []
-    try:
-        with gzip.open(file, "rt", encoding="utf-8") as lines:
-            for line in lines:
-                if '"tour_' in line:
-                    result += [event for event in json.loads(line)["payload"].get("events") or []
-                               if str(event.get("type")).startswith("tour_") and event["t"] >= since]
-    except EOFError:
-        pass    # Still written to.
-    return result
-
-
-def summary(edges: list, events: list[dict]) -> dict:
+def summary(edges: list, walks: list, fails: list) -> dict:
     length = {(min(e[0], e[1]), max(e[0], e[1])): e[2] for e in edges}
-    walked, slow, metres, seconds = 0, 0, 0.0, 0.0
-    fails: dict[str, list] = defaultdict(list)
-    for event in events:
-        if event["type"] == "tour_walk":
-            for a, b, took in event["walked"]:
-                way = length.get((min(a, b), max(a, b)), 0.0)
-                walked, metres, seconds = walked + 1, metres + way, seconds + took
-                slow += took > way / WALK_SPEED + 2.0
-        elif event["type"] == "tour_fail":
-            fails[event["kind"]].append([event["from"], event["to"], event.get("pos")])
-    return {"walked": walked, "metres": round(metres), "speed": round(metres / max(seconds, 1.0), 2), "slow": slow,
-            "fails": {kind: len(found) for kind, found in fails.items()}, "where": fails}
+    ways = [length.get((min(walk[0], walk[1]), max(walk[0], walk[1])), 0.0) for walk in walks]
+    seconds = sum(walk[2] for walk in walks)
+    slow = [walk for walk, way in zip(walks, ways) if walk[2] > way / WALK_SPEED + 2.0]
+    return {"walked": len(walks), "metres": round(sum(ways)), "speed": round(sum(ways) / max(seconds, 1.0), 2),
+            "slow": len(slow), "fails": dict(Counter(fail[2] for fail in fails))}
 
 
 def main() -> int:
@@ -127,15 +106,16 @@ def main() -> int:
         cut = pieces(circuits(mesh["edges"], rng), length, max(60.0, total / (bots * PIECES_PER_BOT)))
         rng.shuffle(cut)
         cut = cut[:max(1, math.ceil(len(cut) * options.share))]
-        state = server.request("/api/state")
-        since = max((frame.get("t") or 0.0) for frame in [state]) if state.get("t") else 0.0
         started, batch, first = time.monotonic(), [], True
+        walks, fails = [], []
 
         def command(args: dict) -> dict:
-            answer = server.request("/api/command", {"type": "tour", "args": args}, 60)
-            if not answer.get("ok"):
-                raise RuntimeError(f"tour: {answer}")
-            return answer["data"]
+            answer = server.request("/api/command?wait=60", {"type": "tour", "args": args}, 70)
+            if "left" not in (answer.get("result") or {}):
+                raise RuntimeError(f"tour: {answer.get('error') or answer}")
+            walks.extend(answer["result"].get("walked") or [])
+            fails.extend(answer["result"].get("failed") or [])
+            return answer["result"]
 
         for index, piece in enumerate(cut):
             batch.append(piece)
@@ -147,14 +127,12 @@ def main() -> int:
             time.sleep(3)
             left = command({"add": True})["left"]
         took = time.monotonic() - started
-        command({})
-        time.sleep(3)
-        recording = Path(server.meta()[1]["recording"])
-        found = summary(mesh["edges"], read_events(recording, since))
+        command({"add": True})
+        found = summary(mesh["edges"], walks, fails)
         found.update(level=options.level, mode=options.mode, bots=bots, seconds=round(took), left=left, of=2 * len(mesh["edges"]))
         if options.out:
-            options.out.write_text(json.dumps(found))
-        print({key: value for key, value in found.items() if key != "where"})
+            options.out.write_text(json.dumps(found | {"walks": walks, "failed": fails}))
+        print(found)
     finally:
         tools.restore_bots(server, old)
         server.rcon("vu.DesertingAllowed", "false")
