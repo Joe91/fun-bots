@@ -88,6 +88,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path)
     parser.add_argument("--share", type=float, default=1.0, help="only this share of the pieces (a sample)")
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--only", help="only these connections, e.g. 18-51,250-236")
     options = parser.parse_args()
     server = tools.Server(options.server)
     mesh = shared.load(options.navzones / f"{options.level}_{options.mode}.json")
@@ -111,6 +112,8 @@ def main() -> int:
         never = {(e[1], e[0]) if e[6] == 1 else (e[0], e[1]) for e in mesh["edges"] if len(e) > 6 and e[6]}
         rng = random.Random(options.seed)
         cut = pieces(circuits(mesh["edges"], rng), length, max(60.0, total / (bots * PIECES_PER_BOT)), never)
+        if options.only:
+            cut = [[int(point) for point in way.split("-")] for way in options.only.split(",")]
         rng.shuffle(cut)
         cut = cut[:max(1, math.ceil(len(cut) * options.share))]
         started, batch, first = time.monotonic(), [], True

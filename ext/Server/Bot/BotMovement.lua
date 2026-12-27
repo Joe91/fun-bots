@@ -86,14 +86,19 @@ local CROWD_MAX_TIME = 4.0     -- Seconds of stepping aside for one target at mo
 local BREACH_RANGE = 3.0          -- Metres towards the target that are checked.
 local BREACH_HEIGHTS = { 0.9, 1.5, 0.4 } -- Heights of the rays: the first two blocked, a wall (not a step).
 local BREACH_SIDES = { 0.0, -0.25, 0.25 } -- Metres beside the middle: a soldier fits through (a pane breaks in parts).
-local BREACH_TIME = 6.0           -- Seconds of shooting at most, it goes on once the way is open.
+local BREACH_TIME = 10.0          -- Seconds of shooting at most, it goes on once the way is open.
 local BREACH_PART_TIME = 2.0      -- Seconds at one part of it: then it doesn't break.
 local BREACH_CHECK = 0.25         -- Seconds between two looks whether it is open.
 local BREACH_MAX = 2              -- Breaches on the way to one target...
 local BREACH_SPOT_MAX = 3         -- ...and at one spot of a wall by all bots: it doesn't break (a fence of a
 local BREACH_SPOT_SIZE = 1.5      -- GroupPhysicsEntity, MP_013), nobody shoots at it again. Metres around a spot.
+local BREACH_KNIFE_RANGE = 1.0    -- Metres (flat) to something made to break: every part of it first with the knife, as a
+                                  -- player does (one swing opens a pane, 15 bullets often didn't), it steps up to it.
+local BREACH_KNIFE_TIME = 1.2     -- Seconds of one swing, then it shoots.
+local BREACH_GUN_RANGE = 1.4      -- Metres (flat) to shoot from: closer the muzzle is in it, the bullets start behind it...
+local BREACH_BACK_TIME = 1.0      -- ...seconds to step back at most.
 local BREACH_PART_SIZE = 0.2      -- Metres the hit moves: another part of it.
-local BREACH_STILL_THERE = 0.75   -- After a breach, from where the bot shot (this close), the way is still blocked: it
+local BREACH_STILL_THERE = 1.6    -- After a breach, from where the bot shot (this close), the way is still blocked: it
                                   -- doesn't break, nobody shoots there again (XP3_Shield: one bot 7 times at a fence).
 
 -- Breaches at the spots of walls in this level, by all bots (_TryBreach): { Position, Count }.
@@ -640,6 +645,15 @@ function Bot:_PathLeadsToObjective()
 	return table.has(s_Objectives, self._Objective)
 end
 
+---What a bot holds, for the recording of a breach: { slot, ammo in it }.
+---@param p_Soldier SoldierEntity
+---@return table
+local function _Held(p_Soldier)
+	local s_Weapons = p_Soldier.weaponsComponent
+	local s_Weapon = s_Weapons and s_Weapons.currentWeapon
+	return { s_Weapons and s_Weapons.currentWeaponSlot or -1, s_Weapon and s_Weapon.primaryAmmo or -1 }
+end
+
 ---Something that may be shot away: made to break (doors of glass, panes, crates), or bullets go through it.
 ---@param p_Hit RayCastHit
 ---@return boolean
@@ -659,12 +673,13 @@ end
 ---@param p_Target Vec3
 ---@return Vec3|nil
 ---@return boolean
+---@return boolean made to break
 local function _BreachWall(p_From, p_Target)
 	local s_DeltaX = p_Target.x - p_From.x
 	local s_DeltaZ = p_Target.z - p_From.z
 	local s_Length = math.sqrt(s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ)
 	if s_Length < 0.5 then
-		return nil, false
+		return nil, false, false
 	end
 	s_DeltaX, s_DeltaZ = s_DeltaX / s_Length, s_DeltaZ / s_Length
 	local s_Range = math.min(BREACH_RANGE, s_Length)
@@ -690,7 +705,7 @@ local function _BreachWall(p_From, p_Target)
 				end
 				if l_Side == 0.0 and l_Index <= 2 then
 					if not s_Breaks then
-						return nil, true
+						return nil, true, false
 					end
 					s_Wall = s_Wall + 1
 				end
@@ -700,9 +715,31 @@ local function _BreachWall(p_From, p_Target)
 		end
 	end
 	if s_Made or s_Wall == 2 then
-		return s_Aim, s_Any
+		return s_Aim, s_Any, s_Made
 	end
-	return nil, s_Any
+	return nil, s_Any, false
+end
+
+---What is in the way, for the recording of a breach: per height { metres, type of the entity, flags of the material }.
+---@param p_From Vec3
+---@param p_Target Vec3
+---@return table
+local function _InTheWay(p_From, p_Target)
+	local s_Result = {}
+	local s_Flags = RayCastFlags.DontCheckCharacter | RayCastFlags.DontCheckRagdoll | RayCastFlags.DontCheckWater
+	---@cast s_Flags RayCastFlags
+	---@type MaterialFlags|integer
+	local s_NoMaterialFlags = 0
+	for l_Height = 0.2, 1.8, 0.4 do
+		local s_Start = Vec3(p_From.x, p_From.y + l_Height, p_From.z)
+		local s_Hit = RaycastManager:CollisionRaycast(s_Start, Vec3(p_Target.x, p_From.y + l_Height, p_Target.z), 1,
+			s_NoMaterialFlags, s_Flags)[1]
+		s_Result[#s_Result + 1] = s_Hit ~= nil and { math.floor(s_Hit.position:Distance(s_Start) * 100) / 100,
+			s_Hit.rigidBody ~= nil and s_Hit.rigidBody.typeInfo.name or '', s_Hit.part,
+			s_Hit.material ~= nil and s_Hit.material:Is('MaterialContainerPair')
+				and MaterialContainerPair(s_Hit.material).flagsAndIndex or 0 } or false
+	end
+	return s_Result
 end
 
 ---The level starts again, everything is whole: forget what didn't break.
@@ -729,7 +766,8 @@ function Bot:_TryBreach(p_Target, p_Key)
 	if self._BreachCount >= BREACH_MAX then
 		return false
 	end
-	local s_Aim = _BreachWall(s_Soldier.worldTransform.trans, p_Target)
+	local s_From = s_Soldier.worldTransform.trans
+	local s_Aim, _, s_Made = _BreachWall(s_From, p_Target)
 	if s_Aim == nil then
 		return false
 	end
@@ -751,10 +789,12 @@ function Bot:_TryBreach(p_Target, p_Key)
 	self._BreachCount = self._BreachCount + 1
 	self._Breach = { Position = s_Aim, Time = BREACH_TIME, Fire = false, Target = p_Target:Clone(), Spot = s_Spot,
 		Check = BREACH_CHECK, PartTime = BREACH_PART_TIME,
+		Knife = s_Made and BREACH_KNIFE_TIME or 0.0, Swing = true, Step = BREACH_BACK_TIME, By = '',
 		From = s_Soldier.worldTransform.trans:Clone() }
 	m_Logger:Write(self.m_Player.name .. ' breaches at ' .. tostring(s_Aim))
 	if m_DebugBridge.m_Enabled then
-		m_DebugBridge:Event('breach', { bot = self.m_Id, pos = DebugBridge.Vec(s_Aim) })
+		m_DebugBridge:Event('breach', { bot = self.m_Id, pos = DebugBridge.Vec(s_Aim),
+			data = { held = _Held(s_Soldier), way = _InTheWay(s_From, p_Target) } })
 	end
 	return true
 end
@@ -776,49 +816,93 @@ function Bot:_UpdateBreach(p_DeltaTime)
 	if s_Soldier ~= nil and (s_Done or s_Breach.Check <= 0.0) then
 		s_Breach.Check = BREACH_CHECK
 		-- Shot away a part of it: the next one that is in the way (a pane breaks in parts).
-		local s_Aim, s_Blocked = _BreachWall(s_Soldier.worldTransform.trans, s_Breach.Target)
+		local s_Aim, _, s_Made = _BreachWall(s_Soldier.worldTransform.trans, s_Breach.Target)
 		if s_Aim == nil then
 			s_Done = true
 		elseif s_Aim:Distance(s_Breach.Position) > BREACH_PART_SIZE then
 			s_Breach.Position = s_Aim
-			s_Breach.PartTime = BREACH_PART_TIME
-		elseif s_Breach.PartTime <= 0.0 then
+			s_Breach.PartTime = BREACH_PART_TIME + BREACH_BACK_TIME
+			s_Breach.Knife = s_Made and BREACH_KNIFE_TIME or 0.0
+			s_Breach.Swing = true
+			s_Breach.Step = BREACH_BACK_TIME
+		elseif s_Breach.PartTime <= 0.0 and s_Breach.Knife <= 0.0 then
 			s_Done = true
 		end
-		-- Not open now (the wall still there, only holes shot into it, something else behind it): it doesn't break,
-		-- nobody shoots at it again. XP5_004: three breaches at the same spot of a wall.
-		if s_Done and s_Blocked and s_Soldier.worldTransform.trans:Distance(s_Breach.From) <= BREACH_STILL_THERE then
+		-- Not open now (still there, only holes shot into it): it doesn't break, nobody tries it again. XP5_004: three
+		-- breaches at the same spot of a wall. A wall further on isn't it, the way turns.
+		if s_Done and s_Aim ~= nil
+			and s_Soldier.worldTransform.trans:Distance(s_Breach.From) <= BREACH_STILL_THERE then
 			s_Breach.Spot.Count = BREACH_SPOT_MAX
 		end
 	end
 	if s_Done then
 		if m_DebugBridge.m_Enabled then
 			m_DebugBridge:Event('breached', { bot = self.m_Id, pos = DebugBridge.Vec(s_Breach.Position),
-				data = { left = s_Breach.Time, failed = s_Breach.Spot.Count >= BREACH_SPOT_MAX } })
+				data = { held = s_Soldier and _Held(s_Soldier) or nil,
+					way = s_Soldier and _InTheWay(s_Soldier.worldTransform.trans, s_Breach.Target) or nil,
+					by = s_Breach.By, left = s_Breach.Time, failed = s_Breach.Spot.Count >= BREACH_SPOT_MAX } })
 		end
 		self._Breach = nil
+		self:_ResetActionFlag(BotActionFlags.MeleeActive)
 		self:_ResetObstacleSequence()
 		return false
 	end
 	self.m_ActiveSpeedValue = BotMoveSpeeds.NoMovement
 	self._TargetPoint = { Position = s_Breach.Position }
 	self._NextTargetPoint = nil
+	-- Left from a step aside: it looked past the wall (45 degrees) and never shot.
+	self.m_YawOffset = 0.0
 	self._WeaponToUse = BotWeapons.Primary
 	local s_From = s_Soldier.worldTransform.trans
 	local s_DeltaX = s_Breach.Position.x - s_From.x
 	local s_DeltaZ = s_Breach.Position.z - s_From.z
-	self._TargetPitch = math.atan(s_Breach.Position.y - (s_From.y + BREACH_EYE),
-		math.max(0.3, math.sqrt(s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ)))
+	local s_Range = math.sqrt(s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ)
+	self._TargetPitch = math.atan(s_Breach.Position.y - (s_From.y + BREACH_EYE), math.max(0.3, s_Range))
 	local s_Atan = math.atan(s_DeltaZ, s_DeltaX)
 	local s_Yaw = (s_Atan > math.pi / 2) and (s_Atan - math.pi / 2) or (s_Atan + 3 * math.pi / 2)
 	local s_Off = math.abs(self.m_Input.authoritativeAimingYaw - s_Yaw) % (2 * math.pi)
 	if s_Off > math.pi then
 		s_Off = 2 * math.pi - s_Off
 	end
-	if s_Off < BREACH_AIM then
-		s_Breach.Fire = not s_Breach.Fire
-		self:_SetInput(EntryInputActionEnum.EIAFire, s_Breach.Fire and 1 or 0)
+	if s_Off >= BREACH_AIM then
+		return true
 	end
+	if s_Breach.Knife > 0.0 then
+		-- Up to it, one swing.
+		if s_Breach.Swing and s_Range > BREACH_KNIFE_RANGE and s_Breach.Step > 0.0 then
+			s_Breach.Step = s_Breach.Step - p_DeltaTime
+			self.m_ActiveSpeedValue = BotMoveSpeeds.Slow
+			return true
+		end
+		if s_Breach.Swing then
+			s_Breach.Swing = false
+			s_Breach.By = 'knife'
+			self._ActiveAction = BotActionFlags.MeleeActive
+			self.m_ActiveWeapon = self.m_Knife
+			self:_SetInput(EntryInputActionEnum.EIASelectWeapon7, 1)
+			self:_SetInput(EntryInputActionEnum.EIAQuicktimeFastMelee, 1)
+			self:_SetInput(EntryInputActionEnum.EIAMeleeAttack, 1)
+		else
+			self:_SetInput(EntryInputActionEnum.EIAFire, 1)
+		end
+		s_Breach.Knife = s_Breach.Knife - p_DeltaTime
+		s_Breach.PartTime = BREACH_PART_TIME + BREACH_BACK_TIME
+		return true
+	end
+	if self._ActiveAction == BotActionFlags.MeleeActive then
+		-- Still there: the gun, a step back.
+		self:_ResetActionFlag(BotActionFlags.MeleeActive)
+		s_Breach.Step = BREACH_BACK_TIME
+	end
+	if s_Breach.Step > 0.0 and s_Range < BREACH_GUN_RANGE then
+		s_Breach.Step = s_Breach.Step - p_DeltaTime
+		self.m_ActiveSpeedValue = BotMoveSpeeds.Backwards
+		return true
+	end
+	s_Breach.By = 'gun'
+	s_Breach.Step = 0.0
+	s_Breach.Fire = not s_Breach.Fire
+	self:_SetInput(EntryInputActionEnum.EIAFire, s_Breach.Fire and 1 or 0)
 	return true
 end
 
@@ -1793,7 +1877,10 @@ function Bot:UpdateSpeedOfMovement(p_InAttackMode)
 	local s_StopForShooting = p_InAttackMode and not self._MoveWhileShooting
 
 	if self.m_ActiveMoveMode ~= BotMoveModes.Standstill and not s_StopForShooting then
-		if self.m_ActiveSpeedValue == BotMoveSpeeds.VerySlowProne then
+		if self.m_ActiveSpeedValue == BotMoveSpeeds.Backwards then
+			-- A step back (Bot:_UpdateBreach).
+			s_SpeedVal = -1.0
+		elseif self.m_ActiveSpeedValue == BotMoveSpeeds.VerySlowProne then
 			s_SpeedVal = 1.0
 
 			if s_Soldier.pose ~= CharacterPoseType.CharacterPoseType_Prone then
