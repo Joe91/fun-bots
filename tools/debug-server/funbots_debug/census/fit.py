@@ -99,11 +99,18 @@ class Rays:
         return result
 
 
-def tight(mesh: dict, cast) -> list[int]:
+def no_room(mesh: dict) -> set[int]:
+    """The connections with a piece the census knows no free ground beside: a tenth to a quarter of them on a large map, with
+    nine of ten narrow places (XP2 maps, MP_Subway)."""
+    digits = shared._digits(mesh["edges"], mesh.get("widths"))
+    return {index for index in range(len(mesh["edges"])) if digits is None or "0" in digits[index]}
+
+
+def tight(mesh: dict, cast, only: set[int] | None = None) -> list[int]:
     """The connections with something right beside or on their line."""
     rays, owners = [], []
     for index, edge in enumerate(mesh["edges"]):
-        if not fits(edge, mesh["points"]):
+        if not fits(edge, mesh["points"]) or only is not None and index not in only:
             continue
         for x, y, z, dx, dz in places(line_of(mesh["points"], edge)):
             for side in (-TIGHT, TIGHT):
@@ -367,6 +374,23 @@ def apply(network: dict, lines: dict[tuple, tuple[list, list | None]]) -> int:
     return count
 
 
+def apply_to_files(navzones: Path, level: str) -> int:
+    """The lines into the finished meshes of a level, as the next build would."""
+    lines = load(level)
+    file = shared.base_file(navzones, level)
+    base = json.loads(file.read_text(encoding="utf-8"))
+    whole = {path: shared.load(path) for path in sorted(navzones.glob(f"{level}_*.json"))
+             if path.stem.rpartition("_")[0] == level}
+    count = apply(base, lines)
+    for data in whole.values():
+        apply(data, lines)
+    base["id"] = shared.make_id(base)
+    shared.nz.save(base, file)
+    for path, data in whole.items():
+        shared.save(data, path)
+    return count
+
+
 def main() -> int:
     from . import __main__ as tools     # It uses this module itself.
 
@@ -377,7 +401,12 @@ def main() -> int:
     parser.add_argument("--navzones", type=Path, default=Path(__file__).resolve().parents[4] / "navzones")
     parser.add_argument("--fresh", action="store_true", help="forget the lines from before, else only connections that\n"
                         "aren't measured yet, or have another line since")
+    parser.add_argument("--quick", action="store_true", help="large maps: only connections without free ground beside them")
+    parser.add_argument("--apply", action="store_true", help="no measuring: the lines into the meshes of --navzones")
     options = parser.parse_args()
+    if options.apply:
+        print(f"{options.level}: {apply_to_files(options.navzones, options.level)} lines")
+        return 0
     server = tools.Server(options.server)
     mesh = shared.load(options.navzones / f"{options.level}_{options.mode}.json")
     lines = {} if options.fresh else load(options.level)
@@ -388,7 +417,7 @@ def main() -> int:
         tools.kill_bots(server, options.mode)
         frames = check.obstacles(options.level, "frames")
         started, cast, found = time.monotonic(), Rays(server), {}
-        chosen, measured = tight(mesh, cast), 0
+        chosen, measured = tight(mesh, cast, no_room(mesh) if options.quick else None), 0
         for index in chosen:
             edge = mesh["edges"][index]
             line = line_of(mesh["points"], edge)

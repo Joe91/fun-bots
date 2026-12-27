@@ -713,6 +713,9 @@ python -m funbots_debug.census.fit XP2_Office Domination0 --server http://127.0.
 python -m funbots_debug.census shared XP2_Office --write      # puts the lines of census/fits/<Level>.json in
 ```
 
+Large maps: `--quick` only looks at connections without free ground beside them (a tenth to a quarter, with nine of ten narrow
+places), `--apply` puts the lines into finished meshes, the same as another build.
+
 A soldier needs **0.4 m to each side**: bots that got stuck stood 0.39 to 0.42 m from what held them. Connections it finds no way
 for ("closed") stay and are listed. After another build only the connections with a new line are measured again.
 
