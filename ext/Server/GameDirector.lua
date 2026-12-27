@@ -1620,7 +1620,7 @@ function GameDirector:_CheckObjectiveProgress(p_Bot)
 		-- A passenger on an outside seat: _CheckVehicleProgress gets it out.
 		or g_BotStates:IsOnVehicleState(p_Bot.m_ActiveState)
 		or p_Bot._ActiveAction == BotActionFlags.OtherActionActive or p_Bot._FollowTargetPlayer ~= nil
-		or p_Bot._RemoteWalk ~= nil then
+		or p_Bot._RemoteWalk ~= nil or p_Bot._MeshTour ~= nil then
 		p_Bot._ProgressObjective = nil
 		return
 	end

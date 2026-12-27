@@ -324,20 +324,20 @@ def key_of(a: list, b: list) -> tuple:
     return tuple(round(v, 2) for v in (*a[:3], *b[:3]))
 
 
-def load(level: str) -> dict[tuple, tuple[list, list]]:
-    """The new lines of a level: {ends: (old corners, new corners)}."""
+def load(level: str) -> dict[tuple, tuple[list, list | None]]:
+    """The new lines of a level: {ends: (old corners, new corners)}, None as new ones: measured, it stays as it is."""
     file = FITS / f"{level}.json"
     entries = json.loads(file.read_text(encoding="utf-8")) if file.is_file() else []
     return {tuple(ends): (old, new) for ends, old, new in entries}
 
 
-def save(level: str, lines: dict[tuple, tuple[list, list]]) -> None:
+def save(level: str, lines: dict[tuple, tuple[list, list | None]]) -> None:
     text = ",\n".join(json.dumps([list(ends), old, new], separators=(",", ":")) for ends, (old, new) in sorted(lines.items()))
     FITS.mkdir(exist_ok=True)
     (FITS / f"{level}.json").write_text(f"[\n{text}\n]\n" if text else "[]\n", encoding="utf-8")
 
 
-def apply(network: dict, lines: dict[tuple, tuple[list, list]]) -> int:
+def apply(network: dict, lines: dict[tuple, tuple[list, list | None]]) -> int:
     """Puts the new lines into a mesh. Beside them there is no free ground to walk on next to each other."""
     digits = shared._digits(network["edges"], network.get("widths"))
     count = 0
@@ -345,8 +345,8 @@ def apply(network: dict, lines: dict[tuple, tuple[list, list]]) -> int:
         a, b = network["points"][edge[0]], network["points"][edge[1]]
         old, new = lines.get(key_of(a, b), (None, None))
         if old is None and key_of(b, a) in lines:
-            old, new = (found[::-1] for found in lines[key_of(b, a)])
-        if old is None or [list(corner) for corner in edge[3]] != old:
+            old, new = (found and found[::-1] for found in lines[key_of(b, a)])
+        if new is None or [list(corner) for corner in edge[3]] != old:
             continue
         way = [a[:3], *new, b[:3]]
         length = round(sum(math.dist(p, q) for p, q in zip(way, way[1:])), 1)
@@ -367,7 +367,8 @@ def main() -> int:
     parser.add_argument("mode")
     parser.add_argument("--server", default="http://127.0.0.1:8765")
     parser.add_argument("--navzones", type=Path, default=Path(__file__).resolve().parents[4] / "navzones")
-    parser.add_argument("--fresh", action="store_true", help="forget the lines from before")
+    parser.add_argument("--fresh", action="store_true", help="forget the lines from before, else only connections that\n"
+                        "aren't measured yet, or have another line since")
     options = parser.parse_args()
     server = tools.Server(options.server)
     mesh = shared.load(options.navzones / f"{options.level}_{options.mode}.json")
@@ -378,19 +379,22 @@ def main() -> int:
         time.sleep(4)
         tools.kill_bots(server, options.mode)
         started, cast, found = time.monotonic(), Rays(server), {}
-        chosen = tight(mesh, cast)
+        chosen, measured = tight(mesh, cast), 0
         for index in chosen:
             edge = mesh["edges"][index]
             line = line_of(mesh["points"], edge)
+            known = lines.get(key_of(line[0], line[-1]))
+            if known and line[1:-1] in known:
+                continue
+            measured += 1
             what, new, room, after = fit_line(line, cast)
             found.setdefault(what, []).append((edge[0], edge[1], round(room, 2), round(after, 2)))
-            if new is not None:
-                known = lines.get(key_of(line[0], line[-1]))
-                # Measured on a mesh with the line of a fit already: the line of the build stays the one to look for.
-                before = known[0] if known and known[1] == line[1:-1] else line[1:-1]
-                lines[key_of(line[0], line[-1])] = (before, new)
+            lines[key_of(line[0], line[-1])] = (line[1:-1], new)
+            if measured % 100 == 0:
+                save(options.level, lines)
+                print(f"  {measured} measured, {time.monotonic() - started:.0f} s", flush=True)
         save(options.level, lines)
-        print(f"{options.level}_{options.mode}: {len(chosen)} of {len(mesh['edges'])} connections with a narrow place, "
+        print(f"{options.level}_{options.mode}: {len(chosen)} of {len(mesh['edges'])} connections with a narrow place, {measured} measured, "
               f"{cast.count} rays, {time.monotonic() - started:.0f} s; "
               + ", ".join(f"{what} {len(entries)}" for what, entries in sorted(found.items())))
         for what in ("closer", "closed"):

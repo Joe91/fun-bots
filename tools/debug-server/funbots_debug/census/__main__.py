@@ -963,7 +963,8 @@ def command_shared(options) -> int:
         # The exact lines through doors and past pillars (fit.py).
         lines = fit.load(level)
         if lines:
-            print(f"  exact lines through narrow places: {fit.apply(base, lines)} of {len(lines)}")
+            print(f"  exact lines through narrow places: {fit.apply(base, lines)} of "
+                  f"{sum(new is not None for _, new in lines.values())}")
             for _, networks in cuts.values():
                 fit.apply(networks, lines)
             base["id"] = shared.make_id(base)

@@ -83,7 +83,8 @@ class FitTest(unittest.TestCase):
         points = [[0.0, 0.0, 0.0, 1.0, 0, 0], [0.0, 0.0, 4.0, 1.0, 0, 0], [5.0, 0.0, 4.0, 1.0, 0, 0]]
         mesh = {"points": points, "edges": [[0, 1, 4.0, [[0.5, 0.0, 2.0]]], [1, 2, 5.0, []]], "widths": "112233"}
         lines = {fit.key_of(points[1], points[0]): ([[0.5, 0.0, 2.0]], [[0.25, 0.0, 2.5], [0.25, 0.0, 1.5]]),
-                 fit.key_of(points[1], points[2]): ([[9.0, 0.0, 9.0]], [])}
+                 fit.key_of(points[1], points[2]): ([[9.0, 0.0, 9.0]], []),
+                 fit.key_of(points[2], points[1]): ([], None)}
         self.assertEqual(fit.apply(mesh, lines), 1)     # The other one has another line by now.
         self.assertEqual(mesh["edges"][0][3], [[0.25, 0.0, 1.5], [0.25, 0.0, 2.5]])     # Its other direction.
         self.assertEqual(mesh["widths"], "000000" + "33")
