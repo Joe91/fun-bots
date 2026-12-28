@@ -63,8 +63,9 @@ tools for the comparison rounds are only on this computer, in `tools/debug-serve
 
 Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and Tank Superiority):
 
-- [ ] Jets: rocket pods at ground vehicles (being tested). No target 67 % of the time, 19 kills in 254 minutes
-- [ ] Helicopters: pilots without a target 57 % of the time; one Stinger takes 72 % of the health, then they burn down
+- [ ] Jets: no target 63 % of the time, few kills
+- [x] Helicopters: rockets 4 m beside the target, 13 to 18 m before. More damage not shown (6 rounds)
+- [ ] Helicopters: one Stinger takes 72 % of the health, then they burn down; scout helicopters without a target 50 %
 - [ ] Tank Superiority: tanks drive back and forth at the flag (XP3_Valley, XP3_Alborz, XP3_Shield), wait at the base (XP3_Shield)
 - [ ] Places: boats on the shore of MP_017 (-285, 240), (-660, 60); Rhino on XP4_Quake (15, -15); vehicles on MP_007 at
       (255, -255), MP_001 (-165, -150), XP1_002 (-105, -30)
@@ -157,7 +158,8 @@ Other:
 - [x] Tank Superiority XP3_Alborz: a second way out of the US base
 - [x] Engineers get out and repair their own tank or IFV when it is calm (P11)
 - [x] Burning tanks: crews burned with them, the fire counted as hits and with a target nobody looked at the damage. Tank
-      Superiority, four rounds of 8 minutes: 74 repairs against 4, 47 against 108 tanks lost with their crew
+      Superiority, four rounds of 8 minutes: 74 repairs against 4, 47 against 108 tanks lost with their crew.
+      Conquest Large, six rounds: 50 against 0, 13 against 40
 - [x] Debug-bridge: own permission (`DebugBridge`), commands only with the secret of the debug-server (X1)
 - [x] Drivers and helicopters wait for a real player who runs for the vehicle, bots leave them the empty ones (tested
       with bots as stand-in, not yet with a real player)

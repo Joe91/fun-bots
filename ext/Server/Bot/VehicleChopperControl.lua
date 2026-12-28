@@ -44,6 +44,10 @@ local GOLDEN_ANGLE = 2.39996
 -- choppers flew into the ground, nose up at +25 degrees one stalled.
 local CHOPPER_ATTACK_TILT_MIN = -0.6 -- = -34 degrees
 local CHOPPER_ATTACK_TILT_MAX = 0.35 -- = 20 degrees
+-- The pilot fires within this angle (rad) of the aim: rockets 2.6 degrees, 14 m beside a target 300 m away.
+local CHOPPER_ROCKET_ANGLE = 0.045
+local CHOPPER_MISSILE_ANGLE = 0.15
+local CHOPPER_STEER_ANGLE = 0.15
 -- Attacking closer than this above the ground ahead, or sinking faster: the pilot levels out and climbs for
 -- CHOPPER_RECOVER_TIME seconds to CHOPPER_RECOVER_CLEARANCE above the ground (the gunner shoots on). The height target
 -- of the movement stays as it was while attacking (XP3_Alborz: sank 10 m/s into the slope below its target).
@@ -236,16 +240,10 @@ function VehicleChopperControl:UpdateYawChopperPilot(p_Bot, p_Attacking, p_Delta
 
 	s_Input.authoritativeAimingYaw = p_Bot._TargetYaw -- Always set yaw to let the FOV work.
 
-	local s_TargetRangeForShooting = 0.15
-	if s_AbsDeltaYaw < s_TargetRangeForShooting then
-		p_Bot._FullVehicleSteering = false
-		if p_Attacking and s_AbsDeltaPitch < s_TargetRangeForShooting then
-			p_Bot._VehicleReadyToShoot = true
-		end
-	else
-		p_Bot._FullVehicleSteering = true
-		p_Bot._VehicleReadyToShoot = false
-	end
+	p_Bot._FullVehicleSteering = s_AbsDeltaYaw >= CHOPPER_STEER_ANGLE
+	-- Rockets fly where the nose points, the heat seekers find their target.
+	local s_FireAngle = p_Bot._ActiveVehicleWeaponSlot == 2 and CHOPPER_MISSILE_ANGLE or CHOPPER_ROCKET_ANGLE
+	p_Bot._VehicleReadyToShoot = p_Attacking and s_AbsDeltaYaw < s_FireAngle and s_AbsDeltaPitch < s_FireAngle
 
 	-- Chopper driver handling here.
 	if p_Bot._VehicleWaitTimer > 0.0 then
