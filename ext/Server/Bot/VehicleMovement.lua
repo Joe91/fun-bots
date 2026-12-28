@@ -68,6 +68,24 @@ local m_TrafficTime = -math.huge
 local m_TrafficGround = {}
 local m_TrafficGroundCount = 0
 
+-- A point closer than this counts as reached also if the way to the next one cuts the corner (_CutsCorner).
+local VEHICLE_CUT_FREE = 3.0
+-- The points of the path may be this far beside the straight way to the next one.
+local VEHICLE_CUT_MAX = 1.0
+-- Cosine between the heading and the direction to the point, below it doesn't count.
+local VEHICLE_CUT_HEADING = 0.5
+-- Points checked back towards the vehicle.
+local VEHICLE_CUT_POINTS = 8
+-- Slower before a bend (_BendSpeed): m/s2 to the side in it and of the braking before it, never below BEND_MIN_SPEED m/s.
+-- Looked ahead over BEND_POINTS points at least BEND_SPACING m apart.
+local BEND_SIDE = 6.0
+local BEND_BRAKING = 5.0
+local BEND_MIN_SPEED = 4.0
+local BEND_POINTS = 8
+local BEND_SPACING = 5.0
+-- Turn (radians) from the heading to the first point that counts.
+local BEND_HEADING = 0.35
+
 function VehicleMovement:__init()
 	-- Nothing to do.
 end
@@ -398,6 +416,7 @@ end
 ---@param p_DeltaTime number
 ---@param p_Bot Bot
 function VehicleMovement:UpdateNormalMovementVehicle(p_DeltaTime, p_Bot)
+	p_Bot._BendLimit = nil
 	if p_Bot._VehicleWaitTimer > 0.0 then
 		p_Bot._VehicleWaitTimer = p_Bot._VehicleWaitTimer - p_DeltaTime
 		p_Bot._VehicleWaited = p_Bot._VehicleWaited + p_DeltaTime
@@ -551,6 +570,9 @@ function VehicleMovement:UpdateNormalMovementVehicle(p_DeltaTime, p_Bot)
 
 			p_Bot._TargetPoint = s_Point
 			p_Bot._NextTargetPoint = s_NextPoint
+			if not m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle) then
+				p_Bot._BendLimit = self:_BendSpeed(s_Vehicle.transform, s_Point, p_Bot._InvertPathDirection and -1 or 1)
+			end
 
 			if m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle) then
 				if math.abs(s_CurrentWayPointDistance - p_Bot._LastWayDistance) < 0.02 or p_Bot._ObstacleSequenceTimer ~= 0 then
@@ -642,7 +664,9 @@ function VehicleMovement:UpdateNormalMovementVehicle(p_DeltaTime, p_Bot)
 			end
 
 			-- Check for reached target.
-			if s_DistanceFromTarget <= s_TargetDistanceSpeed and s_HeightDistance <= Registry.BOT.TARGET_HEIGHT_DISTANCE_WAYPOINT then
+			if s_DistanceFromTarget <= s_TargetDistanceSpeed and s_HeightDistance <= Registry.BOT.TARGET_HEIGHT_DISTANCE_WAYPOINT
+				and (s_DistanceFromTarget <= VEHICLE_CUT_FREE or s_NextPoint == nil or m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle)
+					or not self:_CutsCorner(s_Vehicle.transform, s_Point, s_NextPoint)) then
 				-- CHECK FOR ACTION.
 				if s_Point.Data.Action ~= nil then
 					local s_Action = s_Point.Data.Action
@@ -736,6 +760,90 @@ function VehicleMovement:UpdateNormalMovementVehicle(p_DeltaTime, p_Bot)
 			end
 		end
 	end
+end
+
+---Whether the straight way to the next point leaves the path: a point between the vehicle and it is more than
+---VEHICLE_CUT_MAX m beside the line. Points count as reached from far away at speed, the vehicle cut every curve:
+---XP4_Quake, the Rhino drove 3 m beside its path into the crack of the road the path leads round.
+---Not if the vehicle doesn't head for the point: a bike beside it in a yard (XP5_002) can't get onto it, on to the next.
+---@param p_Transform LinearTransform of the vehicle
+---@param p_Point Waypoint the one it drives to
+---@param p_NextPoint Waypoint
+---@return boolean
+function VehicleMovement:_CutsCorner(p_Transform, p_Point, p_NextPoint)
+	local s_X, s_Z = p_Transform.trans.x, p_Transform.trans.z
+	local s_ToX, s_ToZ = p_Point.Position.x - s_X, p_Point.Position.z - s_Z
+	local s_Forward = p_Transform.forward
+	if s_ToX * s_Forward.x + s_ToZ * s_Forward.z < VEHICLE_CUT_HEADING * math.sqrt(s_ToX ^ 2 + s_ToZ ^ 2) then
+		return false
+	end
+	local s_DirX, s_DirZ = p_NextPoint.Position.x - s_X, p_NextPoint.Position.z - s_Z
+	local s_Length = math.sqrt(s_DirX ^ 2 + s_DirZ ^ 2)
+	if s_Length < 0.1 then
+		return false
+	end
+	s_DirX, s_DirZ = s_DirX / s_Length, s_DirZ / s_Length
+	local s_Back = p_NextPoint.PointIndex < p_Point.PointIndex and 1 or -1
+	for l_Step = 0, VEHICLE_CUT_POINTS do
+		local s_Point = l_Step == 0 and p_Point
+			or m_NodeCollection:Get(p_Point.PointIndex + l_Step * s_Back, p_Point.PathIndex)
+		if s_Point == nil then
+			return false
+		end
+		local s_PointX, s_PointZ = s_Point.Position.x - s_X, s_Point.Position.z - s_Z
+		-- Behind the vehicle.
+		if s_PointX * s_DirX + s_PointZ * s_DirZ <= 0.0 then
+			return false
+		end
+		if math.abs(s_PointX * s_DirZ - s_PointZ * s_DirX) > VEHICLE_CUT_MAX then
+			return true
+		end
+	end
+	return false
+end
+
+---The speed the bends ahead allow, at the vehicle: at full throttle it was carried 3 m and more off the road there.
+---Also with the way behind it: it turned round in a loop of 40 m, into whatever is there.
+---@param p_Transform LinearTransform of the vehicle
+---@param p_Point Waypoint the one it drives to
+---@param p_Step integer 1 or -1, the direction on the path
+---@return number|nil m/s, nil without a bend
+function VehicleMovement:_BendSpeed(p_Transform, p_Point, p_Step)
+	local s_Limit = nil
+	local s_X, s_Z = p_Transform.trans.x, p_Transform.trans.z
+	local s_DirX, s_DirZ, s_LastLength = p_Transform.forward.x, p_Transform.forward.z, 0.0
+	local s_Way = 0.0
+	local s_Index, s_Found = p_Point.PointIndex, 0
+	-- Recorded points are close together in places.
+	for _ = 1, BEND_POINTS * 4 do
+		local s_Point = m_NodeCollection:Get(s_Index, p_Point.PathIndex)
+		if s_Point == nil then
+			break
+		end
+		s_Index = s_Index + p_Step
+		local s_NewX, s_NewZ = s_Point.Position.x, s_Point.Position.z
+		local s_LengthX, s_LengthZ = s_NewX - s_X, s_NewZ - s_Z
+		local s_Length = math.sqrt(s_LengthX ^ 2 + s_LengthZ ^ 2)
+		if s_Length >= BEND_SPACING then
+			s_LengthX, s_LengthZ = s_LengthX / s_Length, s_LengthZ / s_Length
+			local s_Turn = math.acos(math.max(-1.0, math.min(1.0, s_DirX * s_LengthX + s_DirZ * s_LengthZ)))
+			-- The heading swings a little on a straight as well.
+			if s_Turn > (s_Found == 0 and BEND_HEADING or 0.15) then
+				-- Radius: way per turn. The speed for it at the point, more the farther away it is.
+				local s_Arc = s_Found == 0 and s_Length or (s_Length + s_LastLength) * 0.5
+				local s_Speed = math.max(BEND_MIN_SPEED, math.sqrt(BEND_SIDE * s_Arc / s_Turn))
+				s_Speed = math.sqrt(s_Speed ^ 2 + 2.0 * BEND_BRAKING * math.max(0.0, s_Way - BEND_SPACING))
+				s_Limit = s_Limit == nil and s_Speed or math.min(s_Limit, s_Speed)
+			end
+			s_Way = s_Way + s_Length
+			s_X, s_Z, s_DirX, s_DirZ, s_LastLength = s_NewX, s_NewZ, s_LengthX, s_LengthZ, s_Length
+			s_Found = s_Found + 1
+			if s_Found >= BEND_POINTS then
+				break
+			end
+		end
+	end
+	return s_Limit
 end
 
 -- A land vehicle this many waypoints past the road at its objective (about 4 m each) turns round: it stays around there.
@@ -907,6 +1015,7 @@ end
 
 ---@param p_Bot Bot
 function VehicleMovement:UpdateShootMovementVehicle(p_Bot)
+	p_Bot._BendLimit = nil
 	p_Bot.m_ActiveSpeedValue = BotMoveSpeeds.NoMovement -- No movement while attacking in vehicles.
 end
 
@@ -960,7 +1069,14 @@ function VehicleMovement:UpdateSpeedOfMovementVehicle(p_DeltaTime, p_Bot, p_Atta
 			p_Bot:_SetInput(EntryInputActionEnum.EIABrake, -s_SpeedVal)
 		elseif p_Bot.m_ActiveSpeedValue ~= BotMoveSpeeds.NoMovement then
 			p_Bot._BrakeTimer = 0.7
-			p_Bot:_SetInput(EntryInputActionEnum.EIAThrottle, s_SpeedVal)
+			-- Too fast for a bend: off the throttle, or on the brake.
+			local s_Vehicle = p_Bot._BendLimit ~= nil and p_Bot.m_Player.controlledControllable or nil
+			local s_TooFast = s_Vehicle ~= nil and self:_HorizontalSpeed(s_Vehicle) - p_Bot._BendLimit or 0.0
+			if s_TooFast > 1.5 then
+				p_Bot:_SetInput(EntryInputActionEnum.EIABrake, 1)
+			elseif s_TooFast <= 0.0 then
+				p_Bot:_SetInput(EntryInputActionEnum.EIAThrottle, s_SpeedVal)
+			end
 		else
 			if p_Bot._BrakeTimer > 0.0 then
 				p_Bot:_SetInput(EntryInputActionEnum.EIABrake, 1)

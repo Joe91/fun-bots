@@ -289,6 +289,8 @@ function Bot:__init(p_Player)
 	self._TrafficDetour = nil
 	self._TrafficWait = 0.0
 	self._TrafficBraking = false
+	---@type number|nil speed the bends ahead allow (VehicleMovement:_BendSpeed)
+	self._BendLimit = nil
 	self._TrafficState = nil
 	self._VehicleGoalBest = 0.0
 	self._VehicleGoalTime = 0.0

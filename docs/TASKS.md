@@ -70,7 +70,11 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
 - [ ] Helicopters: one Stinger takes 72 % of the health, then they burn down; scout helicopters without a target 50 %
 - [ ] Tank Superiority: tanks drive back and forth at the flag (XP3_Valley, XP3_Alborz, XP3_Shield), wait at the base (XP3_Shield)
 - [x] Boats on the shore of MP_017: a short water path to the beach west, nobody gets back into a boat at its landing
-- [ ] Places: Rhino on XP4_Quake (15, -15); vehicles on MP_007 at (255, -255), MP_001 (-165, -150), XP1_002 (-105, -30)
+- [x] Vehicles left the road in bends and when they turned round, and got stuck beside it: corners no longer cut, brakes before
+      bends, paths moved off edges (width measured with rays on all levels), three blocked links out. 15 rounds of 7 minutes:
+      more than 3 m off the path in bends 3 to 7 % of the time instead of 9 to 12 %, stuck 5.4 instead of 7.0 times per 100
+      minutes, 5 % slower
+- [ ] XP4_Quake: the only way between the two halves jumps over a crack in the road at (-105, 16), vehicles get stuck in it
 - [ ] Fire extinguisher (`landvehiclefireextinguisher`, `scoutextinguisher`) for the crews
 
 Other:
