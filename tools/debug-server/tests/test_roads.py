@@ -69,6 +69,7 @@ class AutoroadsTest(unittest.TestCase):
         """Rush on the roads of _layout: MCOMs at the ends of road 1 and road 2, a tank at the start of road 1."""
         layout = autoroads.Layout.__new__(autoroads.Layout)
         layout.name, layout.level, layout.mode, layout.refs = "L_RushLarge0", "L", "RushLarge0", []
+        layout.meshes = []
         layout.data = own or MapData({})
         layout.own = [list(node.pos) for path in layout.data.paths.values() for node in path.nodes]
         layout.spawns = [{"kind": "T90", "pos": [0.0, 0.0, 5.0], "team": 1}]

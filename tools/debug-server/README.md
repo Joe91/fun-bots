@@ -778,7 +778,9 @@ its vehicle paths and lists what is missing. Rush: a road from the attackers' ve
 there to stage 2 and so on; capture points and flags: a road between neighbours; then a way from every vehicle spawn that
 is more than 40 m off. Each road is composed over the other layouts, driven with a tank and a light vehicle and, with
 `--write`, added to the waypoint-file, linked where it meets the others. The drives run in the conquest layout of the
-level, where the whole area is open (rush opens stage by stage). Then cut with `navpaths --write` as above:
+level, where the whole area is open (rush opens stage by stage). Where the roads of the other layouts don't lead, the way goes
+over the vehicle-mesh of the level, then it is planned with the rays of the game. The mapfile goes into `mod.db` with
+`tools/build_mod_db.py`:
 ```
 python -m funbots_debug.census autoroads --plan                      # all layouts, what is missing (no game needed)
 python -m funbots_debug.census autoroads MP_007_RushLarge0 --write
@@ -788,6 +790,18 @@ The drivers take the shortest way over these links to their objective (`NodeColl
 are the goal, the names on the path only count for boats and aircraft). A road without a link to the others is a trap: its
 vehicles never leave it. `--links` connects the crossings, Rush: only from stage to stage. After a change of the
 waypoint-files import them into `mod.db` (`census navpaths ... --db`), not while a server loads a level.
+
+### Vehicles beside the roads
+
+On every second trip (`Registry.VEHICLES.FREE_DRIVE`, percent) the driver of a land vehicle leaves the road and drives over the
+vehicle-mesh to its objective, where the mesh leads there (`Bot:_StartFreeDrive`); rays straighten the way from point to
+point (`VehicleMovement:_StraightenDrive`). With an open Conquest mesh it leads to nearly all flags. A layout with a mesh only
+around its objectives gets one for the vehicles alone, the mesh of the soldiers stays: scan the whole area
+(`census run --arena`), put the census file into `census/vehicles/` (not over the one of the layout) and
+```
+python -m funbots_debug.census vehicles MP_007_ConquestLarge0 --write --db ../../mod.db
+```
+`census shared` uses the files in `census/vehicles/` as well.
 
 ### A level recorded by bots
 

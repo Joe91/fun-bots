@@ -39,7 +39,7 @@ from pathlib import Path
 
 from ..backups import backup
 from ..paths.mapfile import MapData
-from . import autoroads, check, connect, fit, learn, level as level_census, lint, navpaths, navzones, record, roads, shared
+from . import autoroads, check, connect, fit, learn, level as level_census, lint, navpaths, navzones, record, roads, shared, vehicles
 from .report import build_report
 from .store import load
 
@@ -975,7 +975,24 @@ def command_shared(options) -> int:
         for name, (result, networks) in cuts.items():
             networks["base"] = level
             save_cut(name, result, networks, options)
+        scanned = [name for name in names if vehicles.scan_file(options.census, name).is_file()]
+        if scanned:
+            vehicles.save(level, *vehicles.widen(level, scanned, options.navzones, options.mapfiles, options.census),
+                          options.navzones, options.mapfiles, options.db)
         print(f"{level}: {time.time() - started:.0f} s")
+    return 0
+
+
+def command_vehicles(options) -> int:
+    """census vehicles: the vehicle-mesh of a layout from a scan of its whole area (vehicles.py)."""
+    for level in sorted({name.rpartition("_")[0] for name in options.maps}):
+        names = [name for name in options.maps if name.rpartition("_")[0] == level]
+        base, meshes = vehicles.widen(level, names, options.navzones, options.mapfiles, options.census)
+        if options.write:
+            backup(level, "vehicles", [shared.base_file(options.navzones, level),
+                                       *(options.navzones / f"{name}.json" for name in meshes)], None)
+            vehicles.save(level, base, meshes, options.navzones, options.mapfiles, options.db)
+            print(f"  written: {len(meshes)} meshes of {level}")
     return 0
 
 
@@ -1452,6 +1469,16 @@ def main() -> int:
     together.add_argument("--db", type=Path, metavar="MOD_DB", help="with --write: also into this mod.db")
     together.add_argument("-v", "--verbose", action="store_true", help="list the dropped paths")
     together.set_defaults(handler=command_shared)
+
+    wide = commands.add_parser("vehicles", help="the vehicle-mesh of a layout from a scan of its whole area in "
+                               "census/vehicles/, the mesh of the soldiers stays (vehicles.py)")
+    wide.add_argument("maps", nargs="+", help="<Level>_<Mode>")
+    wide.add_argument("--mapfiles", type=Path, default=MAPFILES)
+    wide.add_argument("--navzones", type=Path, default=NAVZONES)
+    wide.add_argument("--census", type=Path, default=CENSUS)
+    wide.add_argument("--write", action="store_true", help="write the shared mesh and the sections")
+    wide.add_argument("--db", type=Path, metavar="MOD_DB", help="with --write: also into this mod.db")
+    wide.set_defaults(handler=command_vehicles)
 
     grounds = commands.add_parser("ground", help="the free ground beside the ways into the meshes as they are: beside their "
                                   "connections, and beside the waypoints (census run --parts rooms)")

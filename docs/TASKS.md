@@ -74,6 +74,19 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
       bends, paths moved off edges (width measured with rays on all levels), three blocked links out. 15 rounds of 7 minutes:
       more than 3 m off the path in bends 3 to 7 % of the time instead of 9 to 12 %, stuck 5.4 instead of 7.0 times per 100
       minutes, 5 % slower
+- [x] Vehicles drive freely over the mesh to their objective on every second trip, where it leads there (nine open Conquest maps,
+      vehicle-meshes of their own for MP_007, XP3_Shield and XP5_004: `census vehicles`). 19 rounds with half of the drivers
+      free: stuck 5.6 times per 100 minutes, on the roads 7.5, as many trips reach the objective. Final state on eight Conquest
+      maps, one round each, against dev4: 39 trips per 100 minutes reach the objective instead of 32, stuck 7.2 instead of 8.4
+- [ ] Vehicle-meshes of the whole area for MP_012, XP4_FD, XP4_Parl and XP1_002: made, but free drivers got stuck more often there
+      (24 times in 186 minutes, on the roads 16 in 196; two rounds each). The scans are in `census/vehicles/rejected` (only on
+      this computer), look at the places first. XP3_Alborz, XP3_Desert and XP3_Valley have no scan, XP4_Quake's gives no mesh
+- [ ] Crews that give up leave an undamaged vehicle in the middle of the road: at the junction (-330, 64, 80) of XP4_Parl two of
+      them blocked the road for five minutes, nine more drivers got stuck behind them
+- [ ] MP_017 Rush: boats stuck at the landings (-330, 67, 324) and (-145, 68, 224), 14 times in one round. The new road wasn't used
+      in it yet
+- [ ] XP5_004 Rush: a road is missing, from (-1271, 128, -942) to (-1253, 123, -983). The tank gets through, the light vehicle
+      leaves the combat area
 - [ ] XP4_Quake: the only way between the two halves jumps over a crack in the road at (-105, 16), vehicles get stuck in it
 - [x] Fire extinguisher for the tank destroyers (half of the crews, they had no smoke): 25 % of the health back, 18 of 31 saved
       against 12 of 23. No effect in main battle tanks, AA and attack helicopters; the scouts keep their flares
@@ -94,7 +107,8 @@ Other:
       Not the aircraft, not the RHIB boat; none in 12 rounds without any vehicle
 - [ ] `census learn` over recorded rounds of the other modes (Conquest Large done), repair the spots without another way (MP_007 Rush: two, MP_003 Rush: one)
 - [ ] Capture the Flag XP5_002 and XP5_003: 0 to 2 flags are picked up a round, up to 760 m on foot, nobody drives there
-- [ ] MP_017 Rush: a road is missing (`census autoroads`)
+- [x] Missing roads made by bots: MP_017, XP5_002 and XP5_003 Rush, XP4_Rubble Conquest Assault Small; 14 links between roads
+      that touch (XP3_Valley, XP4_Parl, XP5_001, XP5_004 Rush). `census autoroads` also plans over the vehicle-mesh now
 - [ ] Rank all layouts by how well the bots get around (59 of 106 done), repair the worst spots with bot-recorded paths
 - [ ] MP_017 Conquest: bots fall into a pit at D (-499, 68, 151), the mesh has no way out of it
 - [ ] Tank Superiority XP3_Alborz: the exit of the RU base jams

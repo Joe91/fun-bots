@@ -4,6 +4,7 @@
    other layouts of the level (roads.py). Rush: a chain of legs base -> MCOMs 1/2 -> MCOMs 3/4 ..., each leg with the
    objectives of its stage. Capture points: a leg between neighbours. Then a feeder from every vehicle spawn that is off
    the roads. Only what is missing.
+   Where they don't lead: over the vehicle-mesh of the level, then planned with the rays of the game.
 2. Drive: bots drive every leg with a tank and a light vehicle. In the layout with the largest open area of the level
    (conquest large), not in the layout itself: there the later rush stages are out of the combat-area.
 3. The legs that work go into the waypoint-file, linked where they meet; cut next (census navpaths), then play.
@@ -22,7 +23,7 @@ import time
 from pathlib import Path
 
 from ..paths.mapfile import MapData
-from . import record, roads
+from . import record, roads, shared
 
 HEAVY = ("M1Abrams", "T90", "M1128-Stryker", "2S25_SPRUT-SD", "BMP2", "LAV25", "9K22_Tunguska_M", "LAV_AD", "HIMARS",
          "STAR_1466")
@@ -51,6 +52,8 @@ TRACE_MAX = 150.0  # A vehicle spawn without a road nearby, two roads without on
                    # rays of the game (record.py) up to this far.
 DETOUR = 4.0       # Rather than a route over the roads this many times as long as the gap (and 50 m).
 JOIN_MAX = 400.0   # Longer pieces between the roads of two stages aren't tried.
+MESH_NEAR = 12.0   # The way over the vehicle-mesh begins and ends this close to the ends of the leg.
+MESH_BLOCK = 6.0   # Its connections this close to where a drive failed aren't tried again.
 SHORT_BACK = 3     # Points before the spot where a drive ended that a shortened leg ends at.
 BOT_WAIT = 40.0    # Seconds to wait for a living bot of the team (all of them can be dead for a moment).
 TRIES = 5          # Routes per leg, each one around the spots where the ones before failed.
@@ -87,6 +90,7 @@ class Layout:
         zones = navzones / f"{name}.json"
         self.zones = {zone["name"]: zone["center"] for zone in json.loads(zones.read_text()).get("zones") or []} \
             if zones.is_file() else {}
+        self.meshes = [navzones / f"{self.level}_{mode}.json" for mode in dict.fromkeys((self.mode, *DRIVE_MODES))]
         self.refs = [file for file in sorted(mapfiles.glob(f"{self.level}_*.map")) 
                      if file.stem != name and "Air" not in file.stem]
         self.own = [list(node.pos) for path in self.data.paths.values() if is_land(path) for node in path.nodes]
@@ -465,6 +469,73 @@ def _shortened(server, layout: Layout, leg: dict, partial: list, kinds: list[str
     return None
 
 
+def mesh_way(mesh: dict, start, goal, limit: float, blocked: list | None = None) -> list[list[float]] | None:
+    """The shortest way over the vehicle-mesh from start to goal, at most this long. blocked: spots it stays away from."""
+    points = [point[:3] for point in mesh["points"]]
+
+    def closest(pos) -> int | None:
+        found = min(((math.dist(point, pos), index) for index, point in enumerate(points)), default=(math.inf, None))
+        return found[1] if found[0] <= MESH_NEAR else None
+
+    first, last = closest(start), closest(goal)
+    if first is None or last is None:
+        return None
+    links: dict[int, list] = {}
+    for a, b, length, corners in mesh["edges"]:
+        way = record.resample([points[a], *corners, points[b]], 2.0) if blocked else ()
+        if any(math.dist(pos, spot) <= MESH_BLOCK for pos in way for spot in blocked or ()):
+            continue
+        links.setdefault(a, []).append((b, length, corners))
+        links.setdefault(b, []).append((a, length, corners[::-1]))
+    cost, back, heap = {first: 0.0}, {}, [(0.0, first)]
+    while heap:
+        length, index = heapq.heappop(heap)
+        if index == last:
+            break
+        if length > cost[index]:
+            continue
+        for other, more, corners in links.get(index, ()):
+            if length + more <= limit and length + more < cost.get(other, math.inf):
+                cost[other], back[other] = length + more, (index, corners)
+                heapq.heappush(heap, (length + more, other))
+    if last not in cost:
+        return None
+    way, index = [points[last]], last
+    while index != first:
+        index, corners = back[index]
+        way = [points[index], *corners, *way]
+    return [list(pos) for pos in [start, *way, goal]]
+
+
+def _meshed(server, layout: Layout, leg: dict, kinds: list[str], pick, log) -> list | None:
+    """A way over the vehicle-mesh of one of the layouts of the level, driven by all kinds."""
+    for file in layout.meshes:
+        mesh = shared.load(file).get("vehicle") if file.is_file() else None
+        blocked: list = []
+        for number in range(TRIES if mesh else 0):
+            way = mesh_way(mesh, leg["from"][:3], leg["to"][:3], DETOUR * leg["metres"] + 50.0, blocked)
+            if way is None:
+                break
+            points = record.resample(way, record.VEHICLE.spacing)
+            length = sum(math.dist(a, b) for a, b in zip(points, points[1:]))
+            log(f"  over the vehicle-mesh of {file.stem}, try {number + 1}: {len(points)} points, {length:.0f} m")
+            failed = None
+            for kind in kinds:
+                vehicle = pick(kind, points[0])
+                if vehicle is None:
+                    continue
+                result = _with_bot(lambda vehicle=vehicle: record.walk(server, points, vehicle=vehicle["id"], timeout=480,
+                                                                       team=leg["team"]), log)
+                log(f"    {vehicle['name']}: {result.get('status')}, {result.get('reached')}/{len(points)} points")
+                if result.get("status") != "done":
+                    failed = result.get("pos") or points[min(int(result.get("reached") or 0), len(points) - 1)]
+                    break
+            if failed is None:
+                return [list(point[:3]) + [roads.EXACT_SPEED] for point in points]
+            blocked.append(failed)
+    return None
+
+
 def _traced(server, leg: dict, kinds: list[str], pick, log) -> list | None:
     """A way planned with the rays of the game, driven by the heavy vehicle, then by the light one."""
     gap = record.Gap(leg["what"], [leg["from"]], [leg["to"]], (leg["from"], leg["to"]))
@@ -538,6 +609,8 @@ def drive(server, layout: Layout, pick, log=print, save=None) -> list[dict]:
                 log(f"  no bot of team {team}")
             if points:
                 break
+        if not points:
+            points = _meshed(server, layout, leg, kinds, pick_kind, log)
         if not points and (leg.get("trace") or leg.get("exact")) and leg["metres"] <= TRACE_MAX:
             points = _traced(server, leg, kinds, pick_kind, log)
         if not points and leg["objectives"]:

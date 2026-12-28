@@ -1,0 +1,93 @@
+"""python -m unittest discover -s tests (from tools/debug-server)"""
+
+from __future__ import annotations
+
+import gzip
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from funbots_debug.census import autoroads, navzones, shared, vehicles  # noqa: E402
+from funbots_debug.paths.mapfile import MapData, Node, PathData  # noqa: E402
+
+FLOOR = [0.0, 1.0, 0, -1]
+
+
+def _area(name: str, kind: str, x: float, radius: float) -> dict:
+    """Flat ground around x, 0."""
+    count = int(radius * 4) + 1
+    return {"name": name, "kind": kind, "center": [x, 0.0, 0.0], "radius": radius, "x0": x - radius, "z0": -radius,
+            "step": 0.5, "columns": count, "rows": count, "layers": 1, "cells": [[list(FLOOR)] * count] * count}
+
+
+def _nodes() -> dict:
+    return {"1": {"points": [[float(x), 1.0, 0.0] for x in range(-100, 101, 10)], "vehicles": ["land"]},
+            "2": {"points": [[float(x), 0.0, 3.0] for x in range(-100, 101, 10)]}}
+
+
+class VehiclesTest(unittest.TestCase):
+    def test_the_scan_only_changes_the_mesh_of_the_vehicles(self):
+        flags = [_area("a", "capturepoint", -80.0, 20.0), _area("b", "capturepoint", 80.0, 20.0)]
+        censuses = {f"X_{mode}": {"paths": f"X_{mode}", "mode": mode, "nodes": _nodes(), "areas": flags}
+                    for mode in ("ConquestLarge0", "ConquestSmall0")}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "navzones" / shared.FOLDER).mkdir(parents=True)
+            (root / "mapfiles").mkdir()
+            (root / "census" / vehicles.FOLDER).mkdir(parents=True)
+            made = shared.Shared("X", {name: (census, census["nodes"]) for name, census in censuses.items()})
+            navzones.save(made.base(), shared.base_file(root / "navzones", "X"))
+            for name, census in censuses.items():
+                data = navzones.build(census, attach=census["nodes"], shared=made.part(name))
+                shared.save(dict(data, base="X", map=name), root / "navzones" / f"{name}.json")
+                with gzip.open(root / "census" / f"{name}.json.gz", "wt") as stream:
+                    json.dump(census, stream)
+                paths = MapData()
+                paths.paths[1] = PathData(1, [Node(1, point, tuple(pos), 0, {"Vehicles": ["land"]} if point == 1 else {})
+                                              for point, pos in enumerate(_nodes()["1"]["points"], start=1)])
+                paths.save(root / "mapfiles" / f"{name}.map")
+            with gzip.open(vehicles.scan_file(root / "census", "X_ConquestLarge0"), "wt") as stream:
+                json.dump(dict(censuses["X_ConquestLarge0"], areas=[_area("arena", "spawn", 0.0, 100.0)]), stream)
+
+            before = {name: shared.load(root / "navzones" / f"{name}.json") for name in censuses}
+            self.assertEqual(before["X_ConquestLarge0"]["vehicle"]["stats"]["parts"], 2)
+            base, meshes = vehicles.widen("X", ["X_ConquestLarge0"], root / "navzones", root / "mapfiles", root / "census",
+                                          log=lambda message: None)
+            vehicles.save("X", base, meshes, root / "navzones", root / "mapfiles", None)
+            after = {name: shared.load(root / "navzones" / f"{name}.json") for name in censuses}
+
+        def soldiers(data: dict) -> dict:
+            return {key: value for key, value in data.items() if key not in ("vehicle", "zones")}
+
+        def positions(data: dict) -> list:
+            return sorted(tuple(point[:3]) for point in data["vehicle"]["points"])
+
+        for name in censuses:
+            self.assertEqual(soldiers(before[name]), soldiers(after[name]))
+        self.assertEqual(positions(before["X_ConquestSmall0"]), positions(after["X_ConquestSmall0"]))
+        wide = after["X_ConquestLarge0"]
+        self.assertEqual(wide["vehicle"]["stats"]["parts"], 1)
+        for zone in wide["zones"]:
+            self.assertGreater(len(zone["vehicleInside"]), 0)
+            for index, point in enumerate(wide["vehicle"]["points"]):
+                away = ((point[0] - zone["center"][0]) ** 2 + point[2] ** 2) ** 0.5
+                self.assertEqual(index in zone["vehicleInside"], away <= zone["radius"])
+
+    def test_a_way_over_the_mesh_leads_around_the_spots_where_it_failed(self):
+        mesh = {"points": [[0, 0, 0], [20, 0, 10], [20, 0, -20], [40, 0, 0]],
+                "edges": [[0, 1, 22.4, []], [1, 3, 22.4, []], [0, 2, 28.3, [[10, 0, -20]]], [3, 2, 28.3, [[30, 0, -20]]]]}
+        start, goal = [-3, 0, 0], [43, 0, 0]
+        self.assertEqual(autoroads.mesh_way(mesh, start, goal, 100.0),
+                         [start, [0, 0, 0], [20, 0, 10], [40, 0, 0], goal])
+        self.assertEqual(autoroads.mesh_way(mesh, start, goal, 100.0, [[20, 0, 12]]),
+                         [start, [0, 0, 0], [10, 0, -20], [20, 0, -20], [30, 0, -20], [40, 0, 0], goal])
+        self.assertIsNone(autoroads.mesh_way(mesh, start, goal, 50.0, [[20, 0, 12]]))
+        self.assertIsNone(autoroads.mesh_way(mesh, [-30, 0, 0], goal, 100.0))
+
+
+if __name__ == "__main__":
+    unittest.main()

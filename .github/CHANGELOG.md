@@ -69,6 +69,9 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * **Vehicles stay on the road**: they no longer cut every bend, brake before bends and turn round slowly instead of in a
   wide loop at full speed. In bends they are half as often more than 3 m off their path. The recorded paths of 79 levels
   keep away from edges, walls and ditches where there is room on the other side
+* **Vehicles leave the roads**: on every second trip the driver goes over open ground to its objective, each on its own way,
+  where the navigation mesh leads there: Conquest Large on MP_001, MP_003, MP_007, MP_011, MP_013, MP_017, MP_018, XP3_Shield
+  and XP5_001 - XP5_004
 * Half of the crews of tank destroyers have a fire extinguisher and use it when the vehicle burns (a quarter of the
   health back)
 * Boats: crews get out at the beach and leave the boat there, nobody climbs back into a landed one (MP_017: also from the
@@ -91,6 +94,8 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * Debug-server: `census autoroads` finds the vehicle roads a layout misses, has bots drive them with a tank and a light
   vehicle and links them (`--links`: only links the crossings); `census run --arena` for a mesh of the whole area in Capture the Flag; `tools/build_mod_db.py`
   makes a mod.db from the map files and meshes
+* Debug-server: `census vehicles` makes the vehicle-mesh of a layout from a scan of its whole area, the mesh of the soldiers
+  stays; `census autoroads` also plans roads over the vehicle-mesh
 * Debug-server: the census measures how much free ground is beside each waypoint (`census run --parts rooms`), `census
   ground` puts it into the meshes; `census run --arena` for Rush and Conquest makes a wide mesh along the paths, in Rush
   along the roads as well, with `--arena-fill` also over the ground between the paths. In Conquest it takes the combat
@@ -128,13 +133,14 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * Vehicle paths named like "vehicle truck2" were taken for the paths of the RU team
 * "Probability switch same priority" of 0 still switched now and then
 * Error in the obstacle handling at the last point of a way
+* Now and then an error when the place of a destroyed vehicle was taken by a soldier
 * Bots no longer spawn into a stationary AA outside of the combat area or walk to a vehicle out there
 
 ### Updated maps
 * New: Capture the Flag on XP5_001 - XP5_004 with a mesh of the whole area
 * Vehicle roads: MP_007 Rush, XP4_Rubble Rush and Conquest Assault Small, XP1_004 Conquest Assault Small, XP4_Quake Conquest
   Large, MP_013 and MP_018 Conquest Large, XP3_Alborz Tank Superiority (second way out of the US base)
-* Rush: links between the vehicle roads of following stages
+* Rush: links between the vehicle roads of following stages, new roads between them on MP_017, XP5_002 and XP5_003
 * MP_001 BFLAG: navigation mesh, paths cut at it
 * Removed (no navigation mesh, they only worked with the old path switching): COOP_006 Conquest Small, XP2_Factory
   and XP2_Office Squad Rush
