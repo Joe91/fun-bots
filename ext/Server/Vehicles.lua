@@ -15,7 +15,7 @@ local s_VehicleNameByDataGuid = {}
 
 ---Name of the vehicle (key of VehicleData) of a vehicle-entity.
 ---@param p_Entity ControllableEntity|Entity
----@return string
+---@return string|nil nil: no vehicle (any more)
 function Vehicles:GetVehicleNameOfEntity(p_Entity)
 	local s_Data = p_Entity.data
 	local s_Guid = s_Data.instanceGuid
@@ -23,6 +23,10 @@ function Vehicles:GetVehicleNameOfEntity(p_Entity)
 	local s_Name = s_Key and s_VehicleNameByDataGuid[s_Key]
 
 	if s_Name == nil then
+		-- The entity of a destroyed vehicle, its place taken by a soldier in the meantime.
+		if not s_Data:Is('VehicleEntityData') then
+			return nil
+		end
 		s_Name = (VehicleEntityData(s_Data).controllableType:gsub(".+/.+/", ""))
 		if s_Key then
 			s_VehicleNameByDataGuid[s_Key] = s_Name
