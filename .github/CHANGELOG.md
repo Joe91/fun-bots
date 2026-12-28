@@ -66,6 +66,8 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * Pilots of attack helicopters fire their rockets only when the nose points at the target, with the real speed of the
   rockets (they pass 4 m beside the target instead of 13 to 18 m)
 * Jets attack ground vehicles with rocket pods (instead of the heat seekers they never used)
+* Boats: crews get out at the beach and leave the boat there, nobody climbs back into a landed one (MP_017: also from the
+  second ship)
 * **Capture the Flag:** bots play it on all four Armored Kill levels (XP5_001 - XP5_004) with a navigation mesh of the
   whole area: they come from all sides, not only over the recorded paths.
   The flags are the objectives: bots go for the flag of the other team, guard their own and go after it when it is

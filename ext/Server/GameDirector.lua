@@ -26,6 +26,10 @@ local s_NodeCoords = {}
 -- closer. MP_017 rush: the AAV took the RHIB path next to its spawn, drove to the beach where the path ends, back to
 -- the ship over it and got stuck between the boats; its own path ashore starts 2 m farther away.
 local AMPHIBIOUS_WATER_PATH_PENALTY = 30.0
+-- Boats within LANDING_RADIUS m of the end of a water-path stay there (HasVehicleWay), unless a water-path starts within
+-- LANDING_START_DISTANCE m of it.
+local LANDING_RADIUS = 25.0
+local LANDING_START_DISTANCE = 45.0
 
 local function _AccessEntity(p_Entity)
 	return p_Entity.data ~= nil
@@ -3054,10 +3058,39 @@ function GameDirector:FindClosestPath(p_Trans, p_VehiclePath, p_DetailedSearch, 
 	return s_ClosestPathNode
 end
 
+---Where the boats land: the ends of the water-paths with an "exit" there, but not where another one starts.
+---@param p_Paths table<integer, Waypoint[]>
+---@return Vec3[]
+local function _Landings(p_Paths)
+	local s_Ends, s_Starts, s_Landings = {}, {}, {}
+	for _, l_Waypoints in pairs(p_Paths) do
+		local s_First, s_Last = l_Waypoints[1], l_Waypoints[#l_Waypoints]
+		local s_Vehicles = s_First ~= nil and s_First.Data ~= nil and s_First.Data.Vehicles or nil
+		if s_Vehicles ~= nil and #s_Vehicles == 1 and s_Vehicles[1]:lower() == "water" then
+			s_Starts[#s_Starts + 1] = s_First.Position
+			if s_Last.Data ~= nil and s_Last.Data.Action ~= nil and s_Last.Data.Action.type == "exit" then
+				s_Ends[#s_Ends + 1] = s_Last.Position
+			end
+		end
+	end
+	for l_Index = 1, #s_Ends do
+		local s_Start = false
+		for l_Other = 1, #s_Starts do
+			s_Start = s_Start or s_Starts[l_Other]:Distance(s_Ends[l_Index]) < LANDING_START_DISTANCE
+		end
+		if not s_Start then
+			s_Landings[#s_Landings + 1] = s_Ends[l_Index]
+		end
+	end
+	return s_Landings
+end
+
 ---Whether a driver has anything to drive the vehicle on: a vehicle-path of its terrain (as Bot:FindVehiclePath looks for
 ---one). Without (MP_007 rush has no vehicle-path at all) the bots sat in the tanks at their spawn until
 ---_CheckVehicleProgress got them out, the next ones got in, again and again. Aircraft fly without, the stationary
 ---weapons don't move, a player that drives it (p_Entity) needs none.
+---A boat at the end of its way (_Landings) has none either: at MP_017 bots got into the boats on the beach again and
+---sat there for up to two minutes.
 ---@param p_VehicleData VehicleDataInner
 ---@param p_Entity ControllableEntity|nil
 ---@return boolean
@@ -3081,6 +3114,15 @@ function GameDirector:HasVehicleWay(p_VehicleData, p_Entity)
 	if s_Has == nil then
 		s_Has = self:FindClosestPath(Vec3(0, 0, 0), true, false, s_Terrain) ~= nil
 		self.m_VehicleWays[s_Terrain] = s_Has
+	end
+	if s_Has and s_Terrain == VehicleTerrains.Water and p_Entity ~= nil then
+		self.m_VehicleWays.Landings = self.m_VehicleWays.Landings or _Landings(s_Paths)
+		local s_Position = p_Entity.transform.trans
+		for l_Index = 1, #self.m_VehicleWays.Landings do
+			if self.m_VehicleWays.Landings[l_Index]:Distance(s_Position) < LANDING_RADIUS then
+				return false
+			end
+		end
 	end
 	return s_Has
 end

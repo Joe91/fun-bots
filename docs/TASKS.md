@@ -69,8 +69,8 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
 - [x] Helicopters: rockets 4 m beside the target, 13 to 18 m before. More damage not shown (6 rounds)
 - [ ] Helicopters: one Stinger takes 72 % of the health, then they burn down; scout helicopters without a target 50 %
 - [ ] Tank Superiority: tanks drive back and forth at the flag (XP3_Valley, XP3_Alborz, XP3_Shield), wait at the base (XP3_Shield)
-- [ ] Places: boats on the shore of MP_017 (-285, 240), (-660, 60); Rhino on XP4_Quake (15, -15); vehicles on MP_007 at
-      (255, -255), MP_001 (-165, -150), XP1_002 (-105, -30)
+- [x] Boats on the shore of MP_017: a short water path to the beach west, nobody gets back into a boat at its landing
+- [ ] Places: Rhino on XP4_Quake (15, -15); vehicles on MP_007 at (255, -255), MP_001 (-165, -150), XP1_002 (-105, -30)
 - [ ] Fire extinguisher (`landvehiclefireextinguisher`, `scoutextinguisher`) for the crews
 
 Other:
