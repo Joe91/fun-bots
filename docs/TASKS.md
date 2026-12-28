@@ -15,8 +15,8 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 - Branch `walk-test` (not merged): the walking test on all 29 maps, two rounds. Stuck per pass on the ways with something close
   beside them 479, before 2,603 (24,000 ways). Rounds of 8 minutes, three each on MP_007 Rush, MP_012 and XP5_004 Conquest
   Large, XP3_Shield Rush: stuck 92 against 142 times per 10 minutes, kills equal, MCOMs 4.1 against 5.4.
-- Rush with attackers only, twice as fast (`walk/attack.py` in the folder of the rounds below), 48 layouts: attackers win 47, with
-  dev3 43. Left: MP_Subway Rush, MCOM 7.
+- Rush with attackers only, twice as fast (`walk/attack.py` in the folder of the rounds below), 50 layouts: attackers win 49, with
+  dev3 43 of 48 (one round each, MP_011 four of four). Left: MP_Subway Rush, MCOM 7.
 - Nothing is half done in the code. Parked branches are listed below.
 
 Next, in this order:
@@ -42,7 +42,7 @@ Next, in this order:
    - [ ] Stairs of XP1_001 Squad Deathmatch at (-194, 162, 60): bots get stuck, the floor above is left out
    - [ ] Squad Rush: attackers get stuck at the way out of their base on XP5_004 (-946, 141, -828) and MP_001
    - [ ] A check for objectives that are cut off as part of `census lint` (so far `walk/reach.py`), and the way into closed rooms
-     found by the tools (so far `walk/spot.py`, `spotway.py`; MP_011 MCOM 6 was entered that way)
+     found by the tools (so far `walk/spot.py`, `spotway.py`; MP_011 MCOM 1 and 6 were entered that way)
    - [ ] Lines: straight across the map at equal distances, for ground, ways and breakable things the mesh misses (walking its
      connections never meets them). First rays, then bots only where the rays found something
    - [ ] Crowds: groups of 4 to 8 that meet on stairs, in doors and on narrow ways
