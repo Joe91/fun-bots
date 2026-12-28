@@ -5,24 +5,24 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
 ## Where we are (2026-12-28)
 
 - All 29 maps have one mesh for all their modes (`navzones/shared`), built by the tools alone, nothing set by hand. `dev` is
-  at `v3.7.0-dev3`.
+  at `v3.7.0-dev4`.
 - Played against the meshes from before (15 map and mode combinations, one to five rounds of 8 minutes each, sum of the averages):
   stuck 673 against 671 times per 10 minutes, 16.5 against 18.4 MCOMs, 60 against 60 captures. About as good, not better.
 - Metro Rush: stuck 41 and 34 times against 33 and 10, MCOMs 3 and 2 against 3 and 3. Its old mesh probably had corrections
   made by hand.
 - Five connections on XP3_Alborz, XP3_Shield and XP5_003 are blocked in the game and still in their meshes (found by the last check,
   not built again).
-- Branch `walk-test` (not merged): the walking test on all 29 maps, two rounds. Stuck per pass on the ways with something close
+- In dev4: the walking test on all 29 maps, two rounds. Stuck per pass on the ways with something close
   beside them 479, before 2,603 (24,000 ways). Rounds of 8 minutes, three each on MP_007 Rush, MP_012 and XP5_004 Conquest
   Large, XP3_Shield Rush: stuck 92 against 142 times per 10 minutes, kills equal, MCOMs 4.1 against 5.4.
-- Rush with attackers only, twice as fast (`walk/attack.py` in the folder of the rounds below), 50 layouts: attackers win 49, with
-  dev3 43 of 48 (one round each, MP_011 four of four). Left: MP_Subway Rush, MCOM 7.
+- Rush with attackers only, twice as fast (`walk/attack.py` in the folder of the rounds below), 50 layouts: attackers win all
+  50, with dev3 43 of 48 (one round each, MP_011 and MP_Subway Rush four of four).
 - Nothing is half done in the code. Parked branches are listed below.
 
 Next, in this order:
 
 1. **Walking test** (`census/tour.py`, README of the debug-server): all bots walk every connection in both directions, the same
-   every time. Branch `walk-test`, not merged. State on the Close Quarters maps (XP2_Factory, XP2_Office, XP2_Palace, XP2_Skybar):
+   every time. In dev4. State on the Close Quarters maps (XP2_Factory, XP2_Office, XP2_Palace, XP2_Skybar):
    - 55 failures per walk with dev3, now 13 to 15 of about 4,800, without leaving valid connections out (a build before had 8 to
      12, but had dropped passages the bots can use). MP_Subway Rush: 25 before, 15 after one round, of 7,471; one valid way lost.
    - What brought it: a stuck bot tells what it stands in front of, the next build leads around it. And a soldier needs 0.4 m to
@@ -35,8 +35,9 @@ Next, in this order:
    - [ ] The glass door of XP2_Office at (-41, 1, -29) and the pane at (-36, 6, -28): bots don't get them open
    - [ ] Steep steps on recorded paths where a person jumped (most of what is left on Metro)
    - [x] All other maps
-   - [ ] MP_Subway Rush, MCOM 7 (-220, 64.6, -531.5): no bot ever armed it. For the server its room is closed on all sides: panes
-     that don't break (0x310d, 0x302b) over a sill, two doors in the south wall (z -528, x -214.6 and -212), also in the last stage
+   - [x] MP_Subway Rush, MCOM 7: in through a boarded window (`census/walked/MP_Subway.json`). The boards only break in a running
+     round, not before it starts
+   - [ ] Boards over windows (`woodenboard`, part of the level, material 0x100310d) found by the tools as ways in
    - [ ] Ways that work in one direction only are dropped in both when they lead past an obstacle (`tour.walked_ways`): most of
      the 48 of 2 million valid ones that got lost
    - [ ] Stairs of XP1_001 Squad Deathmatch at (-194, 162, 60): bots get stuck, the floor above is left out

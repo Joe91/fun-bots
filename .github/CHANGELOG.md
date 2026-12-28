@@ -44,8 +44,9 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * **Bots walked the connections of the meshes of all 29 maps** where something stands close to the way: the places where
   they got stuck each time are out. In rounds on four large maps they got stuck a third less, on the Close Quarters maps
   about 40 % less
-* **Rush: attackers get to the last stage on MP_011**: MCOM 1 and 6 stand in rooms with a front the bots have to break. They
-  got into the first one only by chance and never into the other, now the mesh leads in. XP1_002 Rush, MP_Subway and XP1_001 Squad Rush: attackers no longer hang at an MCOM
+* **Rush: attackers get through all stages on MP_011 and MP_Subway**: on MP_011 MCOM 1 and 6 stand in rooms with a front the bots have to break. They
+  got into the first one only by chance and never into the other, now the mesh leads in. On MP_Subway they shoot the boards of a window away and climb in to MCOM 7,
+  which no bot had ever armed. XP1_002 Rush, MP_Subway and XP1_001 Squad Rush: attackers no longer hang at an MCOM
 * Bots only jump down a drop, they no longer try to get up there again or to reach a point in the air
 * Bots that spawn in a closed room leave it through the door
 * Shorter hitches on the server: the routes over large meshes are measured in the background

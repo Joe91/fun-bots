@@ -1243,11 +1243,13 @@ function Bot:UpdateNormalMovement(p_DeltaTime)
 		return
 	end
 
+	-- Shooting a wall in its way away (on the paths, on the mesh, following a player, walked by the debug-server: it was
+	-- started there, but never done, and the tries at that spot were gone for all bots).
+	if self:_UpdateBreach(p_DeltaTime) then
+		return
+	end
+
 	if self._FollowTargetPlayer == nil and self._RemoteWalk == nil then -- default movement
-		-- Shooting a wall in its way away (on the paths and on the mesh).
-		if self:_UpdateBreach(p_DeltaTime) then
-			return
-		end
 		-- In the zone of the objective the bot walks the network of the zone (BotZoneMovement).
 		if self.m_Zone ~= nil and self:UpdateZoneMovement(p_DeltaTime) then
 			return
