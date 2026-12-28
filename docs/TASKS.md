@@ -63,6 +63,8 @@ tools for the comparison rounds are only on this computer, in `tools/debug-serve
 
 Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and Tank Superiority):
 
+- [x] Jets: rocket pods at ground vehicles, 5 m beside the target (they scatter by 0.7 degrees). 240 health per minute of
+      attacks, a tank has 1000: little effect. The gun of the fighters doesn't scratch armor, the heat seekers were no gain
 - [ ] Jets: no target 63 % of the time, few kills
 - [x] Helicopters: rockets 4 m beside the target, 13 to 18 m before. More damage not shown (6 rounds)
 - [ ] Helicopters: one Stinger takes 72 % of the health, then they burn down; scout helicopters without a target 50 %

@@ -223,6 +223,18 @@ Registry = {
 		-- JET_PULL_OUT_TIME (s) at its current sink-rate levels its wings and pulls up, whatever it does.
 		JET_MIN_ALTITUDE = 120.0,
 		JET_PULL_OUT_TIME = 3.0,
+		-- Strafing runs of jets at ground vehicles: how often (%) the jet looks for one before it looks for aircraft (else the
+		-- other way round), at what distance (m) and angle from its nose (rad), how close to it the shots have to pass (m),
+		-- how close it has to be to fire (the rockets scatter by 0.7 degrees), and the height above the ground and the time for
+		-- the pull-out (JET_MIN_ALTITUDE, JET_PULL_OUT_TIME otherwise).
+		JET_GROUND_ATTACK_PROBABILITY = 60,
+		JET_GROUND_ATTACK_MIN_DISTANCE = 500.0,
+		JET_GROUND_ATTACK_MAX_DISTANCE = 1400.0,
+		JET_GROUND_ATTACK_ANGLE = 0.8,
+		JET_GROUND_FIRE_HIT_RADIUS = 6.0,
+		JET_GROUND_FIRE_DISTANCE = 600.0,
+		JET_GROUND_ATTACK_MIN_ALTITUDE = 50.0,
+		JET_GROUND_ATTACK_PULL_OUT_TIME = 2.0,
 		-- Target height for choppers.
 		CHOPPER_TARGET_HEIGHT = 110,
 		-- Percentage of vehicle health to leave vehicle with (currently no passive events for bot-only vehicles)

@@ -2098,7 +2098,7 @@ function BotSpawner:_GetUnlocks(p_Bot, p_TeamId, p_SquadId)
 			"persistence/unlocks/vehicles/scoutstealth",
 			"persistence/unlocks/vehicles/jetstealth",
 			"persistence/unlocks/vehicles/jetflarelauncher",
-			"persistence/unlocks/vehicles/jetheatseekerstance",
+			"persistence/unlocks/vehicles/jetrocketstance", -- Instead of the heat seekers: no gain over the gun.
 			"persistence/unlocks/vehicles/ifvtow",
 			"persistence/unlocks/vehicles/ifvsmokelaunchers",
 			-- Xp3 perks.

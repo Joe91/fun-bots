@@ -83,7 +83,8 @@ function VehicleAttacking:UpdateAttackingVehicle(p_DeltaTime, p_Bot)
 								p_Bot._VehicleWeaponSlotToUse = 1
 							end
 						elseif m_Vehicles:IsVehicleType(p_Bot.m_ActiveVehicle, VehicleTypes.Plane) then
-							p_Bot._VehicleWeaponSlotToUse = 1
+							-- The gun at aircraft, rocket pods at the ground.
+							p_Bot._VehicleWeaponSlotToUse = m_Vehicles:IsAirVehicleType(p_Bot._ShootPlayerVehicleType) and 1 or 2
 						else
 							p_Bot._VehicleWeaponSlotToUse = 1
 						end

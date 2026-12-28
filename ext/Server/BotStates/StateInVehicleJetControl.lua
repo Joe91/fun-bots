@@ -5,6 +5,8 @@ StateInVehicleJetControl = class('StateInVehicleJetControl')
 
 -- bot-methods
 local m_AirTargets = require('AirTargets')
+---@type Utilities
+local m_Utilities = require('__shared/Utilities')
 local m_VehicleAiming = require('Bot/VehicleAiming')
 local m_VehicleAttacking = require('Bot/VehicleAttacking')
 local m_JetControl = require('Bot/VehicleJetControl')
@@ -94,8 +96,19 @@ function StateInVehicleJetControl:UpdateFast(p_Bot, p_DeltaTime)
 				p_Bot:AbortAttack()
 			end
 		else
-			local s_Target = m_AirTargets:GetTarget(p_Bot.m_Player, Registry.VEHICLES.MAX_ATTACK_DISTANCE_JET,
-				Registry.VEHICLES.JET_TARGET_ANGLE_PENALTY)
+			local s_Target = nil
+			local s_GroundFirst = not Globals.IsAirSuperiority
+				and m_Utilities:CheckProbability(Registry.VEHICLES.JET_GROUND_ATTACK_PROBABILITY)
+			if s_GroundFirst then
+				s_Target = m_JetControl:GetGroundTarget(p_Bot)
+			end
+			if s_Target == nil then
+				s_Target = m_AirTargets:GetTarget(p_Bot.m_Player, Registry.VEHICLES.MAX_ATTACK_DISTANCE_JET,
+					Registry.VEHICLES.JET_TARGET_ANGLE_PENALTY)
+			end
+			if s_Target == nil and not s_GroundFirst and not Globals.IsAirSuperiority then
+				s_Target = m_JetControl:GetGroundTarget(p_Bot)
+			end
 			local s_TargetData = s_Target and g_PlayerData:GetData(s_Target.id)
 			if s_Target ~= nil and s_TargetData ~= nil then
 				p_Bot._Pid_Jet_Pitch:Reset()
