@@ -69,6 +69,8 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * **Vehicles stay on the road**: they no longer cut every bend, brake before bends and turn round slowly instead of in a
   wide loop at full speed. In bends they are half as often more than 3 m off their path. The recorded paths of 79 levels
   keep away from edges, walls and ditches where there is room on the other side
+* Half of the crews of tank destroyers have a fire extinguisher and use it when the vehicle burns (a quarter of the
+  health back)
 * Boats: crews get out at the beach and leave the boat there, nobody climbs back into a landed one (MP_017: also from the
   second ship)
 * **Capture the Flag:** bots play it on all four Armored Kill levels (XP5_001 - XP5_004) with a navigation mesh of the

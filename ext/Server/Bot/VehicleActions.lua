@@ -21,6 +21,8 @@ local REPAIR_COOLDOWN = 45.0
 local REPAIR_COOLDOWN_BURNING = 15.0
 local REPAIR_DONE = 0.97
 local REPAIR_MAX_SPEED = 0.5
+-- A burning vehicle: the key for the extinguisher again after this many seconds (it may not be ready).
+local EXTINGUISHER_INTERVAL = 2.0
 
 ---The driver of a damaged vehicle: stops, then gets out to repair it (see REPAIR_BELOW).
 ---@param p_Vehicle ControllableEntity
@@ -128,6 +130,18 @@ end
 ---@param p_TimeDelay number
 function Bot:FireFlareSmoke(p_TimeDelay)
 	self:_SetDelayedInput(EntryInputActionEnum.EIAFireCountermeasure, 1, p_TimeDelay)
+end
+
+---The driver of a burning vehicle uses its extinguisher.
+---@param p_Vehicle ControllableEntity
+function Bot:_CheckExtinguisher(p_Vehicle)
+	if self._HasExtinguisher and self.m_Player.controlledEntryId == 0 and g_GameDirector:IsBurning(p_Vehicle) then
+		local s_Now = SharedUtils:GetTime()
+		if s_Now - (self._ExtinguisherTime or 0.0) >= EXTINGUISHER_INTERVAL then
+			self._ExtinguisherTime = s_Now
+			self:_SetInput(EntryInputActionEnum.EIAFireCountermeasure, 1)
+		end
+	end
 end
 
 ---@return boolean

@@ -2083,6 +2083,7 @@ function BotSpawner:_GetUnlocks(p_Bot, p_TeamId, p_SquadId)
 		-- "persistence/unlocks/soldiers/specializations/healspeedboostl2", -- Not used.
 	}
 	local s_VehiclePerksToAdd = {}
+	p_Bot._HasExtinguisher = false
 	if not Globals.IsScavenger and not Globals.IsTdm and not Globals.IsGm then
 		s_VehiclePerksToAdd = {
 			"persistence/unlocks/vehicles/mbtproximityscan",
@@ -2120,6 +2121,9 @@ function BotSpawner:_GetUnlocks(p_Bot, p_TeamId, p_SquadId)
 			s_VehiclePerksToAdd[#s_VehiclePerksToAdd + 1] = "persistence/unlocks/vehicles/ifvreactivearmor"
 			s_VehiclePerksToAdd[#s_VehiclePerksToAdd + 1] = "persistence/unlocks/vehicles/mbtenvgoptics"
 			s_VehiclePerksToAdd[#s_VehiclePerksToAdd + 1] = "persistence/unlocks/vehicles/lbtenvgoptics"
+			-- Instead of the smoke. Works in the tank destroyers only: a quarter of the health back (Bot:_CheckExtinguisher).
+			s_VehiclePerksToAdd[#s_VehiclePerksToAdd + 1] = "persistence/unlocks/vehicles/landvehiclefireextinguisher"
+			p_Bot._HasExtinguisher = true
 		end
 	end
 

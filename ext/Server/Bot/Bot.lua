@@ -531,6 +531,7 @@ function Bot:_CheckForVehicleActions(p_DeltaTime, p_AttackActive)
 	end
 
 	if s_InVehicle then
+		self:_CheckExtinguisher(s_VehicleEntity)
 		self:_CheckOwnRepair(s_VehicleEntity, p_AttackActive)
 	end
 
