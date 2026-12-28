@@ -166,6 +166,9 @@ Registry = {
 		PROBABILITY_SWITCH_SAME_PRIO = 20,
 	},
 	VEHICLES = {
+		-- Percent of the trips of land vehicles that leave the roads and go over the vehicle-mesh to the objective,
+		-- where it leads there (Bot:_StartFreeDrive).
+		FREE_DRIVE = 50,
 		-- Distance for the "enter vehicle" command.
 		MIN_DISTANCE_VEHICLE_ENTER = 10.0,
 		-- Maximum distance for Jet-Attack

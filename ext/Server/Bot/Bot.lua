@@ -907,6 +907,13 @@ local VEHICLE_ZONE_START_RANGE = 20.0
 function Bot:FindVehiclePath(p_Position)
 	local s_Node = g_GameDirector:FindClosestPath(p_Position, true, true, self.m_ActiveVehicle.Terrain)
 
+	if self.m_Player.controlledEntryId == 0 and self.m_Zone == nil and self:_StartFreeDrive(p_Position) then
+		if s_Node ~= nil then
+			self._PathIndex = s_Node.PathIndex
+			self._CurrentWayPoint = s_Node.PointIndex
+		end
+		return
+	end
 	if Registry.BOT.USE_VEHICLE_ZONE_NETWORKS
 		and (self.m_ActiveVehicle.Terrain == VehicleTerrains.Land or self.m_ActiveVehicle.Terrain == VehicleTerrains.Amphibious)
 		and self.m_Player.controlledEntryId == 0 and self.m_Zone == nil then

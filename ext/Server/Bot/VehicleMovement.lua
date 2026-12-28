@@ -571,7 +571,8 @@ function VehicleMovement:UpdateNormalMovementVehicle(p_DeltaTime, p_Bot)
 			p_Bot._TargetPoint = s_Point
 			p_Bot._NextTargetPoint = s_NextPoint
 			if not m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle) then
-				p_Bot._BendLimit = self:_BendSpeed(s_Vehicle.transform, s_Point, p_Bot._InvertPathDirection and -1 or 1)
+				p_Bot._BendLimit = self:_BendSpeed(s_Vehicle.transform,
+					m_NodeCollection:Get(nil, p_Bot._PathIndex) or {}, s_Point.PointIndex, p_Bot._InvertPathDirection and -1 or 1)
 			end
 
 			if m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle) then
@@ -805,18 +806,19 @@ end
 ---The speed the bends ahead allow, at the vehicle: at full throttle it was carried 3 m and more off the road there.
 ---Also with the way behind it: it turned round in a loop of 40 m, into whatever is there.
 ---@param p_Transform LinearTransform of the vehicle
----@param p_Point Waypoint the one it drives to
+---@param p_Points { Position: Vec3 }[] the path or the targets on the mesh
+---@param p_Index integer the point it drives to
 ---@param p_Step integer 1 or -1, the direction on the path
 ---@return number|nil m/s, nil without a bend
-function VehicleMovement:_BendSpeed(p_Transform, p_Point, p_Step)
+function VehicleMovement:_BendSpeed(p_Transform, p_Points, p_Index, p_Step)
 	local s_Limit = nil
 	local s_X, s_Z = p_Transform.trans.x, p_Transform.trans.z
 	local s_DirX, s_DirZ, s_LastLength = p_Transform.forward.x, p_Transform.forward.z, 0.0
 	local s_Way = 0.0
-	local s_Index, s_Found = p_Point.PointIndex, 0
+	local s_Index, s_Found = p_Index, 0
 	-- Recorded points are close together in places.
 	for _ = 1, BEND_POINTS * 4 do
-		local s_Point = m_NodeCollection:Get(s_Index, p_Point.PathIndex)
+		local s_Point = p_Points[s_Index]
 		if s_Point == nil then
 			break
 		end
@@ -903,6 +905,106 @@ function VehicleMovement:_UpdateRemoteDrive(p_Bot)
 	p_Bot.m_ActiveSpeedValue = s_Points[1].SpeedMode
 end
 
+-- The points of the mesh are 10 m apart in all directions: over them the vehicle zigzags. Straight to a later one where
+-- nothing is in between (_StraightenDrive): looked for every DRIVE_CLEAR_INTERVAL seconds, at most DRIVE_CLEAR_RANGE m
+-- away. The ground every DRIVE_CLEAR_STEP m under the middle and DRIVE_CLEAR_SIDE m to both sides, steps up to
+-- DRIVE_CLEAR_RISE m, nothing DRIVE_CLEAR_HEIGHT m above it, from DRIVE_CLEAR_START m in front (the vehicle itself).
+local DRIVE_CLEAR_INTERVAL = 1.0
+local DRIVE_CLEAR_RANGE = 45.0
+local DRIVE_CLEAR_STEP = 1.5
+local DRIVE_CLEAR_SIDE = 1.7
+local DRIVE_CLEAR_RISE = 0.6
+local DRIVE_CLEAR_HEIGHT = 0.9
+local DRIVE_CLEAR_START = 5.0
+
+---@param p_X number
+---@param p_Y number
+---@param p_Z number
+---@param p_Flags RayCastFlags
+---@return number|nil the height of the ground
+local function _GroundAt(p_X, p_Y, p_Z, p_Flags)
+	local s_Hit = RaycastManager:CollisionRaycast(Vec3(p_X, p_Y + 2.0, p_Z), Vec3(p_X, p_Y - 2.5, p_Z), 1, 0, p_Flags)[1]
+	return s_Hit ~= nil and s_Hit.position.y or nil
+end
+
+---Whether a vehicle can drive straight from one position to the other.
+---@param p_From Vec3
+---@param p_To Vec3
+---@return boolean
+local function _IsDriveClear(p_From, p_To)
+	local s_X, s_Z = p_To.x - p_From.x, p_To.z - p_From.z
+	local s_Length = math.sqrt(s_X * s_X + s_Z * s_Z)
+	if s_Length <= DRIVE_CLEAR_START then
+		return false
+	end
+	s_X, s_Z = s_X / s_Length, s_Z / s_Length
+	local s_Flags = RayCastFlags.DontCheckCharacter | RayCastFlags.DontCheckRagdoll
+	---@cast s_Flags RayCastFlags
+	local s_NoWater = s_Flags | RayCastFlags.DontCheckWater
+	---@cast s_NoWater RayCastFlags
+	local s_Count = math.ceil((s_Length - DRIVE_CLEAR_START) / DRIVE_CLEAR_STEP)
+	for l_Side = 0, 2 do
+		local s_Aside = l_Side == 0 and 0.0 or (l_Side == 1 and DRIVE_CLEAR_SIDE or -DRIVE_CLEAR_SIDE)
+		local s_Last, s_LastX, s_LastZ = nil, 0.0, 0.0
+		for l_Index = 0, s_Count do
+			local s_Way = math.min(s_Length, DRIVE_CLEAR_START + l_Index * DRIVE_CLEAR_STEP)
+			local s_PointX, s_PointZ = p_From.x + s_X * s_Way - s_Z * s_Aside, p_From.z + s_Z * s_Way + s_X * s_Aside
+			local s_Ground = _GroundAt(s_PointX, s_Last or (p_From.y + (p_To.y - p_From.y) * s_Way / s_Length), s_PointZ, s_NoWater)
+			if s_Ground == nil or (s_Last ~= nil and math.abs(s_Ground - s_Last) > DRIVE_CLEAR_RISE) then
+				return false
+			end
+			-- Water over the ground.
+			if l_Side == 0 and (_GroundAt(s_PointX, s_Ground, s_PointZ, s_Flags) or s_Ground) > s_Ground + 0.4 then
+				return false
+			end
+			if s_Last ~= nil and RaycastManager:CollisionRaycast(Vec3(s_LastX, s_Last + DRIVE_CLEAR_HEIGHT, s_LastZ),
+				Vec3(s_PointX, s_Ground + DRIVE_CLEAR_HEIGHT, s_PointZ), 1, 0, s_NoWater)[1] ~= nil then
+				return false
+			end
+			s_Last, s_LastX, s_LastZ = s_Ground, s_PointX, s_PointZ
+		end
+		if s_Last ~= nil and math.abs(s_Last - p_To.y) > 1.5 then
+			return false
+		end
+	end
+	return true
+end
+
+---On the mesh between the zones: leaves out the points before the farthest one with a free straight way.
+---@param p_State BotZoneState
+---@param p_Position Vec3 of the vehicle
+function VehicleMovement:_StraightenDrive(p_State, p_Position)
+	local s_Now = SharedUtils:GetTimeNS() / 1000000000
+	if s_Now < (p_State.NextStraight or 0.0) then
+		return
+	end
+	p_State.NextStraight = s_Now + DRIVE_CLEAR_INTERVAL
+	local s_Targets = p_State.Targets
+	local s_Farthest = p_State.Step
+	for l_Index = p_State.Step + 1, #s_Targets do
+		local s_Position = s_Targets[l_Index].Position
+		if (s_Position.x - p_Position.x) ^ 2 + (s_Position.z - p_Position.z) ^ 2 > DRIVE_CLEAR_RANGE ^ 2 then
+			break
+		end
+		s_Farthest = l_Index
+	end
+	-- The farthest one, the next time one closer.
+	local s_Ahead = math.min(s_Farthest - p_State.Step, p_State.StraightAhead or math.huge)
+	if s_Ahead < 1 then
+		p_State.StraightAhead = nil
+		return
+	end
+	if _IsDriveClear(p_Position, s_Targets[p_State.Step + s_Ahead].Position) then
+		for _ = 1, s_Ahead do
+			table.remove(s_Targets, p_State.Step)
+		end
+		p_State.Progress = math.huge
+		p_State.StraightAhead = nil
+	else
+		p_State.StraightAhead = s_Ahead // 2
+	end
+end
+
 ---Driving in the zone of the objective, on its vehicle-network: from point to point, standing a moment at each. A
 ---vehicle that doesn't get along reverses, after a few times it takes another way (Bot:_ZoneGiveUpConnection).
 ---@param p_DeltaTime number
@@ -919,7 +1021,7 @@ function VehicleMovement:_UpdateZoneMovementVehicle(p_DeltaTime, p_Bot)
 	if p_Bot._Objective ~= s_State.Objective and s_State.Exit == nil then
 		if p_Bot._Objective == '' then
 			s_State.Objective = ''
-		else
+		elseif not p_Bot:_ZoneDriveTo() then
 			local s_Exit = p_Bot:_ZoneBestExit(p_Bot._Objective)
 			if s_Exit == nil then
 				p_Bot:_LeaveZone(nil)
@@ -953,8 +1055,13 @@ function VehicleMovement:_UpdateZoneMovementVehicle(p_DeltaTime, p_Bot)
 	end
 
 	s_State.Waiting = false
+	if s_State.Free and s_State.Reverse <= 0.0 then
+		self:_StraightenDrive(s_State, s_Vehicle.transform.trans)
+		s_Target = s_State.Targets[s_State.Step]
+	end
 	p_Bot._TargetPoint = s_Target
 	p_Bot._NextTargetPoint = s_State.Targets[s_State.Step + 1]
+	p_Bot._BendLimit = self:_BendSpeed(s_Vehicle.transform, s_State.Targets, s_State.Step, 1)
 
 	if s_State.Reverse > 0.0 then
 		s_State.Reverse = s_State.Reverse - p_DeltaTime

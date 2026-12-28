@@ -17,7 +17,7 @@ local TARGETS = {
 		'_GetPathOffsetEntry', 'ApplyPathOffset', 'LookAround', 'UpdateObjective', 'ShootAt',
 		'DeployIfPossible', 'UpdateDontAttackFlag', 'FindVehiclePath', '_UpdateRespawn', 'GetAttackDistance',
 		'UpdateZoneMovement', '_CheckForZoneEntry', '_CheckForVehicleZoneEntry', 'TryEnterZoneAt', 'CanReach',
-		'_ZoneDecide', '_ZoneRejoin', '_ZoneReplan', '_ZoneRouteTo', '_ZoneBestExit', '_ZoneSmooth', '_ZoneAction',
+		'_ZoneDecide', '_ZoneRejoin', '_ZoneReplan', '_ZoneRouteTo', '_ZoneDriveTo', '_ZoneBestExit', '_ZoneSmooth', '_ZoneAction',
 		'UpdateBorder', '_TryBreach',
 	} },
 	{ 'NavRoutes', 'g_NavRoutes', { '_Ensure', '_MeshField', '_Field', '_JunctionCosts', '_Crowd', 'Next', 'Step', 'OnEngineUpdate' } },
@@ -26,6 +26,7 @@ local TARGETS = {
 	{ 'VehicleMovement', 'g_VehicleMovement', {
 		'UpdateNormalMovementVehicle', 'UpdateShootMovementVehicle', 'UpdateSpeedOfMovementVehicle',
 		'UpdateTargetMovementVehicle', 'UpdateYawVehicle', '_DetectObstacle', 'UpdateVehicleLookAround',
+		'_StraightenDrive', '_BendSpeed',
 	} },
 	{ 'VehicleAiming', 'g_VehicleAiming', { 'UpdateAimingVehicle' } },
 	{ 'VehicleAttacking', 'g_VehicleAttacking', { 'UpdateAttackingVehicle', 'UpdateAttackStationaryAAVehicle' } },

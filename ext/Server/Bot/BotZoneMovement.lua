@@ -358,6 +358,83 @@ function Bot:_BackOntoLeftPart(p_Waypoint)
 	return p_Waypoint.PointIndex > 1 and p_Waypoint.PointIndex < s_Count
 end
 
+-- Free driving (_StartFreeDrive): looked for a way over the mesh at every this many waypoints of a road, from a point of
+-- it this close. After a vehicle got stuck on the mesh its driver keeps to the roads for FREE_DRIVE_PAUSE seconds.
+local FREE_DRIVE_STEP = 5
+local FREE_DRIVE_RANGE = 12.0
+local FREE_DRIVE_PAUSE = 60.0
+
+---Whether this driver leaves the roads on its way to the objective: decided once per objective, so the vehicles neither
+---all follow the roads nor all the same way over the mesh.
+---@return boolean
+function Bot:_DrivesFree()
+	if self.m_ActiveVehicle == nil or self.m_ActiveVehicle.Terrain ~= VehicleTerrains.Land
+		or SharedUtils:GetTime() < (self._FreeDrivePause or 0.0) then
+		return false
+	end
+	if self._FreeDriveObjective ~= self._Objective then
+		self._FreeDriveObjective = self._Objective
+		self._FreeDriveRoll = MathUtils:GetRandomInt(1, 100)
+	end
+	return self._FreeDriveRoll <= Registry.VEHICLES.FREE_DRIVE
+end
+
+---The zone of the objective on the vehicle-mesh, if the mesh leads there from the point.
+---@param p_Point integer of the vehicle-mesh
+---@return NavZone|nil
+function Bot:_FreeDriveZone(p_Point)
+	local s_Zone = self._Objective ~= '' and m_NavZones:GetZone(self._Objective) or nil
+	local s_Vehicle = s_Zone ~= nil and s_Zone.Vehicle or nil
+	if s_Vehicle ~= nil and #s_Vehicle.Inside > 0 and s_Vehicle.Part[s_Vehicle.Inside[1]] == s_Vehicle.Part[p_Point] then
+		return s_Vehicle
+	end
+	return nil
+end
+
+---Off the road onto the vehicle-mesh, if it leads to the objective.
+---@param p_Position Vec3
+---@return boolean
+function Bot:_StartFreeDrive(p_Position)
+	if not self:_DrivesFree() then
+		return false
+	end
+	local s_Zone, s_Point = m_NavZones:VehicleZoneAt(p_Position, FREE_DRIVE_RANGE, self._Objective)
+	if s_Zone == nil or s_Point == nil or self:_FreeDriveZone(s_Point) == nil then
+		return false
+	end
+	self:_EnterZone(s_Zone, s_Point, true)
+	return self:_ZoneDriveTo()
+end
+
+---In a vehicle on the mesh: on over it to the objective, not back to a road.
+---@return boolean false if the mesh doesn't lead there
+function Bot:_ZoneDriveTo()
+	local s_State = self.m_Zone
+	if s_State == nil or not self:_DrivesFree() then
+		return false
+	end
+	local s_Zone = self:_FreeDriveZone(s_State.Point)
+	if s_Zone == nil then
+		return false
+	end
+	s_State.Zone = s_Zone
+	local s_Goal = m_NavZones:RandomPoint(s_Zone, s_State.Point, false, self:_ZoneVehicleGoalScore(s_State))
+	local s_Route = s_Goal ~= nil and m_NavZones:Route(s_Zone, s_State.Point, s_Goal, self.m_RouteSeed) or nil
+	if s_Route == nil then
+		return false
+	end
+	s_State.Objective = self._Objective
+	s_State.Exit = nil
+	s_State.Transit = nil
+	s_State.Wait = 0.0
+	s_State.Free = true
+	self:_ZoneRouteTo(s_Goal, s_Route)
+	if m_DebugBridge.m_Enabled then
+		m_DebugBridge:Event('free_drive', { bot = self.m_Id, objective = self._Objective, points = #s_Route })
+	end
+	return true
+end
+
 ---Called when the driver of a land vehicle reached a waypoint of its vehicle-path. At a junction of the vehicle-network
 ---of the capture point of its objective, it drives the network from now on (VehicleMovement).
 ---@param p_Point Waypoint
@@ -370,6 +447,9 @@ function Bot:_CheckForVehicleZoneEntry(p_Point)
 		return false
 	end
 
+	if p_Point.PointIndex % FREE_DRIVE_STEP == 0 and self:_StartFreeDrive(p_Point.Position) then
+		return true
+	end
 	local s_Zone = m_NavZones:GetZone(self._Objective)
 	if s_Zone == nil or s_Zone.Kind ~= 'capturepoint' or s_Zone.Vehicle == nil then
 		return self:_VehicleZoneTransit(p_Point)
@@ -1159,6 +1239,9 @@ end
 ---@param p_Junction NavZoneJunction|nil
 function Bot:_LeaveZone(p_Junction)
 	local s_State = self.m_Zone
+	if s_State ~= nil and s_State.Vehicle and s_State.Fails > 0 then
+		self._FreeDrivePause = SharedUtils:GetTime() + FREE_DRIVE_PAUSE
+	end
 	self.m_Zone = nil
 	self._TargetPoint = nil
 	self._NextTargetPoint = nil
