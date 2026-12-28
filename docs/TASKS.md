@@ -2,7 +2,7 @@
 
 What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.md](REVIEW_FINDINGS.md).
 
-## Where we are (2026-12-27)
+## Where we are (2026-12-28)
 
 - All 29 maps have one mesh for all their modes (`navzones/shared`), built by the tools alone, nothing set by hand. `dev` is
   at `v3.7.0-dev3`.
@@ -12,6 +12,11 @@ What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.m
   made by hand.
 - Five connections on XP3_Alborz, XP3_Shield and XP5_003 are blocked in the game and still in their meshes (found by the last check,
   not built again).
+- Branch `walk-test` (not merged): the walking test on all 29 maps, two rounds. Stuck per pass on the ways with something close
+  beside them 479, before 2,603 (24,000 ways). Rounds of 8 minutes, three each on MP_007 Rush, MP_012 and XP5_004 Conquest
+  Large, XP3_Shield Rush: stuck 92 against 142 times per 10 minutes, kills equal, MCOMs 4.1 against 5.4.
+- Rush with attackers only, twice as fast (`walk/attack.py` in the folder of the rounds below), 48 layouts: attackers win 47, with
+  dev3 43. Left: MP_Subway Rush, MCOM 7.
 - Nothing is half done in the code. Parked branches are listed below.
 
 Next, in this order:
@@ -29,7 +34,15 @@ Next, in this order:
    - [x] Frames of panes that stay when the glass is gone: 11 failures per walk now, was 15 (Skybar none left that repeats)
    - [ ] The glass door of XP2_Office at (-41, 1, -29) and the pane at (-36, 6, -28): bots don't get them open
    - [ ] Steep steps on recorded paths where a person jumped (most of what is left on Metro)
-   - [ ] The other larger maps
+   - [x] All other maps
+   - [ ] MP_Subway Rush, MCOM 7 (-220, 64.6, -531.5): no bot ever armed it. For the server its room is closed on all sides: panes
+     that don't break (0x310d, 0x302b) over a sill, two doors in the south wall (z -528, x -214.6 and -212), also in the last stage
+   - [ ] Ways that work in one direction only are dropped in both when they lead past an obstacle (`tour.walked_ways`): most of
+     the 48 of 2 million valid ones that got lost
+   - [ ] Stairs of XP1_001 Squad Deathmatch at (-194, 162, 60): bots get stuck, the floor above is left out
+   - [ ] Squad Rush: attackers get stuck at the way out of their base on XP5_004 (-946, 141, -828) and MP_001
+   - [ ] A check for objectives that are cut off as part of `census lint` (so far `walk/reach.py`), and the way into closed rooms
+     found by the tools (so far `walk/spot.py`, `spotway.py`; MP_011 MCOM 6 was entered that way)
    - [ ] Lines: straight across the map at equal distances, for ground, ways and breakable things the mesh misses (walking its
      connections never meets them). First rays, then bots only where the rays found something
    - [ ] Crowds: groups of 4 to 8 that meet on stairs, in doors and on narrow ways

@@ -34,15 +34,18 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
   of them, and what bots learn in one mode helps the others. `mod.db` shrinks from 90 to 73 MB
 * Places where bots got stuck again and again in recorded rounds are out of the meshes of all maps (from about 4,300
   rounds of bots, no player needed)
-* **Doors, gaps and pillars**: on the Close Quarters maps and Metro Rush the ways lead through the middle of narrow places and
-  around things the bots used to get caught on, found by letting them walk every connection of the map
+* **Doors, gaps and pillars**: on all maps the ways lead through the middle of narrow places and around things the bots used
+  to get caught on, found by letting them walk the connections of the map
 * **Bots block each other less**: they no longer wait in dead ends at the edge of an MCOM zone or on the landings of stairs, and
   not all in one spot
 * **Bots break glass, glass doors and railings in their way with the knife**, part by part, and only shoot if that fails.
   Before, they often looked past the pane, or gave up on glass that broke only partly. What didn't break is tried again
   after a restart of the round
-* **Bots walked every connection of the meshes of the Close Quarters maps** (XP2_Factory, XP2_Office, XP2_Palace, XP2_Skybar):
-  the places where they got stuck each time are out. In rounds they get stuck about 40 % less there
+* **Bots walked the connections of the meshes of all 29 maps** where something stands close to the way: the places where
+  they got stuck each time are out. In rounds on four large maps they got stuck a third less, on the Close Quarters maps
+  about 40 % less
+* **Rush: attackers get to the last stage on MP_011**: MCOM 6 stands in a room bots never got into, now they break in through
+  its front. XP1_002 Rush, MP_Subway and XP1_001 Squad Rush: attackers no longer hang at an MCOM
 * Bots only jump down a drop, they no longer try to get up there again or to reach a point in the air
 * Bots that spawn in a closed room leave it through the door
 * Shorter hitches on the server: the routes over large meshes are measured in the background
