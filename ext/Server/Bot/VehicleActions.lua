@@ -8,27 +8,40 @@ local m_DebugBridge = require('Debug/DebugBridge')
 
 -- An engineer who drives a tank or an IFV gets out and repairs it: below this share of its health, when it wasn't hit and
 -- the bot saw no target for REPAIR_QUIET seconds, no enemy is within REPAIR_ENEMY_RANGE metres and it stands. Next try
--- after REPAIR_COOLDOWN seconds. REPAIR_DONE: share of the health it is done at.
+-- after REPAIR_COOLDOWN seconds. REPAIR_DONE: share of the health it is done at. A burning one is lost within half a
+-- minute (.._BURNING): sooner after the last hit, and closer to an enemy, also with a target (REPAIR_QUIET_ATTACKING: in
+-- a duel of tanks there is always one, the crews burned with their tank).
 local REPAIR_BELOW = 0.75
 local REPAIR_QUIET = 4.0
 local REPAIR_ENEMY_RANGE = 35.0
+local REPAIR_QUIET_BURNING = 1.5
+local REPAIR_QUIET_ATTACKING = 3.0
+local REPAIR_ENEMY_RANGE_BURNING = 20.0
 local REPAIR_COOLDOWN = 45.0
+local REPAIR_COOLDOWN_BURNING = 15.0
 local REPAIR_DONE = 0.97
 local REPAIR_MAX_SPEED = 0.5
 
 ---The driver of a damaged vehicle: stops, then gets out to repair it (see REPAIR_BELOW).
 ---@param p_Vehicle ControllableEntity
-function Bot:_CheckOwnRepair(p_Vehicle)
+---@param p_Attacking boolean
+function Bot:_CheckOwnRepair(p_Vehicle, p_Attacking)
 	if self.m_Kit ~= BotKits.Engineer or self.m_Player.controlledEntryId ~= 0 or self._ExitVehicleActive
-		or not m_Vehicles:IsArmoredVehicleType(m_Vehicles:VehicleType(self.m_ActiveVehicle)) then
+		or not m_Vehicles:IsRepairedByCrew(self.m_ActiveVehicle) then
 		return
 	end
 	local s_Now = SharedUtils:GetTime()
 	local s_Physics = PhysicsEntity(p_Vehicle)
 	local s_Health = s_Physics.internalHealth
 	local s_Known = g_GameDirector:NoteVehicleHealth(p_Vehicle, s_Health)
-	if s_Health >= s_Known.Full * REPAIR_BELOW or s_Now - s_Known.HitTime < REPAIR_QUIET
-		or self.m_StateTimer < REPAIR_QUIET or s_Now < (self._NextOwnRepair or 0.0) then
+	local s_Burning = g_GameDirector:IsBurning(p_Vehicle)
+	if p_Attacking and not s_Burning then
+		return
+	end
+	local s_Quiet = p_Attacking and REPAIR_QUIET_ATTACKING or (s_Burning and REPAIR_QUIET_BURNING or REPAIR_QUIET)
+	local s_EnemyRange = s_Burning and REPAIR_ENEMY_RANGE_BURNING or REPAIR_ENEMY_RANGE
+	if s_Health >= s_Known.Full * REPAIR_BELOW or s_Known.Time - s_Known.HitTime < s_Quiet
+		or (not p_Attacking and self.m_StateTimer < s_Quiet) or s_Now < (self._NextOwnRepair or 0.0) then
 		return
 	end
 	local s_Position = p_Vehicle.transform.trans
@@ -36,20 +49,27 @@ function Bot:_CheckOwnRepair(p_Vehicle)
 	for l_Index = 1, #s_Players do
 		local l_Player = s_Players[l_Index]
 		if l_Player.teamId ~= self.m_Player.teamId and l_Player.soldier ~= nil
-			and l_Player.soldier.worldTransform.trans:Distance(s_Position) < REPAIR_ENEMY_RANGE then
+			and l_Player.soldier.worldTransform.trans:Distance(s_Position) < s_EnemyRange then
 			return
 		end
 	end
 	-- Stop first.
 	if s_Physics.velocity.magnitude > REPAIR_MAX_SPEED then
-		self._VehicleWaitTimer = math.max(self._VehicleWaitTimer, 1.0)
+		if p_Attacking then
+			-- Shoots standing (StateInVehicleAttacking).
+			self._VehicleMoveWhileShooting = false
+			self.m_StateTimer = 2.0
+		else
+			self._VehicleWaitTimer = math.max(self._VehicleWaitTimer, 1.0)
+		end
 		return
 	end
-	self._NextOwnRepair = s_Now + REPAIR_COOLDOWN
+	self._NextOwnRepair = s_Now + (s_Burning and REPAIR_COOLDOWN_BURNING or REPAIR_COOLDOWN)
 	self._OwnRepairEntity = p_Vehicle
 	g_GameDirector:SetRepairedBy(p_Vehicle, self.m_Id)
 	if m_DebugBridge.m_Enabled then
 		m_DebugBridge:Event('own_repair', { bot = self.m_Id, health = math.floor(s_Health), full = math.floor(s_Known.Full),
+			burning = s_Burning, attacking = p_Attacking,
 			pos = DebugBridge.Vec(s_Position) })
 	end
 	self:ExitVehicle()

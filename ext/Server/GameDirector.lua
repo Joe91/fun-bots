@@ -1197,23 +1197,43 @@ local PASSENGER_WAIT_RANGE = 80.0
 -- Seconds a vehicle is kept for the bot that got out to repair it.
 local REPAIR_RESERVED = 40.0
 
----Remembers the health of a vehicle a bot drives.
+-- Below about half of its health a vehicle burns down, by 1 to 2.5 % of its full health per second (recorded: tanks from
+-- 50 %, IFVs 55 %, jets and helicopters 30 %), above it repairs itself. Losing no more than this is the fire, not a hit.
+local BURN_RATE = 0.035
+local BURN_STEP = 0.012 -- ...and this share more, whatever the time (the game takes it in steps).
+local BURN_BELOW = 0.6
+-- Tanks and IFVs below this share will burn down: the fire starts some seconds after the hit.
+local BURNS_BELOW = 0.5
+
+---Remembers the health of a vehicle with bots in it.
 ---@param p_Entity ControllableEntity
 ---@param p_Health number
----@return { Full: number, Last: number, HitTime: number } the most it had, and when it lost some
+---@return { Full: number, Last: number, Time: number, HitTime: number } the most it had, what it has and had when, and when it was hit
 function GameDirector:NoteVehicleHealth(p_Entity, p_Health)
 	local s_Id = p_Entity.instanceId
 	local s_Known = self.m_VehicleHealth[s_Id]
+	local s_Now = SharedUtils:GetTimeNS() / 1000000000 -- GetTime has whole seconds only.
 	if s_Known == nil then
-		s_Known = { Full = p_Health, Last = p_Health, HitTime = 0.0 }
+		s_Known = { Full = p_Health, Last = p_Health, Time = s_Now, HitTime = 0.0 }
 		self.m_VehicleHealth[s_Id] = s_Known
+		return s_Known
 	end
-	if p_Health < s_Known.Last then
-		s_Known.HitTime = SharedUtils:GetTime()
+	if p_Health < s_Known.Last and (p_Health >= s_Known.Full * BURN_BELOW
+			or s_Known.Last - p_Health > s_Known.Full * (BURN_RATE * (s_Now - s_Known.Time) + BURN_STEP)) then
+		s_Known.HitTime = s_Now
 	end
 	s_Known.Full = math.max(s_Known.Full, p_Health)
 	s_Known.Last = p_Health
+	s_Known.Time = s_Now
 	return s_Known
+end
+
+---Whether a tank or an IFV burns down (see BURN_RATE), or will: lost soon if nobody repairs it.
+---@param p_Entity ControllableEntity
+---@return boolean
+function GameDirector:IsBurning(p_Entity)
+	local s_Known = self.m_VehicleHealth[p_Entity.instanceId]
+	return s_Known ~= nil and s_Known.Last < s_Known.Full * BURNS_BELOW
 end
 
 ---The bot got out to repair its vehicle (nil: it is done), no other bot takes its seat.
@@ -2466,6 +2486,9 @@ function GameDirector:OnVehicleSpawnDone(p_Entity)
 		local s_Position = p_Entity.transform.trans
 		local s_Team = self:_VehicleSpawnTeam(s_Position)
 		self.m_VehicleSpawnTeams[p_Entity.instanceId] = s_Team
+		-- New, at its full health (the id may be the one of a destroyed vehicle).
+		self.m_VehicleHealth[p_Entity.instanceId] = nil
+		self:NoteVehicleHealth(p_Entity, PhysicsEntity(p_Entity).internalHealth)
 		if s_Team ~= nil and not m_Vehicles:IsVehicleType(s_VehicleData, VehicleTypes.StationaryAA)
 			and not m_Vehicles:IsVehicleType(s_VehicleData, VehicleTypes.MavBot)
 			and not m_Vehicles:IsGunship(s_VehicleData) then

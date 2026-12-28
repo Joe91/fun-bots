@@ -514,6 +514,7 @@ function Bot:_CheckForVehicleActions(p_DeltaTime, p_AttackActive)
 		local s_CurrentVehicleHealth = 0
 		if s_VehicleEntity then
 			s_CurrentVehicleHealth = PhysicsEntity(s_VehicleEntity).internalHealth
+			g_GameDirector:NoteVehicleHealth(s_VehicleEntity, s_CurrentVehicleHealth)
 		end
 
 		if s_CurrentVehicleHealth <= self._ExitVehicleHealth then
@@ -527,8 +528,8 @@ function Bot:_CheckForVehicleActions(p_DeltaTime, p_AttackActive)
 		end
 	end
 
-	if s_InVehicle and not p_AttackActive then
-		self:_CheckOwnRepair(s_VehicleEntity)
+	if s_InVehicle then
+		self:_CheckOwnRepair(s_VehicleEntity, p_AttackActive)
 	end
 
 	self:_CheckShouldExitVehicleIfPassenger(s_VehicleEntity, s_OnVehicle)

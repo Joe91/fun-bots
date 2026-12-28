@@ -58,7 +58,9 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * Bots drive vehicles on layouts where they stood unused, over new roads driven by bots: MP_007, XP1_004 and XP4_Rubble
   Rush, XP1_004 Conquest Assault Small
 * Drivers and helicopters wait for a real player who runs for the vehicle, bots leave the empty ones to players
-* Engineers get out and repair their own tank or IFV when it is calm
+* Engineers get out and repair their own tank, IFV or AA-tank when it is calm, and in a fight when it burns and wasn't hit
+  for three seconds. Bots that spawn into one of these are engineers. The crew leaves a vehicle that can't be saved earlier,
+  nobody gets into it any more (Tank Superiority: 47 instead of 108 tanks lost with their crew in four rounds)
 * Bots pull the sight back onto the target against recoil and spread
 * Helicopters see thin towers and back off when they hang on something
 * **Capture the Flag:** bots play it on all four Armored Kill levels (XP5_001 - XP5_004) with a navigation mesh of the

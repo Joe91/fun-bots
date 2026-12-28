@@ -2451,13 +2451,28 @@ function BotSpawner:_NeedsNewWeapons(p_Bot)
 	return s_New
 end
 
+---The kit for the vehicle the bot spawns into (_GetSpecialSpawnEnity): an engineer repairs a tank, IFV or AA-vehicle.
+---@param p_Bot Bot
+---@return BotKits|nil
+function BotSpawner:_CrewKit(p_Bot)
+	if not Config.UseVehicles or self._DelayDirectSpawn > 0.0 then
+		return nil
+	end
+	local s_Vehicle = g_GameDirector:GetSpawnableVehicle(p_Bot.m_Player.teamId)[1]
+	if s_Vehicle ~= nil and m_Vehicles:IsRepairedByCrew(m_Vehicles:GetVehicleByEntity(s_Vehicle)) then
+		return BotKits.Engineer
+	end
+	return nil
+end
+
 ---Applies the kit-limits to a (re)spawning bot: it gets the kit of its name as long as the limits allow it, so it
 ---goes back to it once the limit is raised again.
 ---@param p_Bot Bot
 ---@return boolean changed the kit changed, the weapons have to be selected again
 function BotSpawner:_ApplyKitLimit(p_Bot)
 	local s_OldKit = p_Bot.m_Kit
-	local s_Kit = self:_GetSpawnBotKit(p_Bot.m_Player.teamId, p_Bot.m_PreferredKit or s_OldKit, p_Bot, s_OldKit)
+	local s_Kit = self:_GetSpawnBotKit(p_Bot.m_Player.teamId, self:_CrewKit(p_Bot) or p_Bot.m_PreferredKit or s_OldKit, p_Bot,
+		s_OldKit)
 	p_Bot.m_Kit = s_Kit
 	p_Bot._KitInUse = true
 	return s_Kit ~= s_OldKit

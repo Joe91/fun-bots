@@ -226,9 +226,9 @@ Registry = {
 		-- Target height for choppers.
 		CHOPPER_TARGET_HEIGHT = 110,
 		-- Percentage of vehicle health to leave vehicle with (currently no passive events for bot-only vehicles)
-		VEHICLE_EXIT_HEALTH = 12,
+		VEHICLE_EXIT_HEALTH = 20,
 		-- Probability to exit on low health.
-		VEHICLE_PROBABILITY_EXIT_LOW_HEALTH = 60,
+		VEHICLE_PROBABILITY_EXIT_LOW_HEALTH = 90,
 		-- Probability to use 2nd best air-target.
 		VEHICLE_PROBABILITY_SECOND_AIRTARGET = 40,
 		-- Probability to use 3nd best air-target.

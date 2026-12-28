@@ -371,6 +371,14 @@ function Vehicles:IsArmoredVehicleType(p_VehicleType)
 		or p_VehicleType == VehicleTypes.LightAA
 end
 
+---Vehicles an engineer of the crew gets out of to repair them (Bot:_CheckOwnRepair), bots spawn into them as engineers.
+---@param p_VehicleData VehicleDataInner|nil
+---@return boolean
+function Vehicles:IsRepairedByCrew(p_VehicleData)
+	local s_Type = self:VehicleType(p_VehicleData)
+	return self:IsArmoredVehicleType(s_Type) or s_Type == VehicleTypes.AntiAir
+end
+
 ---@param p_VehicleType VehicleTypes
 function Vehicles:IsNotVehicleType(p_VehicleData, p_VehicleType)
 	if p_VehicleData and p_VehicleData.Type then

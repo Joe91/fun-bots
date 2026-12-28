@@ -295,6 +295,16 @@ function Bot:ShootAt(p_Player, p_IgnoreYaw)
 	return false
 end
 
+---The health of a vehicle the crew gets out at (of its full health, not of what it had when the bot got in), and what
+---it has now.
+---@param p_Entity ControllableEntity
+---@return number
+---@return number
+local function _ExitHealth(p_Entity)
+	local s_Health = PhysicsEntity(p_Entity).internalHealth
+	return g_GameDirector:NoteVehicleHealth(p_Entity, s_Health).Full * Registry.VEHICLES.VEHICLE_EXIT_HEALTH / 100.0, s_Health
+end
+
 ---@param p_Entity ControllableEntity|nil
 ---@param p_PlayerIsDriver boolean
 ---@return integer
@@ -344,6 +354,12 @@ function Bot:_EnterVehicleEntity(p_Entity, p_PlayerIsDriver)
 		return -2
 	end
 
+	-- Burnt down that far: the crew gets out, nobody gets in.
+	local s_ExitHealth, s_Health = _ExitHealth(p_Entity)
+	if not p_PlayerIsDriver and s_Health <= s_ExitHealth then
+		return -2
+	end
+
 	local s_MaxEntries = m_Vehicles:GetBotSeatCount(p_Entity, s_VehicleData, p_PlayerIsDriver)
 
 	for l_IndexOfSeat = 0, s_MaxEntries - 1 do
@@ -359,7 +375,7 @@ function Bot:_EnterVehicleEntity(p_Entity, p_PlayerIsDriver)
 			if not self:IsSeated() then
 				goto next_seat
 			end
-			self._ExitVehicleHealth = PhysicsEntity(p_Entity).internalHealth * (Registry.VEHICLES.VEHICLE_EXIT_HEALTH / 100.0)
+			self._ExitVehicleHealth = s_ExitHealth
 			-- Get ID.
 			self.m_ActiveVehicle = s_VehicleData
 			self._ActiveVehicleWeaponSlot = 0
@@ -438,7 +454,7 @@ function Bot:_EnterPassengerSeat(p_Entity)
 	if not self:IsSeated() then
 		return -2
 	end
-	self._ExitVehicleHealth = PhysicsEntity(p_Entity).internalHealth * (Registry.VEHICLES.VEHICLE_EXIT_HEALTH / 100.0)
+	self._ExitVehicleHealth = _ExitHealth(p_Entity)
 	self.m_ActiveVehicle = s_VehicleData
 	self._ActiveVehicleWeaponSlot = 0
 	self:UpdateVehicleMovableId()
