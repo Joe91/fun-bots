@@ -205,7 +205,7 @@ function Utilities:GetDeviationFromTransform(p_Transform, p_DirX, p_DirY, p_DirZ
 	local s_Up = p_Transform.up
 	local s_Left = p_Transform.left
 	local s_YawDeviation = math.atan(s_CX * s_Up.x + s_CY * s_Up.y + s_CZ * s_Up.z, s_Dot)
-	local s_PitchDeviation = math.asin(s_CX * s_Left.x + s_CY * s_Left.y + s_CZ * s_Left.z)
+	local s_PitchDeviation = math.asin(math.max(-1.0, math.min(1.0, s_CX * s_Left.x + s_CY * s_Left.y + s_CZ * s_Left.z)))
 
 	return s_YawDeviation, s_PitchDeviation
 end

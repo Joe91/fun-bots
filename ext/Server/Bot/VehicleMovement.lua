@@ -1791,7 +1791,9 @@ function VehicleMovement:UpdateYawVehicle(p_Bot, p_Attacking, p_IsStationary, p_
 		-- differently in the engine, and the raw atan(dz, dx) is what lines up in-game (verified; see B49).
 		p_Bot._TargetYaw = math.atan(s_Direction.z, s_Direction.x)
 		p_Bot._TargetPitch = 0.0
+		p_Bot:CheckTargetAngles()
 	else
+		p_Bot:CheckTargetAngles()
 		if not p_Attacking then
 			if s_EntryId == 0 and not p_IsStationary then
 				local s_Euler = s_Vehicle.transform:ToQuatTransform(false).rotation:ToEuler()
