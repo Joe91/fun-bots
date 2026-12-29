@@ -1198,6 +1198,14 @@ def command_autoroads(options) -> int:
         rush = "Rush" in layout.mode
         links = (autoroads.link_stages(layout.data)[0] if rush else
                  autoroads.link_crossings(layout.data) if options.links else [])
+        needless = [] if options.links or layout.mode.startswith("TankSuperiority") else autoroads.long_links(layout.data)[0]
+        if needless:
+            for link in needless:
+                autoroads.remove_link(layout.data, *link)
+            print(f"{name}: {len(needless)} long links the roads lead around"
+                  + (", left out" if options.write and not options.plan else ""), flush=True)
+            if options.write and not options.plan:
+                layout.data.save(options.mapfiles / f"{name}.map")
         landings = boats.add_exits(layout.data)
         if landings:
             print(f"{name}: {landings} landings of boats without an exit"

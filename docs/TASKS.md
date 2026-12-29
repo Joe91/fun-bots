@@ -71,7 +71,7 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
 - [x] Tank Superiority: tanks drove back and forth at the flag. They went to another point every 3 to 8 seconds, now every 12 to 30 at
       an own flag, rather to one in front. And nothing held a standing vehicle, it backed off and rolled down the hill: held by
       throttle and brake now. Turns 2.6 to 4.4 a minute, before 5.5 to 8.6 (three rounds each)
-- [ ] Tank Superiority: tanks wait at the base (XP3_Shield)
+- [x] Tank Superiority: tanks wait at the base (XP3_Shield): for their crew, 26 seconds at most. Stays that way
 - [x] Boats on the shore of MP_017: a short water path to the beach west, nobody gets back into a boat at its landing
 - [x] Vehicles left the road in bends and when they turned round, and got stuck beside it: corners no longer cut, brakes before
       bends, paths moved off edges (width measured with rays on all levels), three blocked links out. 15 rounds of 7 minutes:
@@ -81,9 +81,11 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
       vehicle-meshes of their own for MP_007, XP3_Shield and XP5_004: `census vehicles`). 19 rounds with half of the drivers
       free: stuck 5.6 times per 100 minutes, on the roads 7.5, as many trips reach the objective. Final state on eight Conquest
       maps, one round each, against dev4: 39 trips per 100 minutes reach the objective instead of 32, stuck 7.2 instead of 8.4
-- [ ] Vehicle-meshes of the whole area for MP_012, XP4_FD, XP4_Parl and XP1_002: made, but free drivers got stuck more often there
-      (24 times in 186 minutes, on the roads 16 in 196; two rounds each). The scans are in `census/vehicles/rejected` (only on
-      this computer), look at the places first. XP3_Alborz, XP3_Desert and XP3_Valley have no scan, XP4_Quake's gives no mesh
+- [x] Vehicle-meshes of the whole area for MP_012 and XP1_002: free drivers got stuck 6 times in 177 minutes, on the roads 7
+      times in 173 (three rounds each). They reached the objective less often, 28 trips per 100 minutes against 38
+- [x] The same for XP4_FD and XP4_Parl, dropped: 16 times stuck in 80 minutes. Cracks 2 m deep run beside the drivable ground, the
+      vehicles slide in and don't get out. The scans are in `census/vehicles/rejected` (only on this computer)
+- [ ] The same for XP3_Alborz, XP3_Desert and XP3_Valley: scans running (12-29). XP4_Quake's gives no mesh
 - [x] Crews that give up left an undamaged vehicle in the middle of the road for minutes, one in five had the next driver stuck
       beside it. It burns down after 15 seconds now: 11 left in eight rounds, all gone after 9 to 36 seconds, nobody stuck there
 - [x] What the drivers did before they got stuck (162 times): half pushed on straight to a point far away, a quarter were tanks
@@ -95,10 +97,17 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
 - [x] MP_017 Rush: boats stuck at the landings, 14 times in one round. The paths ended there without an "exit", the driver sat in
       the boat until it counted as stuck. 13 ends on five layouts have one now, all crews get out at once (`boat-end` in
       `census lint`)
-- [ ] MP_017 Rush: the new road wasn't used in a round yet
-- [ ] XP5_004 Rush: a road is missing, from (-1271, 128, -942) to (-1253, 123, -983). The tank gets through, the light vehicle
-      leaves the combat area
-- [ ] XP4_Quake: the only way between the two halves jumps over a crack in the road at (-105, 16), vehicles get stuck in it
+- [ ] MP_017 Rush: the new road wasn't used in a round yet (it is behind the second stage, the rounds ended before)
+- [ ] XP5_004 Rush, not urgent: a road from (-1271, 128, -942) to (-1253, 123, -983). The tank gets through, the light vehicle
+      leaves the combat area. The stages are connected over other roads, bots use them
+- [x] XP4_Quake: the crack in the road at (-105, 16). The road is good, 4 of 4 drives over it, 2 of 8 over three other lines beside
+      it. The vehicles stuck there had left it, see the next one
+- [x] Places where vehicles got stuck in round after round (196 rounds, `spots.py`): the drivers were at points of the road they
+      never reached. At full throttle against an obstacle a point six times as far away counted as reached, and after a turn
+      onto another road they drove too far they went through its points one by one. Eight levels, one round each: 151 instead
+      of 125 trips reach the objective, stuck 18 instead of 20 times
+- [ ] Long links: 76 links between roads are longer than 25 m (up to 93 m, XP5_002), the driver heads straight for the other end.
+      `census autoroads` drives a road for them (not in Tank Superiority) and leaves out the ones the roads lead around
 - [x] Fire extinguisher for the tank destroyers (half of the crews, they had no smoke): 25 % of the health back, 18 of 31 saved
       against 12 of 23. No effect in main battle tanks, AA and attack helicopters; the scouts keep their flares
 
@@ -117,12 +126,13 @@ Other:
 - [ ] MP_017 Conquest: the server crashes in about one of eight rounds 84 to 134 s after the start (engine, 0xab404x).
       Not the aircraft, not the RHIB boat; none in 12 rounds without any vehicle
 - [ ] `census learn` over recorded rounds of the other modes (Conquest Large done), repair the spots without another way (MP_007 Rush: two, MP_003 Rush: one)
-- [ ] Capture the Flag XP5_002 and XP5_003: 0 to 2 flags are picked up a round, up to 760 m on foot, nobody drives there
+- [ ] Capture the Flag XP5_002 and XP5_003: 0 to 4 flags are picked up a round (once 9), up to 760 m on foot, nobody drives there
 - [x] Missing roads made by bots: MP_017, XP5_002 and XP5_003 Rush, XP4_Rubble Conquest Assault Small; 14 links between roads
       that touch (XP3_Valley, XP4_Parl, XP5_001, XP5_004 Rush). `census autoroads` also plans over the vehicle-mesh now
 - [ ] Rank all layouts by how well the bots get around (59 of 106 done), repair the worst spots with bot-recorded paths
 - [ ] MP_017 Conquest: bots fall into a pit at D (-499, 68, 151), the mesh has no way out of it
-- [ ] Tank Superiority XP3_Alborz: the exit of the RU base jams
+- [x] Tank Superiority XP3_Alborz: the exit of the RU base jams. The second T-90 got stuck in 6 of 7 rounds: of a road only every
+      tenth point was looked at, the one 6 m away wasn't found and the tank went over a scrap of the mesh
 
 ## Tried, not taken over
 
@@ -142,7 +152,10 @@ Other:
   is on the branch `nav-narrow`.
 - Danger of a death reaches 20 m instead of 6 m on open ground: no better on XP3_Valley and XP5_003 Rush.
 - Capture the Flag: soldiers on lanes to the side of the direct way: no pickup on XP5_002 and XP5_004. Vehicles over new
-  roads: 9 of 152 trips reached the flag, XP5_001 fell from 14-18 flag events a round to none.
+  roads: 9 of 152 trips reached the flag, XP5_001 fell from 14-18 flag events a round to none. Vehicles over a mesh of their
+  own (branch `ctf-vehicles`): they drive well, three of four drives go over 100 m and hardly any gets stuck, but 5.1 flags are picked
+  up a round instead of 7.0 (12 rounds against 8, may be chance). Most of the riders of dirt bikes die on the way, without
+  the bikes it was no better.
 
 ## Later
 

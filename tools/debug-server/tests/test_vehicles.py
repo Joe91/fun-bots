@@ -103,5 +103,27 @@ class VehiclesTest(unittest.TestCase):
         self.assertEqual(boats.open_landings(data), [])
 
 
+class LongLinks(unittest.TestCase):
+    def test_needless_and_needed(self):
+        def road(index: int, points: list, links: dict) -> PathData:
+            nodes = [Node(index, number, (float(x), 0.0, float(z)), 3, {"Vehicles": ["land"]} if number == 1 else {})
+                     for number, (x, z) in enumerate(points, start=1)]
+            for number, targets in links.items():
+                nodes[number - 1].set_links(targets)
+            path = PathData(index, nodes)
+            path.loops = False
+            return path
+
+        # 1 ends 40 m before 2, and is linked over 60 m to its middle as well: the way over the end of 2 is short enough.
+        data = MapData({1: road(1, [(0, 0), (10, 0)], {2: [(2, 1), (2, 3)]}),
+                        2: road(2, [(50, 0), (60, 0), (70, 0)], {1: [(1, 2)], 3: [(1, 2)]}),
+                        3: road(3, [(72, 0), (90, 0)], {1: [(2, 3)]})})
+        needless, needed = autoroads.long_links(data)
+        self.assertEqual((needless, needed), ([((1, 2), (2, 3))], [((1, 2), (2, 1))]))
+        autoroads.remove_link(data, *needless[0])
+        self.assertEqual((data.paths[1].nodes[1].links, data.paths[2].nodes[2].links), ([(2, 1)], []))
+        self.assertEqual(autoroads.long_links(data), ([], needed))
+
+
 if __name__ == "__main__":
     unittest.main()

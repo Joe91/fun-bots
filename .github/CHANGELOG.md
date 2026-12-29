@@ -70,13 +70,15 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
   wide loop at full speed. In bends they are half as often more than 3 m off their path. The recorded paths of 79 levels
   keep away from edges, walls and ditches where there is room on the other side
 * **Vehicles leave the roads**: on every second trip the driver goes over open ground to its objective, each on its own way,
-  where the navigation mesh leads there: Conquest Large on MP_001, MP_003, MP_007, MP_011, MP_013, MP_017, MP_018, XP3_Shield
-  and XP5_001 - XP5_004
+  where the navigation mesh leads there: Conquest Large on MP_001, MP_003, MP_007, MP_011, MP_013, MP_017, MP_018,
+  XP3_Shield and XP5_001 - XP5_004
 * **Vehicles get stuck half as often**: a driver that doesn't get on goes around over the mesh instead of pushing on forwards
   and back, and the crew of a tank that stands still in a fight no longer gets out because it "got stuck"
 * Tanks that hold a flag stand and watch instead of turning round all the time, and a standing vehicle holds its place: before, it
   backed off at every stop and rolled down slopes, also while it shot
 * Vehicles avoid slopes they can hardly climb
+* Drivers that hang on something or drive too far at a turn no longer take points of the road for reached that they never got to,
+  and vehicles find the road beside their spawn (XP3_Alborz, Tank Superiority: a tank got stuck at the RU base in most rounds)
 * A vehicle the bots gave up burns down after 15 seconds (not next to a real player), instead of blocking the road for minutes.
   A new one spawns at the base
 * Half of the crews of tank destroyers have a fire extinguisher and use it when the vehicle burns (a quarter of the

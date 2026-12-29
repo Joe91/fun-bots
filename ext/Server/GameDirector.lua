@@ -2990,6 +2990,7 @@ function GameDirector:FindClosestPath(p_Trans, p_VehiclePath, p_DetailedSearch, 
 
 	local s_X, s_Y, s_Z = p_Trans.x, p_Trans.y, p_Trans.z
 	local s_ClosestPathNode = nil
+	local s_ClosestIndex = 1
 	local s_ClosestDistance = math.huge
 	-- With a mesh the actions (arming an MCOM) are done from the mesh: their paths lead nowhere for a soldier off it
 	-- (the loop around a destroyed MCOM behind a wall).
@@ -3060,8 +3061,24 @@ function GameDirector:FindClosestPath(p_Trans, p_VehiclePath, p_DetailedSearch, 
 					if s_NewDistance < s_ClosestDistance then
 						s_ClosestDistance = s_NewDistance
 						s_ClosestPathNode = l_Waypoints[i]
+						s_ClosestIndex = i
 					end
 				end
+			end
+		end
+	end
+
+	-- Only every p_Increment-th point was looked at: the ones between as well. A road 6 m beside the vehicle was 14 m away,
+	-- its driver went over the mesh instead and got stuck (XP3_Alborz, the second tank at the RU base).
+	if s_ClosestPathNode ~= nil and p_DetailedSearch and p_Increment > 1 then
+		local s_PathIndex = s_ClosestPathNode.PathIndex
+		local s_Waypoints = s_Paths[s_PathIndex]
+		s_ClosestDistance = _NodeDistanceSquared(s_PathIndex, s_Waypoints, s_ClosestIndex, s_X, s_Y, s_Z)
+		for i = math.max(1, s_ClosestIndex - p_Increment + 1), math.min(#s_Waypoints, s_ClosestIndex + p_Increment - 1) do
+			local s_NewDistance = _NodeDistanceSquared(s_PathIndex, s_Waypoints, i, s_X, s_Y, s_Z)
+			if s_NewDistance < s_ClosestDistance then
+				s_ClosestDistance = s_NewDistance
+				s_ClosestPathNode = s_Waypoints[i]
 			end
 		end
 	end

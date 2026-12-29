@@ -47,6 +47,8 @@ CROSSING = 5.0     # Rush: roads of following stages this close to each other (a
 CROSSING_HEIGHT = 2.0
 CROSSINGS = 3      # at most this many per pair of paths,
 CROSSINGS_APART = 60.0  # this far apart.
+LINK_LONG = 25.0    # A link longer than this needs a road (long_links),
+LINK_AROUND = 2.0   # or is left out where the others lead there within this many times its length.
 SHORTCUT = 150.0    # Conquest: a crossing gets a link where the way over the links there are is longer (metres).
 TRACE_MAX = 150.0  # A vehicle spawn without a road nearby, two roads without one between them: a way planned with the
                    # rays of the game (record.py) up to this far.
@@ -240,7 +242,20 @@ def plan(layout: Layout, skip: set[str] | frozenset = frozenset()) -> tuple[list
                 legs.append(join)
             elif join["what"] not in skip:
                 notes.append(f"{join['what']}: {join['metres']} m apart")
+    legs += [leg for leg in link_legs(layout) if leg["what"] not in skip]
     return legs, notes
+
+
+def link_legs(layout: Layout) -> list[dict]:
+    """The roads the long links stand for. Not in tank superiority: links across the open ground of the bases."""
+    if layout.mode.startswith("TankSuperiority"):
+        return []
+    legs = []
+    for start, end in long_links(layout.data)[1]:
+        a, b = (layout.data.paths[path].nodes[point - 1].pos for path, point in (start, end))
+        legs.append({"from": list(a), "to": list(b), "objectives": [], "team": 1, "metres": round(math.dist(a, b)),
+                     "what": f"link {start[0]}:{start[1]} - {end[0]}:{end[1]}", "exact": True, "link": (start, end)})
+    return legs
 
 
 def _closest(starts: list, goals: list, step: int = 6) -> tuple:
@@ -384,6 +399,65 @@ def link_crossings(data: MapData) -> list[tuple]:
         around[end].append(start)
         added.append((start, end))
     return added
+
+
+def long_links(data: MapData) -> tuple[list[tuple], list[tuple]]:
+    """Links between waypoints of roads more than LINK_LONG apart: the driver heads straight for the other end, over
+    whatever is between them (XP5_002: 117 m, into the wrecks beside the road). The longest first: the ones the other
+    roads and links lead around within LINK_AROUND of the length aren't needed, the others need a road.
+    Returns both, [((path, point), (path, point))]."""
+    land = {path.index: path for path in data.paths.values() if is_land(path)}
+    around: dict[tuple, dict] = {}
+    long: dict[tuple, float] = {}
+
+    def spot(key: tuple) -> list[float]:
+        return land[key[0]].nodes[key[1] - 1].pos
+
+    def connect(start: tuple, end: tuple) -> None:
+        metres = math.dist(spot(start), spot(end))
+        around.setdefault(start, {})[end] = metres
+        around.setdefault(end, {})[start] = metres
+
+    for path in land.values():
+        for node in path.nodes[1:]:
+            connect((path.index, node.point - 1), (path.index, node.point))
+        if path.loops and len(path.nodes) > 2:
+            connect((path.index, 1), (path.index, len(path.nodes)))
+        for node in path.nodes:
+            for link in node.links:
+                if link[0] in land and link[0] != path.index and link[1] <= len(land[link[0]].nodes):
+                    connect((path.index, node.point), tuple(link[:2]))
+                    metres = math.dist(node.pos, spot(tuple(link[:2])))
+                    if metres > LINK_LONG:
+                        long[tuple(sorted(((path.index, node.point), tuple(link[:2]))))] = metres
+
+    def leads(start: tuple, end: tuple, limit: float) -> bool:
+        metres, heap = {start: 0.0}, [(0.0, start)]
+        while heap:
+            here, key = heapq.heappop(heap)
+            if key == end:
+                return True
+            for other, more in around[key].items() if here <= metres[key] else ():
+                if here + more <= limit and here + more < metres.get(other, math.inf):
+                    metres[other] = here + more
+                    heapq.heappush(heap, (here + more, other))
+        return False
+
+    needless, needed = [], []
+    for (start, end), metres in sorted(long.items(), key=lambda item: (-item[1], item[0])):
+        del around[start][end], around[end][start]
+        if leads(start, end, metres * LINK_AROUND):
+            needless.append((start, end))
+        else:
+            connect(start, end)
+            needed.append((start, end))
+    return needless, needed
+
+
+def remove_link(data: MapData, start: tuple, end: tuple) -> None:
+    for (path, point), other in ((start, end), (end, start)):
+        node = data.paths[path].nodes[point - 1]
+        node.set_links([link for link in node.links if tuple(link[:2]) != other])
 
 
 def link_stages(data: MapData) -> tuple[list[tuple], list[int]]:
@@ -601,7 +675,8 @@ def drive(server, layout: Layout, pick, log=print, save=None) -> list[dict]:
                     server, layout.network, leg["from"], leg["to"], team, kinds, pick_kind, tries=TRIES,
                     start_range=START_RANGE, goal_range=END_RANGE if leg["objectives"] else 6.0, log=log, partial=partial,
                     stop_at_border=True, exact=(leg["from"], leg["to"]) if leg.get("exact") else None,
-                    max_length=DETOUR * leg["metres"] + 50.0 if leg.get("exact") else math.inf), log)
+                    max_length=math.inf if not leg.get("exact") else LINK_AROUND * leg["metres"] + 20.0 if leg.get("link")
+                    else DETOUR * leg["metres"] + 50.0), log)
             except RuntimeError as error:
                 # Conquest assault: the attackers only spawn into vehicles, which are off for the drives.
                 if "no living bot" not in str(error):
@@ -617,6 +692,8 @@ def drive(server, layout: Layout, pick, log=print, save=None) -> list[dict]:
             points = _shortened(server, layout, leg, partial, kinds, pick_kind, log)
         if points:
             done[-1]["path"], links = layout.add(points, leg["objectives"])
+            if leg.get("link"):
+                remove_link(layout.data, *leg["link"])
             if "Rush" in layout.mode:
                 links += link_stages(layout.data)[0]
             log(f"  vehicle path {done[-1]['path']}, linked {links}")

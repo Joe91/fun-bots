@@ -437,6 +437,21 @@ function VehicleMovement:WaitForPlayer(p_Bot)
 	end
 end
 
+---Whether the vehicle is past the point, on its way to the next one. After a turn onto another road it drove too far it
+---gets away from all of its points: it went through them one by one and then straight at the fourth, over whatever stood
+---there (XP5_003).
+---@param p_Position Vec3
+---@param p_Point Waypoint
+---@param p_Next Waypoint|nil
+---@return boolean
+local function _IsPast(p_Position, p_Point, p_Next)
+	if p_Next == nil then
+		return true
+	end
+	local s_From, s_To = p_Point.Position, p_Next.Position
+	return (p_Position.x - s_From.x) * (s_To.x - s_From.x) + (p_Position.z - s_From.z) * (s_To.z - s_From.z) > 0.0
+end
+
 ---@param p_DeltaTime number
 ---@param p_Bot Bot
 function VehicleMovement:UpdateNormalMovementVehicle(p_DeltaTime, p_Bot)
@@ -586,7 +601,8 @@ function VehicleMovement:UpdateNormalMovementVehicle(p_DeltaTime, p_Bot)
 			-- 100 of their path).
 			if s_CurrentWayPointDistance > p_Bot._LastWayDistance + 0.02 and p_Bot._ObstacleSequenceTimer == 0
 				and s_CurrentWayPointDistance < VEHICLE_PASSED_RANGE and not p_Bot._TrafficBraking
-				and p_Bot._TrafficDetour == nil and self:_HorizontalSpeed(s_Vehicle) > VEHICLE_PASSED_SPEED then
+				and p_Bot._TrafficDetour == nil and self:_HorizontalSpeed(s_Vehicle) > VEHICLE_PASSED_SPEED
+				and (m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle) or _IsPast(s_VehiclePos, s_Point, s_NextPoint)) then
 				-- Skip one point.
 				s_DistanceFromTarget = 0
 				s_HeightDistance = 0
@@ -687,11 +703,14 @@ function VehicleMovement:UpdateNormalMovementVehicle(p_DeltaTime, p_Bot)
 				s_TargetDistanceSpeed = Registry.BOT.TARGET_DISTANCE_WAYPOINT_AIR
 			end
 
-			if p_Bot.m_ActiveSpeedValue == BotMoveSpeeds.Sprint then
+			-- The speed of the point, not the full throttle to get over an obstacle: with that a vehicle that hung somewhere
+			-- was at six points in three seconds, and steered straight at one round the corner (XP4_Parl).
+			local s_PathSpeed = m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle) and p_Bot.m_ActiveSpeedValue or s_Point.SpeedMode
+			if s_PathSpeed == BotMoveSpeeds.Sprint then
 				s_TargetDistanceSpeed = s_TargetDistanceSpeed * 6
-			elseif p_Bot.m_ActiveSpeedValue == BotMoveSpeeds.SlowCrouch then
+			elseif s_PathSpeed == BotMoveSpeeds.SlowCrouch then
 				s_TargetDistanceSpeed = s_TargetDistanceSpeed * 4
-			elseif p_Bot.m_ActiveSpeedValue == BotMoveSpeeds.VerySlowProne then
+			elseif s_PathSpeed == BotMoveSpeeds.VerySlowProne then
 				s_TargetDistanceSpeed = s_TargetDistanceSpeed * 3
 			end
 
