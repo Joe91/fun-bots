@@ -301,6 +301,8 @@ function Bot:__init(p_Player)
 	self._DrivingTurn = 0.0
 	---@type table|nil
 	self._Pivot = nil
+	-- On the brake while it turns: a tracked vehicle steers the other way round then, as in reverse.
+	self._PivotBraking = false
 	---@type number|nil speed the bends ahead allow (VehicleMovement:_BendSpeed)
 	self._BendLimit = nil
 	---@type table|nil the points ahead on its route (VehicleMovement:_RouteAhead)

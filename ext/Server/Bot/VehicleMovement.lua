@@ -101,9 +101,8 @@ local PIVOT_END = 0.4
 local PIVOT_STEP = 0.1
 local PIVOT_TIME = 1.5
 local PIVOT_PAUSE = 6.0
--- Only on level ground (the up-vector of the vehicle, 10 degrees): held on a slope by its brake it turned the wrong way and
--- slid down sideways (XP3_Alborz).
-local PIVOT_LEVEL = 0.985
+-- Not on steep ground (the up-vector of the vehicle, 20 degrees), it slides down sideways there.
+local PIVOT_LEVEL = 0.94
 
 function VehicleMovement:__init()
 	-- Nothing to do.
@@ -398,10 +397,11 @@ end
 ---slope: with the brake for a moment and nothing then, the tanks backed off every time they stopped, and rolled down the hill
 ---of the flag while they waited or shot (XP3_Valley tank superiority, up to 6 m/s).
 ---@param p_Bot Bot
+---@return boolean true if it is on the brake
 function VehicleMovement:_HoldVehicle(p_Bot)
 	local s_Vehicle = p_Bot.m_Player.controlledControllable
 	if s_Vehicle == nil then
-		return
+		return false
 	end
 	local s_Velocity = PhysicsEntity(s_Vehicle).velocity
 	local s_Forward = s_Vehicle.transform.forward
@@ -409,7 +409,9 @@ function VehicleMovement:_HoldVehicle(p_Bot)
 	if math.abs(s_Speed) > VEHICLE_HOLD_SPEED then
 		p_Bot:_SetInput(s_Speed > 0.0 and EntryInputActionEnum.EIABrake or EntryInputActionEnum.EIAThrottle,
 			math.min(1.0, VEHICLE_HOLD_MIN + math.abs(s_Speed) * VEHICLE_HOLD_FACTOR))
+		return s_Speed > 0.0
 	end
+	return false
 end
 
 ---Whether the driver stops to turn on the spot, and holds the vehicle meanwhile.
@@ -447,7 +449,7 @@ function VehicleMovement:_TurnsOnTheSpot(p_Bot)
 	if p_Bot.m_Zone ~= nil and p_Bot.m_Zone.Vehicle then
 		p_Bot.m_Zone.Stuck = 0.0
 	end
-	self:_HoldVehicle(p_Bot)
+	p_Bot._PivotBraking = self:_HoldVehicle(p_Bot)
 	return true
 end
 
@@ -1646,6 +1648,7 @@ end
 ---@param p_Bot Bot
 ---@param p_Attacking boolean
 function VehicleMovement:UpdateSpeedOfMovementVehicle(p_DeltaTime, p_Bot, p_Attacking)
+	p_Bot._PivotBraking = false
 	if p_Bot._VehicleWaitTimer > 0.0 then
 		return
 	end
@@ -1952,7 +1955,7 @@ function VehicleMovement:UpdateYawVehicle(p_Bot, p_Attacking, p_IsStationary, p_
 			p_Bot._DrivingTurn = s_AbsDeltaYaw
 			local s_Output = self:_Steer(p_Bot, s_DeltaYaw, s_Vehicle, p_DeltaTime)
 
-			if p_Bot.m_ActiveSpeedValue == BotMoveSpeeds.Backwards then
+			if p_Bot.m_ActiveSpeedValue == BotMoveSpeeds.Backwards or p_Bot._PivotBraking then
 				s_Input:SetLevel(EntryInputActionEnum.EIAYaw, s_Output)
 			else
 				s_Input:SetLevel(EntryInputActionEnum.EIAYaw, -s_Output)
@@ -1999,7 +2002,7 @@ function VehicleMovement:UpdateYawVehicle(p_Bot, p_Attacking, p_IsStationary, p_
 
 			local s_OutputDriving = self:_Steer(p_Bot, s_DeltaYawDriving, s_Vehicle, p_DeltaTime)
 
-			if p_Bot.m_ActiveSpeedValue == BotMoveSpeeds.Backwards then
+			if p_Bot.m_ActiveSpeedValue == BotMoveSpeeds.Backwards or p_Bot._PivotBraking then
 				s_Input:SetLevel(EntryInputActionEnum.EIAYaw, s_OutputDriving)
 			else
 				s_Input:SetLevel(EntryInputActionEnum.EIAYaw, -s_OutputDriving)

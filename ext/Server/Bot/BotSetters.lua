@@ -288,6 +288,7 @@ function Bot:ResetSpawnVars()
 	self._TurnPlan = nil
 	self._DrivingTurn = 0.0
 	self._Pivot = nil
+	self._PivotBraking = false
 	self._BendLimit = nil
 	self._RouteAhead = nil
 	self._TrafficState = nil
