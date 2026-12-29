@@ -177,6 +177,8 @@ function Bot:_OnFootAgain()
 	self._ChopperWedgedTime = 0.0
 	self._ChopperBackOffTime = 0.0
 	self._VehicleStart = nil
+	self._StartTurn = nil
+	self._StartWait = nil
 	-- The zone it had in the vehicle (the vehicle-network of a zone, or where it got in) is no way on foot: onto the
 	-- mesh where it lands (_MeshAfterExit). MP_001: two bots out of a LAV-25 tried for 50 s to get to a point of the
 	-- vehicle-network of the base 50 m away.

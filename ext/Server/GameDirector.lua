@@ -313,6 +313,25 @@ function GameDirector:OnCapturePointLost(p_CapturePoint)
 	m_Logger:Write('GameDirector:_onLost: ' .. s_ObjectiveName)
 end
 
+---The bots in the order they get their objectives: the drivers that have one before all others.
+---@param p_Bots Bot[]
+---@return Bot[]
+local function _DriversFirst(p_Bots)
+	local s_Ordered, s_Others = {}, {}
+	for l_Index = 1, #p_Bots do
+		local l_Bot = p_Bots[l_Index]
+		if (l_Bot:GetObjective() or '') ~= '' and l_Bot.m_ActiveVehicle ~= nil and l_Bot.m_Player.controlledEntryId == 0 then
+			s_Ordered[#s_Ordered + 1] = l_Bot
+		else
+			s_Others[#s_Others + 1] = l_Bot
+		end
+	end
+	for l_Index = 1, #s_Others do
+		s_Ordered[#s_Ordered + 1] = s_Others[l_Index]
+	end
+	return s_Ordered
+end
+
 ---VEXT Shared Engine:Update Event
 ---@param p_DeltaTime number
 function GameDirector:OnEngineUpdate(p_DeltaTime)
@@ -440,6 +459,11 @@ function GameDirector:OnEngineUpdate(p_DeltaTime)
 		for l_Index = 1, #self.m_AllObjectives do
 			local l_Objective = self.m_AllObjectives[l_Index]
 			l_Objective.assigned[l_BotTeam] = 0
+		end
+		-- The drivers with an objective come first: a bot without one took the place of a driver further down the list, who
+		-- turned round on the way there. Two of three changes of drivers were that.
+		if s_BotsByTeam[l_BotTeam] ~= nil then
+			s_BotsByTeam[l_BotTeam] = _DriversFirst(s_BotsByTeam[l_BotTeam])
 		end
 		-- Vehicles first: one bot per free seat, also if it comes later in the list than the bot that gets a new one.
 		local l_Bots = s_BotsByTeam[l_BotTeam] or {}

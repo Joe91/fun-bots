@@ -1176,6 +1176,233 @@ local function _IsDriveClear(p_From, p_To)
 	return true
 end
 
+-- The start of a drive (UpdateStartVehicle). The first point of the route is the closest one, often beside or behind the
+-- vehicle: it circled (300 of 6000 starts, some at every start of a spawn). It goes for the farthest point of the route it
+-- can get to without: at most START_RANGE m away, not closer than START_NEAR, START_HEADING (cosine) ahead, outside its
+-- turning circle of START_RADIUS m, the way there free (START_CHECKS looked at). None: back with the nose towards the
+-- point, START_BACK_ROOM m free behind START_BACK_CLEAR m (the vehicle itself), at most START_BACK_WAY m and START_TIME
+-- seconds, until it is ahead. Tanks turn on the spot.
+local START_RANGE = 35.0
+local START_NEAR = 6.0
+local START_HEADING = 0.6
+local START_RADIUS = 9.0
+local START_CHECKS = 6
+local START_BACK_CLEAR = 5.0
+local START_BACK_ROOM = 6.0
+local START_BACK_WAY = 11.0
+local START_TIME = 6.0
+local START_BLOCKED_TIME = 1.5
+-- Seconds a driver without an objective waits for one: it set off, and turned round as soon as it had one.
+local START_OBJECTIVE_TIME = 3.0
+local START_BLOCKED_SPEED = 0.3
+
+---@param p_Transform LinearTransform of the vehicle
+---@param p_Position Vec3
+---@return number cosine between the heading and the direction to the position
+---@return boolean whether it lies inside the turning circle
+local function _Bearing(p_Transform, p_Position)
+	local s_Forward = p_Transform.forward
+	local s_Length = math.sqrt(s_Forward.x ^ 2 + s_Forward.z ^ 2)
+	local s_X, s_Z = p_Position.x - p_Transform.trans.x, p_Position.z - p_Transform.trans.z
+	local s_Distance = math.sqrt(s_X ^ 2 + s_Z ^ 2)
+	if s_Length < 0.01 or s_Distance < 0.1 then
+		return 1.0, false
+	end
+	local s_Side = math.abs(s_X * s_Forward.z - s_Z * s_Forward.x) / s_Length
+	return (s_X * s_Forward.x + s_Z * s_Forward.z) / (s_Length * s_Distance), s_Distance ^ 2 < 2.0 * START_RADIUS * s_Side
+end
+
+---Which of the points a vehicle that starts drives to first.
+---@param p_Transform LinearTransform of the vehicle
+---@param p_Points table[] with Position
+---@param p_First integer
+---@param p_OnTheSpot boolean it turns on the spot
+---@return integer|nil
+local function _StartPoint(p_Transform, p_Points, p_First, p_OnTheSpot)
+	local s_Here = p_Transform.trans
+	local s_Checks = 0
+	for l_Index = #p_Points, p_First, -1 do
+		local s_Position = p_Points[l_Index].Position
+		local s_X, s_Z = s_Position.x - s_Here.x, s_Position.z - s_Here.z
+		local s_Distance = math.sqrt(s_X ^ 2 + s_Z ^ 2)
+		local s_Heading, s_Inside = _Bearing(p_Transform, s_Position)
+		if s_Distance >= START_NEAR and s_Distance <= START_RANGE
+			and (p_OnTheSpot or (s_Heading >= START_HEADING and not s_Inside)) then
+			-- Not one the route comes back from.
+			local s_Next = p_Points[l_Index + 1]
+			if s_Next == nil or (s_Next.Position.x - s_Position.x) * s_X + (s_Next.Position.z - s_Position.z) * s_Z >= 0.0 then
+				if _IsDriveClear(s_Here, s_Position) then
+					return l_Index
+				end
+				s_Checks = s_Checks + 1
+				if s_Checks >= START_CHECKS then
+					return nil
+				end
+			end
+		end
+	end
+	return nil
+end
+
+---Whether there is room behind the vehicle, on the side its tail goes to when the nose turns towards the position.
+---@param p_Transform LinearTransform
+---@param p_Position Vec3
+---@return boolean
+local function _HasRoomBehind(p_Transform, p_Position)
+	local s_Here, s_Forward = p_Transform.trans, p_Transform.forward
+	local s_Length = math.sqrt(s_Forward.x ^ 2 + s_Forward.z ^ 2)
+	if s_Length < 0.01 then
+		return false
+	end
+	local s_X, s_Z = s_Forward.x / s_Length, s_Forward.z / s_Length
+	local s_From = Vec3(s_Here.x - s_X * START_BACK_CLEAR, s_Here.y, s_Here.z - s_Z * START_BACK_CLEAR)
+	-- To the side of the point, turned round: the tail swings away from it.
+	local s_Side = ((p_Position.x - s_Here.x) * -s_Z + (p_Position.z - s_Here.z) * s_X) > 0.0 and -1 or 1
+	local s_TailX, s_TailZ = -s_X + -s_Z * s_Side * 0.6, -s_Z + s_X * s_Side * 0.6
+	local s_Tail = math.sqrt(s_TailX ^ 2 + s_TailZ ^ 2)
+	return _IsFree(s_From, -s_X, -s_Z, START_BACK_ROOM) and _IsFree(s_From, s_TailX / s_Tail, s_TailZ / s_Tail, START_BACK_ROOM)
+end
+
+---The points a vehicle that starts can go for: of its road (first turned towards the objective) or on the mesh.
+---@param p_Bot Bot
+---@return table[]|nil points
+---@return integer first
+function VehicleMovement:_StartPoints(p_Bot)
+	local s_State = p_Bot.m_Zone
+	if s_State ~= nil then
+		return s_State.Targets, s_State.Step
+	end
+	local s_Point = m_NodeCollection:Get(p_Bot._CurrentWayPoint, p_Bot._PathIndex)
+	if s_Point == nil then
+		return nil, 1
+	end
+	local s_Direction, _, s_Rest = m_NodeCollection:VehicleStep(s_Point, p_Bot._Objective)
+	if s_Direction ~= nil and s_Rest >= VEHICLE_PATROL then
+		p_Bot._InvertPathDirection = s_Direction == 'Previous'
+	end
+	return self:_RouteAhead(p_Bot, s_Point), 1
+end
+
+---Goes for this point of the route, the ones before it are left out.
+---@param p_Bot Bot
+---@param p_Points table[]
+---@param p_First integer
+---@param p_Index integer
+function VehicleMovement:_StartAt(p_Bot, p_Points, p_First, p_Index)
+	local s_State = p_Bot.m_Zone
+	if s_State ~= nil then
+		for _ = p_First, p_Index - 1 do
+			table.remove(s_State.Targets, p_First)
+		end
+		s_State.Progress = math.huge
+		s_State.Straight = p_Index > p_First or s_State.Straight
+		p_Bot._TargetPoint = s_State.Targets[p_First]
+		p_Bot._NextTargetPoint = s_State.Targets[p_First + 1]
+	else
+		local s_Point, s_Next = p_Points[p_Index], p_Points[p_Index + 1]
+		if s_Point.PathIndex ~= p_Bot._PathIndex then
+			-- On a later road of the route.
+			p_Bot._PathIndex = s_Point.PathIndex
+			local s_Direction = m_NodeCollection:VehicleStep(s_Point, p_Bot._Objective)
+			if s_Next ~= nil and s_Next.PathIndex == s_Point.PathIndex then
+				p_Bot._InvertPathDirection = s_Next.PointIndex < s_Point.PointIndex
+			elseif s_Direction ~= nil then
+				p_Bot._InvertPathDirection = s_Direction == 'Previous'
+			end
+		end
+		p_Bot._CurrentWayPoint = s_Point.PointIndex
+		p_Bot._LastWayDistance = 1000.0
+		p_Bot._TargetPoint = s_Point
+		p_Bot._NextTargetPoint = s_Next
+	end
+end
+
+---A land vehicle that starts to drive: gets onto its route without a circle.
+---@param p_Bot Bot the driver
+function VehicleMovement:UpdateStartVehicle(p_Bot)
+	local s_Start = p_Bot._StartTurn
+	if s_Start ~= nil and s_Start.Done then
+		return
+	end
+	local s_Vehicle = p_Bot.m_Player.controlledControllable
+	if s_Vehicle == nil or p_Bot.m_ActiveVehicle == nil or p_Bot._VehicleWaitTimer > 0.0 or p_Bot._TargetPoint == nil
+		or p_Bot.m_ActiveSpeedValue == BotMoveSpeeds.NoMovement then
+		return
+	end
+	local s_Transform = s_Vehicle.transform
+	local s_Now = SharedUtils:GetTime()
+	local s_Terrain = p_Bot.m_ActiveVehicle.Terrain
+	local s_OnLand = s_Terrain == VehicleTerrains.Land or s_Terrain == VehicleTerrains.Amphibious
+	if s_Start == nil and (p_Bot._Objective or '') == '' and s_OnLand then
+		p_Bot._StartWait = p_Bot._StartWait or s_Now
+		if s_Now - p_Bot._StartWait < START_OBJECTIVE_TIME then
+			p_Bot.m_ActiveSpeedValue = BotMoveSpeeds.NoMovement
+			p_Bot._LowSpeedTimer = 0.0
+			return
+		end
+	end
+	if s_Start == nil then
+		s_Start = { Done = false, Time = s_Now, From = s_Transform.trans:Clone(), Action = nil }
+		p_Bot._StartTurn = s_Start
+		if not s_OnLand or #p_Bot._FollowWayPoints > 0
+			or self:_HorizontalSpeed(s_Vehicle) > 2.0 then
+			s_Start.Done = true
+			return
+		end
+		local s_OnTheSpot = m_Vehicles:IsVehicleType(p_Bot.m_ActiveVehicle, VehicleTypes.Tank)
+		local s_Points, s_First = self:_StartPoints(p_Bot)
+		if s_Points == nil or s_Points[s_First] == nil then
+			s_Start.Done = true
+			return
+		end
+		local s_Index = _StartPoint(s_Transform, s_Points, s_First, s_OnTheSpot)
+		if s_Index ~= nil then
+			self:_StartAt(p_Bot, s_Points, s_First, s_Index)
+		end
+		local s_Heading, s_Inside = _Bearing(s_Transform, p_Bot._TargetPoint.Position)
+		if s_OnTheSpot then
+			s_Start.Action = s_Heading < START_HEADING and 'turn' or nil
+		elseif s_Index == nil and (s_Heading < START_HEADING or s_Inside)
+			and _HasRoomBehind(s_Transform, p_Bot._TargetPoint.Position) then
+			s_Start.Action = 'back'
+		end
+		if m_DebugBridge.m_Enabled then
+			m_DebugBridge:Event('vehicle_start', { bot = p_Bot.m_Player.name, vehicle = p_Bot.m_ActiveVehicle.Name, action = s_Start.Action,
+				skipped = s_Index ~= nil and s_Index - s_First or -1, heading = s_Heading, mesh = p_Bot.m_Zone ~= nil,
+				pos = DebugBridge.Vec(s_Transform.trans) })
+		end
+		s_Start.Done = s_Start.Action == nil
+		if s_Start.Done then
+			return
+		end
+	end
+
+	local s_Heading, s_Inside = _Bearing(s_Transform, p_Bot._TargetPoint.Position)
+	local s_Time = s_Now - s_Start.Time
+	if (s_Heading >= START_HEADING and (s_Start.Action == 'turn' or not s_Inside)) or s_Time > START_TIME
+		or s_Start.From:Distance(s_Transform.trans) > START_BACK_WAY
+		or (s_Start.Action == 'back' and s_Time > START_BLOCKED_TIME and self:_HorizontalSpeed(s_Vehicle) < START_BLOCKED_SPEED) then
+		s_Start.Done = true
+		if s_Start.Action == 'back' then
+			-- From here maybe a later one is ahead.
+			local s_Points, s_First = self:_StartPoints(p_Bot)
+			local s_Index = s_Points ~= nil and _StartPoint(s_Transform, s_Points, s_First, false) or nil
+			if s_Points ~= nil and s_Index ~= nil then
+				self:_StartAt(p_Bot, s_Points, s_First, s_Index)
+			end
+		end
+	else
+		p_Bot.m_ActiveSpeedValue = s_Start.Action == 'back' and BotMoveSpeeds.Backwards or BotMoveSpeeds.NoMovement
+	end
+	-- The time for it is no standstill.
+	p_Bot._LowSpeedTimer = 0.0
+	p_Bot._LastWayDistance = 1000.0
+	if p_Bot.m_Zone ~= nil then
+		p_Bot.m_Zone.Stuck = 0.0
+		p_Bot.m_Zone.Progress = math.huge
+	end
+end
+
 ---On the mesh between the zones: leaves out the points before the farthest one with a free straight way.
 ---@param p_State BotZoneState
 ---@param p_Position Vec3 of the vehicle

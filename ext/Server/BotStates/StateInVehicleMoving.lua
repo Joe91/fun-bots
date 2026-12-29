@@ -42,6 +42,7 @@ function StateInVehicleMoving:Update(p_Bot, p_DeltaTime)
 	m_VehicleWeaponHandling:UpdateWeaponSelectionVehicle(p_Bot)
 	if p_Bot.m_Player.controlledEntryId == 0 then -- Only if driver.
 		m_VehicleMovement:UpdateNormalMovementVehicle(p_DeltaTime, p_Bot)
+		m_VehicleMovement:UpdateStartVehicle(p_Bot)
 		m_VehicleMovement:UpdateTraffic(p_DeltaTime, p_Bot)
 	end
 

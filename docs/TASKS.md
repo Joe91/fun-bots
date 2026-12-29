@@ -151,6 +151,12 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
       the AAV. `census lint` finds those now (`far-junction`)
 - [x] XP1_004 Rush: the Tunguska and the AAV at (347, 107, -46) didn't get to their road. A road south through the valley now, no
       steep climbs, driven by a bot
+- [x] Circles at the start (5 % of the starts): drivers wait up to 3 seconds for an objective, then go for the farthest point of
+      their route they can get to without one, or back up first. XP5_002: 1 to 2 in 100 starts, before 9
+- [x] Drivers lost their objective on the way (34 times per 100 minutes, now 1): a bot without one took their place. Bots on foot
+      still do. Holding them as well: fewer captures on XP3_Valley (11.5 a round instead of 15)
+- [ ] XP3_Valley: circles at the start remain (5 %), the roads of the RU base lead back past the spawn (-504, 115, -832), the quad
+      bike at (-310, 134, 208) turns round on road 43
 - [ ] Places where vehicles still get stuck in most rounds (`spots.py`, how they pass there: `gate.py`, `cleanline.py`, only on this
       computer): XP5_002 (-1763, 56, 152), XP3_Alborz (635, 428, 339)
 - [x] Fire extinguisher for the tank destroyers (half of the crews, they had no smoke): 25 % of the health back, 18 of 31 saved

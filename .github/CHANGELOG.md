@@ -27,6 +27,7 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * Drivers take the shortest way over the roads, and on many maps also drive freely over open ground
 * Drivers brake for bends and junctions, stay on the road, avoid steep slopes and turn round where there is room
 * Vehicles get stuck far less often. Abandoned ones burn down and no longer block the road
+* Drivers keep their objective until they are there, and start without driving a circle
 * New roads, driven by bots, on many maps, also for vehicles that stood unused at their spawn
 * Drivers and helicopters wait for real players who run for the vehicle
 * Engineers repair their vehicle, tank destroyer crews use the fire extinguisher

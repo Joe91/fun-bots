@@ -285,6 +285,10 @@ function Bot:__init(p_Player)
 	self._VehicleAnchor = nil
 	self._VehicleGoal = nil
 	self._VehicleStart = nil
+	---@type table|nil the start of a drive (VehicleMovement:UpdateStartVehicle)
+	self._StartTurn = nil
+	---@type number|nil since when the driver waits for an objective
+	self._StartWait = nil
 	-- Other vehicles in the way of the driver (VehicleMovement:UpdateTraffic): where it drives round one, how long it
 	-- waited, whether it brakes for one (no obstacle, not stuck).
 	self._TrafficDetour = nil
