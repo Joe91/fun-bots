@@ -83,8 +83,10 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
       this computer), look at the places first. XP3_Alborz, XP3_Desert and XP3_Valley have no scan, XP4_Quake's gives no mesh
 - [ ] Crews that give up leave an undamaged vehicle in the middle of the road: at the junction (-330, 64, 80) of XP4_Parl two of
       them blocked the road for five minutes, nine more drivers got stuck behind them
-- [ ] MP_017 Rush: boats stuck at the landings (-330, 67, 324) and (-145, 68, 224), 14 times in one round. The new road wasn't used
-      in it yet
+- [x] MP_017 Rush: boats stuck at the landings, 14 times in one round. The paths ended there without an "exit", the driver sat in
+      the boat until it counted as stuck. 13 ends on five layouts have one now, all crews get out at once (`boat-end` in
+      `census lint`)
+- [ ] MP_017 Rush: the new road wasn't used in a round yet
 - [ ] XP5_004 Rush: a road is missing, from (-1271, 128, -942) to (-1253, 123, -983). The tank gets through, the light vehicle
       leaves the combat area
 - [ ] XP4_Quake: the only way between the two halves jumps over a crack in the road at (-105, 16), vehicles get stuck in it

@@ -39,7 +39,7 @@ from pathlib import Path
 
 from ..backups import backup
 from ..paths.mapfile import MapData
-from . import autoroads, check, connect, fit, learn, level as level_census, lint, navpaths, navzones, record, roads, shared, vehicles
+from . import autoroads, boats, check, connect, fit, learn, level as level_census, lint, navpaths, navzones, record, roads, shared, vehicles
 from .report import build_report
 from .store import load
 
@@ -1198,6 +1198,12 @@ def command_autoroads(options) -> int:
         rush = "Rush" in layout.mode
         links = (autoroads.link_stages(layout.data)[0] if rush else
                  autoroads.link_crossings(layout.data) if options.links else [])
+        landings = boats.add_exits(layout.data)
+        if landings:
+            print(f"{name}: {landings} landings of boats without an exit"
+                  + (", added" if options.write and not options.plan else ""), flush=True)
+            if options.write and not options.plan:
+                layout.data.save(options.mapfiles / f"{name}.map")
         if links:
             print(f"{name}: {len(links)} links between {'the roads of following stages' if rush else 'crossing roads'}"
                   + (" written" if options.write and not options.plan else " missing"), flush=True)
@@ -1527,7 +1533,7 @@ def main() -> int:
                                 "layouts of the level and driven by bots (autoroads.py)")
     autos.add_argument("maps", nargs="*", help="<Level>_<Mode> (default: all layouts with vehicles)")
     autos.add_argument("--plan", action="store_true", help="only list what is missing (no game needed)")
-    autos.add_argument("--links", action="store_true", help="only the links where roads cross (rush: of following stages) "
+    autos.add_argument("--links", action="store_true", help="only the links where roads cross (rush: of following stages) and the exits of the boats "
                        "(no game needed)")
     autos.add_argument("--write", action="store_true", help="add the driven roads to the waypoint-files")
     autos.add_argument("--server", default="http://127.0.0.1:8765", help="address of the debug-server")

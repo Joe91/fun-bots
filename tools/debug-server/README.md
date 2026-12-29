@@ -788,7 +788,8 @@ python -m funbots_debug.census autoroads --links --write             # only link
 ```
 The drivers take the shortest way over these links to their objective (`NodeCollection:VehicleStep`; the roads next to it
 are the goal, the names on the path only count for boats and aircraft). A road without a link to the others is a trap: its
-vehicles never leave it. `--links` connects the crossings, Rush: only from stage to stage. After a change of the
+vehicles never leave it. `--links` connects the crossings, Rush: only from stage to stage, and lets the crew of a boat get
+out where a path over water ends at a beach (`census lint`: `boat-end`). After a change of the
 waypoint-files import them into `mod.db` (`census navpaths ... --db`), not while a server loads a level.
 
 ### Vehicles beside the roads

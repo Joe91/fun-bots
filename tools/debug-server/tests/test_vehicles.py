@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from funbots_debug.census import autoroads, navzones, shared, vehicles  # noqa: E402
+from funbots_debug.census import autoroads, boats, navzones, shared, vehicles  # noqa: E402
 from funbots_debug.paths.mapfile import MapData, Node, PathData  # noqa: E402
 
 FLOOR = [0.0, 1.0, 0, -1]
@@ -87,6 +87,20 @@ class VehiclesTest(unittest.TestCase):
                          [start, [0, 0, 0], [10, 0, -20], [20, 0, -20], [30, 0, -20], [40, 0, 0], goal])
         self.assertIsNone(autoroads.mesh_way(mesh, start, goal, 50.0, [[20, 0, 12]]))
         self.assertIsNone(autoroads.mesh_way(mesh, [-30, 0, 0], goal, 100.0))
+
+    def test_boats_land_where_no_other_water_path_goes_on(self):
+        def path(index: int, x: float, end: float, vehicles: list[str], links: list | None = None) -> PathData:
+            nodes = [Node(index, 1, (x, 0.0, 0.0), 3, {"Vehicles": vehicles}), Node(index, 2, (end, 0.0, 0.0), 3, {})]
+            nodes[-1].set_links(links or [])
+            return PathData(index, nodes)
+
+        data = MapData({1: path(1, 0.0, 300.0, ["water"]), 2: path(2, 310.0, 600.0, ["water"], [[3, 1]]),
+                        3: path(3, 605.0, 700.0, ["land"]), 4: path(4, 900.0, 1200.0, ["water"], [[5, 2]]),
+                        5: path(5, 2000.0, 1200.0, ["land", "water"])})
+        self.assertEqual([node.path for node in boats.open_landings(data)], [2, 4])
+        self.assertEqual(boats.add_exits(data), 2)
+        self.assertEqual(data.paths[2].nodes[-1].data["Action"]["type"], "exit")
+        self.assertEqual(boats.open_landings(data), [])
 
 
 if __name__ == "__main__":

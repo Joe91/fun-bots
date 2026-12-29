@@ -10,6 +10,7 @@ links and the junctions between both. No game needed: `python -m funbots_debug.c
   over the mesh (NavRoutes:Step goes on from the second only at a cost, NO_ENTER_RANGE).
 - blocked-junction (warning): a junction the rays of the game found blocked (census/<map>.checks.json, check.py) is
   still in the mesh: the cut found no free one for that end of the path (a wall all around), it needs work by hand.
+- boat-end (warning): a water-path that ends at the shore without an "exit" (boats.py): the driver stays in the boat.
 
 The findings in lint_known.json (next to this file) are known and accepted: only others fail the check. Each one says
 what to trace to fix it ("todo", empty if nothing: a ship whose boats are the way), and "tasks" lists more things to
@@ -26,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..paths.mapfile import MapData
-from . import shared
+from . import boats, shared
 
 # As in NavRoutes.lua.
 ROAD_FACTOR = 1.5
@@ -159,6 +160,11 @@ def lint_map(name: str, networks: dict, data: MapData, checks: dict | None = Non
                 findings.append(Finding(name, "split-junctions", "info",
                                         f"path {index} points {point_a} and {point_b}: mesh points {mesh_a} and "
                                         f"{mesh_b} close, but not over the mesh"))
+
+    for node in boats.open_landings(data):
+        findings.append(Finding(name, "boat-end", "warning",
+                                f"path {node.path} ends at ({node.pos[0]:.0f}, {node.pos[1]:.0f}, {node.pos[2]:.0f}) without an "
+                                f"exit: the driver stays in the boat"))
 
     blocked = (checks or {}).get("blockedJunctions") or []
     for attach in networks.get("attach") or [] if blocked else []:

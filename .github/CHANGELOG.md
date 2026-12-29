@@ -75,7 +75,8 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * Half of the crews of tank destroyers have a fire extinguisher and use it when the vehicle burns (a quarter of the
   health back)
 * Boats: crews get out at the beach and leave the boat there, nobody climbs back into a landed one (MP_017: also from the
-  second ship)
+  second ship). In Rush on MP_017, MP_018, XP3_Desert and XP3_Shield the driver no longer stays in the boat at the beach for half
+  a minute
 * **Capture the Flag:** bots play it on all four Armored Kill levels (XP5_001 - XP5_004) with a navigation mesh of the
   whole area: they come from all sides, not only over the recorded paths.
   The flags are the objectives: bots go for the flag of the other team, guard their own and go after it when it is
