@@ -1674,8 +1674,16 @@ local VEHICLE_GOAL_NEAR = 40.0
 local VEHICLE_GOAL_SLACK = 15.0
 local VEHICLE_GOAL_MAX = 120.0
 local VEHICLE_GOAL_HEIGHT = 20.0
--- What a turn onto another road costs, in waypoints: not for a few metres less.
-local VEHICLE_LINK_COST = 8
+-- What a turn onto another road costs, in metres, and the way between the two: not for a few metres less.
+local VEHICLE_LINK_COST = 30.0
+-- What a turn costs, in metres, by the cosine between the two directions: turning round (below VEHICLE_TURN_BACK), and a
+-- sharp corner (below VEHICLE_TURN_SHARP). Without it the way behind a parked tank was the shorter one (XP3_Valley).
+local VEHICLE_TURN_BACK = -0.4
+local VEHICLE_TURN_BACK_COST = 60.0
+local VEHICLE_TURN_SHARP = 0.3
+local VEHICLE_TURN_SHARP_COST = 10.0
+-- A link shorter than this has no direction of its own.
+local VEHICLE_LINK_DIRECTION = 4.0
 
 ---What a vehicle-path is for: 'air', 'water' or 'land', nil for a path of soldiers.
 ---@param p_First Waypoint|boolean|nil
@@ -1691,6 +1699,70 @@ local function _VehicleKind(p_First)
 		end
 	end
 	return 'land'
+end
+
+---The metres from the first waypoint of a path to each of them.
+---@param p_Waypoints Waypoint[]
+---@return number[]
+local function _MetresAlong(p_Waypoints)
+	local s_Metres = {}
+	for l_Index = 1, #p_Waypoints do
+		s_Metres[l_Index] = l_Index == 1 and 0.0
+			or s_Metres[l_Index - 1] + p_Waypoints[l_Index].Position:Distance(p_Waypoints[l_Index - 1].Position)
+	end
+	return s_Metres
+end
+
+---@param p_From { x: number, z: number }|nil unit vector
+---@param p_To { x: number, z: number }|nil unit vector
+---@return number metres
+local function _TurnCost(p_From, p_To)
+	if p_From == nil or p_To == nil then
+		return 0.0
+	end
+	local s_Cosine = p_From.x * p_To.x + p_From.z * p_To.z
+	return s_Cosine < VEHICLE_TURN_BACK and VEHICLE_TURN_BACK_COST
+		or (s_Cosine < VEHICLE_TURN_SHARP and VEHICLE_TURN_SHARP_COST or 0.0)
+end
+
+---The direction from one position to the other, nil if they are too close.
+---@param p_From Vec3
+---@param p_To Vec3
+---@param p_Closest number
+---@return { x: number, z: number }|nil
+local function _Direction(p_From, p_To, p_Closest)
+	local s_X, s_Z = p_To.x - p_From.x, p_To.z - p_From.z
+	local s_Length = math.sqrt(s_X * s_X + s_Z * s_Z)
+	if s_Length <= p_Closest then
+		return nil
+	end
+	return { x = s_X / s_Length, z = s_Z / s_Length }
+end
+
+---The direction a vehicle drives at a waypoint.
+---@param p_Waypoint Waypoint
+---@param p_Previous boolean it drives to the first waypoint of the path
+---@return { x: number, z: number }|nil
+function NodeCollection:VehicleHeading(p_Waypoint, p_Previous)
+	local s_Waypoints = self._WaypointsByPathIndex[p_Waypoint.PathIndex]
+	if s_Waypoints == nil then
+		return nil
+	end
+	local s_Before = s_Waypoints[p_Waypoint.PointIndex - 1] or p_Waypoint
+	local s_After = s_Waypoints[p_Waypoint.PointIndex + 1] or p_Waypoint
+	if p_Previous then
+		s_Before, s_After = s_After, s_Before
+	end
+	return _Direction(s_Before.Position, s_After.Position, 0.1)
+end
+
+---The direction a vehicle has after it changed onto another road.
+---@param p_From Waypoint
+---@param p_To Waypoint
+---@param p_Heading { x: number, z: number }|nil before it
+---@return { x: number, z: number }|nil
+function NodeCollection:LinkHeading(p_From, p_To, p_Heading)
+	return _Direction(p_From.Position, p_To.Position, VEHICLE_LINK_DIRECTION) or p_Heading
 end
 
 ---The waypoints of the roads that lead to the position (VEHICLE_GOAL_*).
@@ -1726,10 +1798,10 @@ function NodeCollection:_RoadsNear(p_Position)
 end
 
 ---The way to the objective over the vehicle-paths and their links, for every waypoint with a link and the ones at the
----objective: the number of waypoints from there. The goal is the road next to the objective, for boats and without a
+---objective: the metres from there (not the waypoints: they are 2 to 6.5 m apart). The goal is the road next to the objective, for boats and without a
 ---road there the paths with its name.
 ---@param p_Objective string
----@return table field { Cost = table<Waypoint, number>, ByPath = table<integer, Waypoint[]>, Position = Vec3|nil }
+---@return table field { Cost = table<Waypoint, number[]> (driving to the last, to the first waypoint), ByPath = table<integer, Waypoint[]>, Along = table<integer, number[]>, Position = Vec3|nil }
 function NodeCollection:_VehicleField(p_Objective)
 	local s_Now = SharedUtils:GetTime()
 	local s_Position = g_GameDirector ~= nil and g_GameDirector:_GetObjectivePosition(p_Objective) or nil
@@ -1780,51 +1852,69 @@ function NodeCollection:_VehicleField(p_Objective)
 	end
 
 	-- Their neighbours on the path, round the loop as well.
-	local s_Neighbours = {}
+	local s_Neighbours, s_Along = {}, {}
 	for l_PathIndex, l_List in pairs(s_ByPath) do
+		local s_Metres = _MetresAlong(self._WaypointsByPathIndex[l_PathIndex])
+		s_Along[l_PathIndex] = s_Metres
 		table.sort(l_List, function(p_A, p_B) return p_A.PointIndex < p_B.PointIndex end)
 		for l_Index = 1, #l_List do
 			local l_Before, l_After = l_List[l_Index - 1], l_List[l_Index + 1]
 			s_Neighbours[l_List[l_Index]] = {
-				l_Before and { l_Before, l_List[l_Index].PointIndex - l_Before.PointIndex } or false,
-				l_After and { l_After, l_After.PointIndex - l_List[l_Index].PointIndex } or false,
+				l_Before and { l_Before, s_Metres[l_List[l_Index].PointIndex] - s_Metres[l_Before.PointIndex] } or false,
+				l_After and { l_After, s_Metres[l_After.PointIndex] - s_Metres[l_List[l_Index].PointIndex] } or false,
 			}
 		end
 		if #l_List > 1 and self:Loops(l_PathIndex) then
 			local s_First, s_Last = l_List[1], l_List[#l_List]
-			local s_Round = #self._WaypointsByPathIndex[l_PathIndex] - s_Last.PointIndex + s_First.PointIndex
+			local s_Round = s_Metres[#s_Metres] - s_Metres[s_Last.PointIndex] + s_Metres[s_First.PointIndex]
 			s_Neighbours[s_First][1] = { s_Last, s_Round }
 			s_Neighbours[s_Last][2] = { s_First, s_Round }
 		end
 	end
 
-	local s_Cost = {}
+	-- By the waypoint and the direction the vehicle drives there: 1 to the last waypoint of the path, 2 to the first.
+	local s_Cost, s_Headings = {}, {}
+	for l_Waypoint, _ in pairs(s_From) do
+		s_Cost[l_Waypoint] = { math.huge, math.huge }
+		s_Headings[l_Waypoint] = { self:VehicleHeading(l_Waypoint, false) or false, self:VehicleHeading(l_Waypoint, true) or false }
+	end
 	local s_Heap = m_Heap.New()
-	local function _Reach(p_Waypoint, p_Cost)
-		if s_Cost[p_Waypoint] == nil or p_Cost < s_Cost[p_Waypoint] then
-			s_Cost[p_Waypoint] = p_Cost
-			m_Heap.Push(s_Heap, p_Cost, p_Waypoint)
+	local function _Reach(p_Waypoint, p_Way, p_Cost)
+		if p_Cost < s_Cost[p_Waypoint][p_Way] then
+			s_Cost[p_Waypoint][p_Way] = p_Cost
+			m_Heap.Push(s_Heap, p_Cost, { p_Waypoint, p_Way })
 		end
 	end
 	for l_Index = 1, #s_Goals do
-		_Reach(s_Goals[l_Index], 0)
+		_Reach(s_Goals[l_Index], 1, 0.0)
+		_Reach(s_Goals[l_Index], 2, 0.0)
 	end
 	while s_Heap.Size > 0 do
-		local s_Here, s_Waypoint = m_Heap.Pop(s_Heap)
-		if s_Here <= s_Cost[s_Waypoint] then
-			for l_Index = 1, #s_From[s_Waypoint] do
-				_Reach(s_From[s_Waypoint][l_Index], s_Here + VEHICLE_LINK_COST)
+		local s_Here, s_State = m_Heap.Pop(s_Heap)
+		local s_Waypoint, s_Way = s_State[1], s_State[2]
+		if s_Here <= s_Cost[s_Waypoint][s_Way] then
+			-- Turned round there.
+			_Reach(s_Waypoint, 3 - s_Way, s_Here + VEHICLE_TURN_BACK_COST)
+			-- From the waypoint before it.
+			local s_Neighbour = s_Neighbours[s_Waypoint][s_Way]
+			if s_Neighbour then
+				_Reach(s_Neighbour[1], s_Way, s_Here + s_Neighbour[2])
 			end
-			for l_Index = 1, 2 do
-				local l_Neighbour = s_Neighbours[s_Waypoint][l_Index]
-				if l_Neighbour then
-					_Reach(l_Neighbour[1], s_Here + l_Neighbour[2])
+			local s_Heading = s_Headings[s_Waypoint][s_Way] or nil
+			for l_Index = 1, #s_From[s_Waypoint] do
+				local l_From = s_From[s_Waypoint][l_Index]
+				local s_Link = _Direction(l_From.Position, s_Waypoint.Position, VEHICLE_LINK_DIRECTION)
+				local s_Metres = s_Here + VEHICLE_LINK_COST + l_From.Position:Distance(s_Waypoint.Position)
+				for l_Way = 1, 2 do
+					local s_Before = s_Headings[l_From][l_Way] or nil
+					_Reach(l_From, l_Way, s_Metres + (s_Link ~= nil and _TurnCost(s_Before, s_Link) + _TurnCost(s_Link, s_Heading)
+						or _TurnCost(s_Before, s_Heading)))
 				end
 			end
 		end
 	end
 
-	s_Field = { Time = s_Now, Cost = s_Cost, ByPath = s_ByPath, Position = s_Position }
+	s_Field = { Time = s_Now, Cost = s_Cost, ByPath = s_ByPath, Along = s_Along, Position = s_Position }
 	self._VehicleFields[p_Objective] = s_Field
 	return s_Field
 end
@@ -1832,10 +1922,11 @@ end
 ---Vehicles: the next step to the objective over the vehicle-paths.
 ---@param p_Waypoint Waypoint
 ---@param p_Objective string|nil
+---@param p_Heading { x: number, z: number }|nil the direction the vehicle drives (unit vector), nil: any
 ---@return string|nil direction on the path ('Next', 'Previous'), nil: no way, or there
 ---@return Waypoint|nil target here the way leaves the path, onto this waypoint
----@return number|nil rest waypoints left to the road at the objective, 0: there, nil: no way known
-function NodeCollection:VehicleStep(p_Waypoint, p_Objective)
+---@return number|nil rest metres left to the road at the objective (without turning round here), 0: there, nil: no way known
+function NodeCollection:VehicleStep(p_Waypoint, p_Objective, p_Heading)
 	if p_Objective == nil or p_Objective == '' or not Registry.BOT.VEHICLE_ROUTES
 		or _VehicleKind(self:GetFirst(p_Waypoint.PathIndex)) == nil then
 		return nil, nil, nil
@@ -1843,33 +1934,51 @@ function NodeCollection:VehicleStep(p_Waypoint, p_Objective)
 	-- "mcom 3 interact": the way to the MCOM.
 	local s_Name = p_Objective:gsub(' interact$', '')
 	local s_Field = self:_VehicleField(s_Name)
-	if s_Field.Cost[p_Waypoint] == 0 then
+	local s_Own = s_Field.Cost[p_Waypoint]
+	if s_Own ~= nil and s_Own[1] == 0 then
 		return nil, nil, 0
 	end
-	local s_BestCost, s_Direction, s_Target = math.huge, nil, nil
+	local s_BestCost, s_BestTurn, s_Direction, s_Target = math.huge, 0.0, nil, nil
 	local s_Links = p_Waypoint.Data and p_Waypoint.Data.Links or {}
 	for l_Index = 1, #s_Links do
 		local s_Link = self:Get(s_Links[l_Index])
-		local s_Cost = s_Link ~= nil and s_Link.PathIndex ~= p_Waypoint.PathIndex and s_Field.Cost[s_Link] or nil
-		if s_Cost ~= nil and s_Cost + VEHICLE_LINK_COST < s_BestCost then
-			s_BestCost, s_Target = s_Cost + VEHICLE_LINK_COST, s_Link
+		local s_Costs = s_Link ~= nil and s_Link.PathIndex ~= p_Waypoint.PathIndex and s_Field.Cost[s_Link] or nil
+		if s_Costs ~= nil then
+			local s_LinkDirection = _Direction(p_Waypoint.Position, s_Link.Position, VEHICLE_LINK_DIRECTION)
+			local s_Metres = VEHICLE_LINK_COST + s_Link.Position:Distance(p_Waypoint.Position)
+				+ (s_LinkDirection ~= nil and _TurnCost(p_Heading, s_LinkDirection) or 0.0)
+			for l_Way = 1, 2 do
+				local s_Cost = s_Costs[l_Way] + s_Metres
+					+ _TurnCost(s_LinkDirection or p_Heading, self:VehicleHeading(s_Link, l_Way == 2))
+				if s_Cost < s_BestCost then
+					s_BestCost, s_BestTurn, s_Target = s_Cost, 0.0, s_Link
+				end
+			end
 		end
 	end
 	local s_List = s_Field.ByPath[p_Waypoint.PathIndex] or {}
-	local s_Round = self:Loops(p_Waypoint.PathIndex) and #self._WaypointsByPathIndex[p_Waypoint.PathIndex] or nil
-	for l_Index = 1, #s_List do
-		local s_Delta = s_List[l_Index].PointIndex - p_Waypoint.PointIndex
-		local s_Cost = s_Field.Cost[s_List[l_Index]]
-		if s_Delta ~= 0 and s_Cost ~= nil then
-			local s_Length = math.abs(s_Delta)
-			local s_Next = s_Delta > 0
-			if s_Round ~= nil and s_Round - s_Length < s_Length then
-				s_Length = s_Round - s_Length
-				s_Next = not s_Next
-			end
-			if s_Cost + s_Length < s_BestCost then
-				s_BestCost, s_Target = s_Cost + s_Length, nil
-				s_Direction = s_Next and 'Next' or 'Previous'
+	local s_Metres = s_Field.Along[p_Waypoint.PathIndex]
+	local s_Here = s_Metres ~= nil and s_Metres[p_Waypoint.PointIndex] or nil
+	if s_Here ~= nil then
+		local s_Round = self:Loops(p_Waypoint.PathIndex) and s_Metres[#s_Metres] or nil
+		local s_Turns = {
+			_TurnCost(p_Heading, self:VehicleHeading(p_Waypoint, false)),
+			_TurnCost(p_Heading, self:VehicleHeading(p_Waypoint, true)),
+		}
+		for l_Index = 1, #s_List do
+			local s_Delta = s_Metres[s_List[l_Index].PointIndex] - s_Here
+			local s_Costs = s_Field.Cost[s_List[l_Index]]
+			if s_List[l_Index] ~= p_Waypoint then
+				for l_Way = 1, 2 do
+					local s_Length = l_Way == 1 and s_Delta or -s_Delta
+					if s_Length < 0.0 and s_Round ~= nil then
+						s_Length = s_Length + s_Round
+					end
+					if s_Length >= 0.0 and s_Costs[l_Way] + s_Length + s_Turns[l_Way] < s_BestCost then
+						s_BestCost, s_BestTurn, s_Target = s_Costs[l_Way] + s_Length + s_Turns[l_Way], s_Turns[l_Way], nil
+						s_Direction = l_Way == 1 and 'Next' or 'Previous'
+					end
+				end
 			end
 		end
 	end
@@ -1878,13 +1987,14 @@ function NodeCollection:VehicleStep(p_Waypoint, p_Objective)
 	elseif s_Target ~= nil then
 		return nil, s_Target, s_BestCost
 	end
-	return s_Direction, nil, s_BestCost
+	return s_Direction, nil, s_BestCost - s_BestTurn
 end
 
 -- Discover in which direction an objective is from a given waypoint.
 -- Returns <Direction>, <BestWaypoint>
 -- <Direction> will be either 'Next' or 'Previous' or nil.
-function NodeCollection:ObjectiveDirection(p_Waypoint, p_Objective, p_InVehicle)
+---@param p_Heading { x: number, z: number }|nil vehicles: the direction it drives (VehicleStep)
+function NodeCollection:ObjectiveDirection(p_Waypoint, p_Objective, p_InVehicle, p_Heading)
 	if p_Objective == '' then
 		return nil, nil
 	end
@@ -1908,7 +2018,7 @@ function NodeCollection:ObjectiveDirection(p_Waypoint, p_Objective, p_InVehicle)
 	end
 
 	if p_InVehicle then
-		local s_VehicleDirection = self:VehicleStep(p_Waypoint, p_Objective)
+		local s_VehicleDirection = self:VehicleStep(p_Waypoint, p_Objective, p_Heading)
 		if s_VehicleDirection ~= nil then
 			return s_VehicleDirection, p_Waypoint
 		end

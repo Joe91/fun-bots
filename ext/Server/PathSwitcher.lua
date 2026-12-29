@@ -153,7 +153,8 @@ function PathSwitcher:GetNewPath(p_Bot, p_BotId, p_Point, p_Objective, p_InVehic
 		return false
 	end
 	if p_InVehicle then
-		return self:_GetNewVehiclePath(p_Point, p_Objective, p_TeamId, p_ActiveVehicle)
+		return self:_GetNewVehiclePath(p_Point, p_Objective, p_TeamId, p_ActiveVehicle,
+			m_NodeCollection:VehicleHeading(p_Point, p_Bot._InvertPathDirection))
 	end
 	return self:_GetNewFootPath(p_Bot, p_Point, p_Objective or '')
 end
@@ -309,18 +310,21 @@ end
 ---@param p_Objective string|nil
 ---@param p_TeamId TeamId
 ---@param p_ActiveVehicle VehicleDataInner|nil
+---@param p_Heading { x: number, z: number }|nil the direction the vehicle drives
 ---@returns boolean
 ---@returns Waypoint|nil
-function PathSwitcher:_GetNewVehiclePath(p_Point, p_Objective, p_TeamId, p_ActiveVehicle)
+function PathSwitcher:_GetNewVehiclePath(p_Point, p_Objective, p_TeamId, p_ActiveVehicle, p_Heading)
 	-- Over the roads to the objective. At a crossing of several roads maybe onto the third one.
-	local s_Direction, s_Target, s_Rest = m_NodeCollection:VehicleStep(p_Point, p_Objective)
+	local s_Direction, s_Target, s_Rest = m_NodeCollection:VehicleStep(p_Point, p_Objective, p_Heading)
 	if s_Target ~= nil then
+		local s_From, s_Heading = p_Point, p_Heading
 		for _ = 1, 3 do
-			local _, s_Next = m_NodeCollection:VehicleStep(s_Target, p_Objective)
+			s_Heading = m_NodeCollection:LinkHeading(s_From, s_Target, s_Heading)
+			local _, s_Next = m_NodeCollection:VehicleStep(s_Target, p_Objective, s_Heading)
 			if s_Next == nil then
 				break
 			end
-			s_Target = s_Next
+			s_From, s_Target = s_Target, s_Next
 		end
 		return true, s_Target
 	elseif s_Direction ~= nil or s_Rest ~= nil then

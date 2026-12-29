@@ -60,6 +60,16 @@ function Bot:SetShoot(p_Shoot)
 	self._Shoot = p_Shoot
 end
 
+---The direction the bot drives on its road: a new objective behind it counts the turn. Nil: on foot, or not started yet.
+---@param p_Point Waypoint
+---@return { x: number, z: number }|nil
+function Bot:_DrivingDirection(p_Point)
+	if self._VehicleStart == nil or self.m_Player.controlledEntryId ~= 0 then
+		return nil
+	end
+	return m_NodeCollection:VehicleHeading(p_Point, self._InvertPathDirection)
+end
+
 function Bot:SetObjectiveIfPossible(p_Objective, p_ObjectiveMode)
 	if self._Objective ~= p_Objective and p_Objective ~= '' then
 		-- On the mesh: if a route leads there (NavRoutes), e.g. to the path of a vehicle.
@@ -71,7 +81,8 @@ function Bot:SetObjectiveIfPossible(p_Objective, p_ObjectiveMode)
 		local s_Point = m_NodeCollection:Get(self._CurrentWayPoint, self._PathIndex)
 
 		if s_Point ~= nil then
-			local s_Direction, s_BestWaypoint = m_NodeCollection:ObjectiveDirection(s_Point, p_Objective, g_BotStates:IsInVehicleState(self.m_ActiveState))
+			local s_Direction, s_BestWaypoint = m_NodeCollection:ObjectiveDirection(s_Point, p_Objective, g_BotStates:IsInVehicleState(self.m_ActiveState),
+				self:_DrivingDirection(s_Point))
 			if s_BestWaypoint then
 				self._Objective = p_Objective
 				self._ObjectiveMode = p_ObjectiveMode
@@ -107,7 +118,8 @@ function Bot:SetObjective(p_Objective, p_ObjectiveMode)
 		local s_Point = m_NodeCollection:Get(self._CurrentWayPoint, self._PathIndex)
 
 		if s_Point ~= nil then
-			local s_Direction = m_NodeCollection:ObjectiveDirection(s_Point, self._Objective, g_BotStates:IsInVehicleState(self.m_ActiveState))
+			local s_Direction = m_NodeCollection:ObjectiveDirection(s_Point, self._Objective, g_BotStates:IsInVehicleState(self.m_ActiveState),
+				self:_DrivingDirection(s_Point))
 			if s_Direction then
 				self._InvertPathDirection = (s_Direction == 'Previous')
 			end

@@ -765,7 +765,8 @@ function VehicleMovement:UpdateNormalMovementVehicle(p_DeltaTime, p_Bot)
 				if s_SwitchPath == true and not p_Bot._OnSwitch and s_NewWaypoint then
 					if p_Bot._Objective ~= '' then
 						-- 'Best' direction for objective on switch.
-						local s_Direction = m_NodeCollection:ObjectiveDirection(s_NewWaypoint, p_Bot._Objective, true)
+						local s_Direction = m_NodeCollection:ObjectiveDirection(s_NewWaypoint, p_Bot._Objective, true,
+							m_NodeCollection:LinkHeading(s_Point, s_NewWaypoint, m_NodeCollection:VehicleHeading(s_Point, p_Bot._InvertPathDirection)))
 						if s_Direction then
 							p_Bot._InvertPathDirection = (s_Direction == 'Previous')
 						end
@@ -874,12 +875,13 @@ function VehicleMovement:_RouteAhead(p_Bot, p_Point)
 	while #s_Points < BEND_POINTS * 4 do
 		local s_Next = nil
 		if s_Here.Data ~= nil and s_Here.Data.Links ~= nil and s_Junctions < 4 then
-			local _, s_Target = m_NodeCollection:VehicleStep(s_Here, p_Bot._Objective)
+			local _, s_Target = m_NodeCollection:VehicleStep(s_Here, p_Bot._Objective, m_NodeCollection:VehicleHeading(s_Here, s_Step < 0))
 			s_Next = s_Target
 		end
 		if s_Next ~= nil then
 			s_Junctions = s_Junctions + 1
-			local s_Direction = m_NodeCollection:VehicleStep(s_Next, p_Bot._Objective)
+			local s_Direction = m_NodeCollection:VehicleStep(s_Next, p_Bot._Objective,
+				m_NodeCollection:LinkHeading(s_Here, s_Next, m_NodeCollection:VehicleHeading(s_Here, s_Step < 0)))
 			if s_Direction ~= nil then
 				s_Step = s_Direction == 'Previous' and -1 or 1
 			end
@@ -948,8 +950,8 @@ function VehicleMovement:_BendSpeed(p_Transform, p_Points, p_Index, p_Step)
 	return s_Limit
 end
 
--- A land vehicle this many waypoints past the road at its objective (about 4 m each) turns round: it stays around there.
-local VEHICLE_PATROL = 12
+-- A land vehicle this many metres past the road at its objective turns round: it stays around there.
+local VEHICLE_PATROL = 45.0
 -- Checked every this many waypoints.
 local VEHICLE_TURN_STEP = 6
 
@@ -1044,7 +1046,8 @@ function VehicleMovement:_TurnToObjective(p_Bot, p_Point)
 		or p_Bot.m_ActiveVehicle.Terrain ~= VehicleTerrains.Land then
 		return
 	end
-	local s_Direction, _, s_Rest = m_NodeCollection:VehicleStep(p_Point, p_Bot._Objective)
+	local s_Direction, _, s_Rest = m_NodeCollection:VehicleStep(p_Point, p_Bot._Objective,
+		m_NodeCollection:VehicleHeading(p_Point, p_Bot._InvertPathDirection))
 	if s_Direction == nil or s_Rest < VEHICLE_PATROL or (s_Direction == 'Previous') == (p_Bot._InvertPathDirection == true) then
 		p_Bot._TurnPlan = nil
 		return
@@ -1263,6 +1266,13 @@ local function _HasRoomBehind(p_Transform, p_Position)
 	return _IsFree(s_From, -s_X, -s_Z, START_BACK_ROOM) and _IsFree(s_From, s_TailX / s_Tail, s_TailZ / s_Tail, START_BACK_ROOM)
 end
 
+---@param p_Forward Vec3
+---@return { x: number, z: number }|nil unit vector
+local function _Flat(p_Forward)
+	local s_Length = math.sqrt(p_Forward.x ^ 2 + p_Forward.z ^ 2)
+	return s_Length > 0.01 and { x = p_Forward.x / s_Length, z = p_Forward.z / s_Length } or nil
+end
+
 ---The points a vehicle that starts can go for: of its road (first turned towards the objective) or on the mesh.
 ---@param p_Bot Bot
 ---@return table[]|nil points
@@ -1276,7 +1286,8 @@ function VehicleMovement:_StartPoints(p_Bot)
 	if s_Point == nil then
 		return nil, 1
 	end
-	local s_Direction, _, s_Rest = m_NodeCollection:VehicleStep(s_Point, p_Bot._Objective)
+	local s_Direction, _, s_Rest = m_NodeCollection:VehicleStep(s_Point, p_Bot._Objective,
+		_Flat(p_Bot.m_Player.controlledControllable.transform.forward))
 	if s_Direction ~= nil and s_Rest >= VEHICLE_PATROL then
 		p_Bot._InvertPathDirection = s_Direction == 'Previous'
 	end
@@ -1303,7 +1314,8 @@ function VehicleMovement:_StartAt(p_Bot, p_Points, p_First, p_Index)
 		if s_Point.PathIndex ~= p_Bot._PathIndex then
 			-- On a later road of the route.
 			p_Bot._PathIndex = s_Point.PathIndex
-			local s_Direction = m_NodeCollection:VehicleStep(s_Point, p_Bot._Objective)
+			local s_Direction = m_NodeCollection:VehicleStep(s_Point, p_Bot._Objective,
+				_Flat(p_Bot.m_Player.controlledControllable.transform.forward))
 			if s_Next ~= nil and s_Next.PathIndex == s_Point.PathIndex then
 				p_Bot._InvertPathDirection = s_Next.PointIndex < s_Point.PointIndex
 			elseif s_Direction ~= nil then
