@@ -11,6 +11,8 @@ local m_NavRoutes = require('NavRoutes')
 local m_NodeCollection = require('NodeCollection')
 ---@type PathSwitcher
 local m_PathSwitcher = require('PathSwitcher')
+---@type Vehicles
+local m_Vehicles = require('Vehicles')
 ---@type DebugBridge
 local m_DebugBridge = require('Debug/DebugBridge')
 ---@type Logger
@@ -366,6 +368,9 @@ end
 local FREE_DRIVE_STEP = 5
 local FREE_DRIVE_RANGE = 12.0
 local FREE_DRIVE_PAUSE = 60.0
+-- Tanks keep to the road where the best way over the mesh climbs steeper than this (metres up per metre): a third of them
+-- didn't get up there within 15 seconds (XP3_Valley: 5 of 5 went back and forth below a crest), light vehicles hardly ever.
+local FREE_DRIVE_TANK_CLIMB = 0.33
 
 ---Whether this driver leaves the roads on its way to the objective: decided once per objective, so the vehicles neither
 ---all follow the roads nor all the same way over the mesh.
@@ -410,8 +415,15 @@ function Bot:_StartFreeDrive(p_Position, p_OffRoad)
 	if s_Zone == nil or s_Point == nil or self:_FreeDriveZone(s_Point) == nil then
 		return false
 	end
+	local s_Target, s_Next = self._TargetPoint, self._NextTargetPoint
 	self:_EnterZone(s_Zone, s_Point, true)
-	return self:_ZoneDriveTo()
+	if self:_ZoneDriveTo() then
+		return true
+	end
+	-- On along the road.
+	self.m_Zone = nil
+	self._TargetPoint, self._NextTargetPoint = s_Target, s_Next
+	return false
 end
 
 ---In a vehicle on the mesh: on over it to the objective, not back to a road.
@@ -428,7 +440,9 @@ function Bot:_ZoneDriveTo()
 	s_State.Zone = s_Zone
 	local s_Goal = m_NavZones:RandomPoint(s_Zone, s_State.Point, false, self:_ZoneVehicleGoalScore(s_State))
 	local s_Route = s_Goal ~= nil and m_NavZones:Route(s_Zone, s_State.Point, s_Goal, self.m_RouteSeed) or nil
-	if s_Route == nil then
+	-- Not where it slid off the road (_StartFreeDrive): there is no other way.
+	if s_Route == nil or (self._FreeDriveRoll > 0 and m_Vehicles:IsVehicleType(self.m_ActiveVehicle, VehicleTypes.Tank)
+		and m_NavZones:SteepestClimb(s_Zone, s_Route) > FREE_DRIVE_TANK_CLIMB) then
 		return false
 	end
 	s_State.Objective = self._Objective

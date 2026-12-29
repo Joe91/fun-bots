@@ -48,8 +48,9 @@ local FLOOR_HEIGHT = 1.5
 -- rounds of Conquest the bots got stuck on 0.15 of 100 straight ones they walked, on 0.7, 1.1 and 4.6 of those.
 local CORNER_COSTS = { 2.0, 5.0, 20.0 }
 -- Vehicles hardly get up a slope steeper than CLIMB_SLOPE (metres up per metre): with the nose up by 17 degrees or more tanks
--- drove slower than 1 m/s two thirds of the time. Up there a connection of the vehicle-mesh counts as this many times
--- longer per 0.1 more: only where there is no other way. Down it is no matter.
+-- drove slower than 1 m/s two thirds of the time. Over 216 rounds they didn't get 6 to 16 m up within 15 seconds 7 % of the
+-- time at a slope of 0.2 to 0.3, 13 % at 0.3 to 0.4, 43 % above. Up there a connection of the vehicle-mesh counts as longer:
+-- 4 times at 0.3, 16 times at 0.4, 36 times at 0.5: only where there is no other way. Down it is no matter.
 local CLIMB_SLOPE = 0.25
 local CLIMB_FACTOR = 4.0
 -- Extra cost of a connection a bot got stuck on, per time (all bots avoid it then, until the level ends).
@@ -825,11 +826,30 @@ local function _AddClimbs(p_Mesh)
 				s_Steepest = math.max(s_Steepest, (s_Next.y - s_Last.y) / math.max(s_Length, 1.0))
 				s_Last = s_Next
 			end
+			l_Edge.Climb = s_Steepest
 			if s_Steepest > CLIMB_SLOPE then
-				l_Edge.Cost = l_Edge.Cost * (1.0 + CLIMB_FACTOR * (s_Steepest - CLIMB_SLOPE) / 0.1)
+				local s_Above = (s_Steepest - CLIMB_SLOPE) / 0.1
+				l_Edge.Cost = l_Edge.Cost * (1.0 + CLIMB_FACTOR * s_Above * (1.0 + s_Above))
 			end
 		end
 	end
+end
+
+---The steepest way up of a route over the vehicle-mesh.
+---@param p_Zone NavZone
+---@param p_Route integer[]
+---@return number metres up per metre
+function NavZones:SteepestClimb(p_Zone, p_Route)
+	local s_Steepest = 0.0
+	for l_Index = 1, #p_Route - 1 do
+		local s_Neighbours = p_Zone.Neighbours[p_Route[l_Index]]
+		for l_Edge = 1, #s_Neighbours do
+			if s_Neighbours[l_Edge].To == p_Route[l_Index + 1] then
+				s_Steepest = math.max(s_Steepest, s_Neighbours[l_Edge].Climb or 0.0)
+			end
+		end
+	end
+	return s_Steepest
 end
 
 ---@param p_Data table the mesh as in the table (version 2)
