@@ -49,7 +49,9 @@ Next, in this order:
    - [ ] Lines: straight across the map at equal distances, for ground, ways and breakable things the mesh misses (walking its
      connections never meets them). First rays, then bots only where the rays found something
    - [ ] Crowds: groups of 4 to 8 that meet on stairs, in doors and on narrow ways
-   - [ ] A number for how natural it looks: sharp turns, turning back, standing, single file
+   - [x] A number for how natural it looks (`natural.py`, only on this computer), 15 rounds: soldiers walk 1.07 to 1.18 m per metre
+     of way, 0 to 3 % of the time in single file. They turn back 1 to 7 times in 10 minutes, mostly between two places in a
+     zone they hold; on the way it is rare
 2. Play a round or two yourself on an open level (MP_018, XP5_002, XP5_003): so far only bots played there.
 3. Metro Rush: find what the old mesh did better, as a rule for the tools.
 4. XP5_004 Rush, MCOM 4: bots going up and down meet on stairs 1.5 m wide at (-918, 150, -906).
@@ -171,6 +173,11 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
       turn on the spot (M1 Abrams 9 to 15 m, BMP-2M 10 to 13 m before 34)
 - [x] Tanks steered round empty dirt bikes, for half a minute at a flag: a quarter of all detours, 7 of 10 vehicles that got
       stuck at one. They push them aside
+- [x] Tanks were led up steep roads that were only ever driven downhill (XP3_Valley Tank Superiority: 15 of 21 didn't get up). Such
+      metres count five times now: 1 tank stuck in 217 minutes, before 10 in 105
+- [x] Short connections between the roads, found and driven by the tools (`census autoroads --shortcuts`): 42 new roads of 10 to
+      45 m that save 100 m or more. Used in few drives, no change in the average
+- [ ] XP3_Alborz Tank Superiority: all three roads were recorded downhill, tanks get stuck on road 2 at (-2, 555, 135)
 - [ ] Places where vehicles still get stuck (`spots.py`, how they pass there: `gate.py`, `cleanline.py`, only on this computer):
       XP3_Alborz (635, 428, 339), (511, 438, 243), (660, 522, 5), XP5_002 (-2053, 49, -75), (-1886, 50, 172)
 - [x] Fire extinguisher for the tank destroyers (half of the crews, they had no smoke): 25 % of the health back, 18 of 31 saved
@@ -191,7 +198,7 @@ Other:
 - [ ] MP_017 Conquest: the server crashes in about one of eight rounds 84 to 134 s after the start (engine, 0xab404x).
       Not the aircraft, not the RHIB boat; none in 12 rounds without any vehicle
 - [ ] `census learn` over recorded rounds of the other modes (Conquest Large done), repair the spots without another way (MP_007 Rush: two, MP_003 Rush: one)
-- [ ] Capture the Flag XP5_002 and XP5_003: 0 to 4 flags are picked up a round (once 9), up to 760 m on foot, nobody drives there
+- [x] Capture the Flag XP5_002 and XP5_003: 0 to 4 flags picked up a round, nobody drove there. They drive since dev5: 5 a round
 - [x] Missing roads made by bots: MP_017, XP5_002 and XP5_003 Rush, XP4_Rubble Conquest Assault Small; 14 links between roads
       that touch (XP3_Valley, XP4_Parl, XP5_001, XP5_004 Rush). `census autoroads` also plans over the vehicle-mesh now
 - [ ] Rank all layouts by how well the bots get around (59 of 106 done), repair the worst spots with bot-recorded paths
