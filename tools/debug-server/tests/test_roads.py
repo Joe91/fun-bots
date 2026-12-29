@@ -96,6 +96,15 @@ class AutoroadsTest(unittest.TestCase):
         _, links = layout.add([[50.0, 0.0, -12.0], [70.0, 0.0, -12.0], [70.0, 0.0, 0.0]], [], True)
         self.assertEqual(links, [(3, (1, 15))])
 
+    def test_parked_vehicle_is_no_obstacle(self):
+        class Server:
+            def request(self, path):
+                return {"vehicles": [{"id": 1, "name": "T90", "pos": [0.0, 0.0, 0.0]}, {"id": 2, "name": "BMP2", "pos": [2.0, 0.0, 8.0]}]}
+        way = [[0.0, 0.0, 4.0 * i] for i in range(5)]
+        self.assertEqual(autoroads._parked(Server(), way, {"id": 1}), "BMP2")
+        self.assertIsNone(autoroads._parked(Server(), way[:1], {"id": 1}))
+        self.assertIsNone(autoroads._parked(Server(), way, None))
+
     def test_rush_stage_by_stage(self):
         legs, notes = autoroads.plan(self._rush())
         self.assertEqual([leg["objectives"] for leg in legs], [["mcom 1", "mcom 2"], ["mcom 3", "mcom 4"]])

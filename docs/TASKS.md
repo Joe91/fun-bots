@@ -135,8 +135,22 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
 - [x] A fifth of the stuck vehicles had just turned round there (41 of 205): past their objective drivers turned at every 6th
       point of the road, on MP_013 always in a gap 5 m wide. They look for room first now. Eight maps, one round each: stuck
       after a turn 2 instead of 5 times, but 15 against 16 in all, as many trips reach the objective
+- [x] Four of the new roads out of a spawn were a detour round a vehicle parked beside it (MP_013 two, MP_018, XP1_004): 61
+      instead of 31 seconds until a Vodnik was 40 m away. They are gone, and such a vehicle is no obstacle for `census autoroads`
+      any more. The other new roads are as fast as the old ones or faster
+- [x] `census vehicles --learn`: places on the mesh where vehicles got stuck in several rounds are left out of it, in all modes of
+      the level: 12 places on 6 levels (`census/vehicle_spots.json`). Seven rounds: nobody stuck there any more, in all as before
+- [x] Tanks on steep slopes: 43 % of them aren't up a slope of 0.4 (metres per metre) or more after 15 seconds, light vehicles nearly
+      always are (216 rounds, `climb.py`). Such connections count up to 36 times as long now, and tanks keep to the road if the way
+      over the mesh leads up one. XP3_Valley, four rounds with and four without: stuck 5 instead of 15 times, as many trips
+- [x] XP1_004 Rush: the AAV slid down the bank at its spawn in 5 of 15 starts, turning to the first point of the road beside it. The
+      road starts two points farther on now
+- [x] XP1_004 Conquest Assault Small: two junctions of a removed road were left in the mesh, 600 m from their point, on the road of
+      the AAV. `census lint` finds those now (`far-junction`)
+- [ ] XP1_004 Rush: the Tunguska and the AAV at (347, 107, -46) don't get to their road 22 m west, something stands at (342, 105,
+      -55). The way north over (340, 111, -32) and (318, 114, -29) isn't tried yet (`waydrive.py`)
 - [ ] Places where vehicles still get stuck in most rounds (`spots.py`, how they pass there: `gate.py`, `cleanline.py`, only on this
-      computer): MP_012 (261, 119, 6), XP5_002 (-1860, 51, 166) and (-1763, 56, 152)
+      computer): XP5_002 (-1763, 56, 152), XP3_Alborz (635, 428, 339)
 - [x] Fire extinguisher for the tank destroyers (half of the crews, they had no smoke): 25 % of the health back, 18 of 31 saved
       against 12 of 23. No effect in main battle tanks, AA and attack helicopters; the scouts keep their flares
 

@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import gc
 import gzip
+import itertools
 import json
 import math
 import multiprocessing
@@ -976,19 +977,40 @@ def command_shared(options) -> int:
             networks["base"] = level
             save_cut(name, result, networks, options)
         scanned = [name for name in names if vehicles.scan_file(options.census, name).is_file()]
-        if scanned:
+        if scanned or vehicles.spots_of(level):
             vehicles.save(level, *vehicles.widen(level, scanned, options.navzones, options.mapfiles, options.census),
                           options.navzones, options.mapfiles, options.db)
         print(f"{level}: {time.time() - started:.0f} s")
     return 0
 
 
+def _learn_spots(level: str, options) -> None:
+    """The places drivers get stuck at from the recordings of the level, added to the known ones."""
+    centers = {file.stem: {zone["name"]: zone["center"] for zone in json.loads(file.read_text(encoding="utf-8")).get("zones") or []}
+               for file in options.navzones.glob(f"{level}_*.json") if file.stem.rpartition("_")[0] == level}
+    files = [file for file in options.learn if level in file.name]
+    with ProcessPoolExecutor(options.jobs) as pool:
+        rounds = [found for name, found in pool.map(vehicles.drives_of, files, itertools.repeat(centers),
+                                                    itertools.repeat(tuple(options.skip or ()))) if name]
+    found = vehicles.stuck_spots(rounds)
+    known = vehicles.spots_of(level)
+    new = [spot for spot in found if all(math.dist(spot[:3], other[:3]) >= vehicles.SPOT_SAME / 2 for other in known)]
+    print(f"{level}: {len(rounds)} rounds, {sum(len(stuck) for stuck, _ in rounds)} times stuck on the mesh, {len(found)} places, "
+          f"{len(new)} new")
+    for *pos, times, past, count in new:
+        print(f"  {[round(value) for value in pos]}: {times} times in {count} rounds, {past} vehicles there")
+    vehicles.add_spots(level, new, options.write)
+
+
 def command_vehicles(options) -> int:
     """census vehicles: the vehicle-mesh of a layout from a scan of its whole area (vehicles.py)."""
     for level in sorted({name.rpartition("_")[0] for name in options.maps}):
         names = [name for name in options.maps if name.rpartition("_")[0] == level]
+        if options.learn:
+            _learn_spots(level, options)
+            names = []
         base, meshes = vehicles.widen(level, names, options.navzones, options.mapfiles, options.census)
-        if options.write:
+        if options.write and meshes:
             backup(level, "vehicles", [shared.base_file(options.navzones, level),
                                        *(options.navzones / f"{name}.json" for name in meshes)], None)
             vehicles.save(level, base, meshes, options.navzones, options.mapfiles, options.db)
@@ -1491,6 +1513,10 @@ def main() -> int:
     wide.add_argument("--mapfiles", type=Path, default=MAPFILES)
     wide.add_argument("--navzones", type=Path, default=NAVZONES)
     wide.add_argument("--census", type=Path, default=CENSUS)
+    wide.add_argument("--learn", nargs="+", type=Path, metavar="RECORDING", help="leave out the places drivers got stuck at in "
+                      "these rounds, the mesh stays as it is else")
+    wide.add_argument("--skip", nargs="+", metavar="VEHICLE", help="with --learn: vehicles that don't count")
+    wide.add_argument("--jobs", type=int, default=3, help="with --learn: processes")
     wide.add_argument("--write", action="store_true", help="write the shared mesh and the sections")
     wide.add_argument("--db", type=Path, metavar="MOD_DB", help="with --write: also into this mod.db")
     wide.set_defaults(handler=command_vehicles)

@@ -44,6 +44,16 @@ class LintTest(unittest.TestCase):
         self.assertIn(("unreachable", "error"), [(f.kind, f.severity) for f in findings])
         self.assertIn(("dead-end", "warning"), [(f.kind, f.severity) for f in findings])
 
+    def test_far_junction(self):
+        networks = _networks()
+        # Point 5 of the mesh is at x 10, point 6 at x 100; path 1 has 46 waypoints.
+        networks["attach"] = [[1, 1, 5, 0.0], [1, 40, 5, 0.0], [1, 46, 6, 0.0]]
+        networks["vehicle"] = {"points": networks["points"], "attach": [[1, 47, 6, 0.0], [2, 1, 5, 0.0]]}
+        found = [f.message for f in lint.lint_map("X", networks, MapData({1: _path(1, 10, 100)})) if f.kind == "far-junction"]
+        self.assertEqual(found, ["waypoint 1:40 isn't at its point of the mesh",
+                                 "waypoint 1:47 isn't at its point of the mesh of the vehicles",
+                                 "waypoint 2:1 isn't at its point of the mesh of the vehicles"])
+
     def test_vehicle_paths_only_land_roads(self):
         networks = _networks()
         road = _path(1, 10, 100)

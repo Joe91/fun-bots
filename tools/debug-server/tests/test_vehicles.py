@@ -88,6 +88,35 @@ class VehiclesTest(unittest.TestCase):
         self.assertIsNone(autoroads.mesh_way(mesh, start, goal, 50.0, [[20, 0, 12]]))
         self.assertIsNone(autoroads.mesh_way(mesh, [-30, 0, 0], goal, 100.0))
 
+    def test_spots_drivers_got_stuck_at_are_left_out(self):
+        # A ladder of two rows of points, 10 m apart: the spot is on the upper one.
+        points = [[10.0 * i, 0.0, 10.0 * row, 9.0, 0, 0] for row in range(2) for i in range(6)]
+        edges = [[6 * row + i, 6 * row + i + 1, 10.0, []] for row in range(2) for i in range(5)] + [[i, i + 6, 10.0, []] for i in range(6)]
+        mesh = {"points": points, "edges": edges, "attach": [[1, 5, 3, 0.0], [1, 9, 11, 0.0]], "stats": {"parts": 1}}
+        left, count = vehicles.leave_out(mesh, [[30.0, 0.0, 1.0]])
+        self.assertEqual((count, len(left["points"]), len(left["edges"])), (1, 11, 13))
+        self.assertNotIn(points[3], left["points"])
+        self.assertEqual([(entry[1], left["points"][entry[2]]) for entry in left["attach"]], [(9, points[11])])
+        self.assertEqual(vehicles.leave_out(left, [[30.0, 0.0, 1.0]]), (left, 0))  # Once is enough
+        self.assertEqual(vehicles.leave_out(mesh, [[30.0, 20.0, 1.0]])[1], 0)      # Another floor
+        # One long row: without the spot it falls apart, it stays.
+        row = {"points": [[10.0 * i, 0.0, 0.0, 9.0, 0, 0] for i in range(20)], "edges": [[i, i + 1, 10.0, []] for i in range(19)]}
+        self.assertEqual(vehicles.leave_out(row, [[100.0, 0.0, 0.0]]), (row, 0))
+
+    def test_spots_from_rounds(self):
+        def one(vehicle: int, x: float, stuck: bool, objective: str = "b") -> list:
+            frame = {"bots": [{"id": 1, "name": "bot", "zone": "way", "objective": objective}],
+                     "vehicles": [{"id": vehicle, "name": "T90", "pos": [x, 0.0, 0.0], "occupants": [{"id": 1, "seat": 0}]}]}
+            return [{"frames": [frame]}, {"events": [{"type": "vehicle_stuck", "bot": "bot", "vehicle": "[T-90A]",
+                                                      "pos": [x, 0.0, 0.0]}] if stuck else []}]
+        centers = {"a": [0.0, 0.0, 0.0], "b": [500.0, 0.0, 0.0]}
+        rounds = [vehicles.round_drives(one(i, 100.0 + i, i < 2), centers) for i in range(5)]
+        self.assertEqual([spot[3:] for spot in vehicles.stuck_spots(rounds)], [[2, 5, 2]])
+        self.assertEqual(vehicles.stuck_spots(rounds[1:]), [])          # Only once
+        self.assertEqual(vehicles.stuck_spots(rounds + rounds[4:] * 10), [])  # Most get past
+        self.assertEqual(vehicles.round_drives(one(1, 20.0, True, "a"), centers)[0], [])  # At its objective
+        self.assertEqual(vehicles.round_drives(one(1, 100.0, True), centers, ("T-90",))[0], [])
+
     def test_boats_land_where_no_other_water_path_goes_on(self):
         def path(index: int, x: float, end: float, vehicles: list[str], links: list | None = None) -> PathData:
             nodes = [Node(index, 1, (x, 0.0, 0.0), 3, {"Vehicles": vehicles}), Node(index, 2, (end, 0.0, 0.0), 3, {})]

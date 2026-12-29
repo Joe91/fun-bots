@@ -805,6 +805,13 @@ python -m funbots_debug.census vehicles MP_007_ConquestLarge0 --write --db ../..
 ```
 `census shared` uses the files in `census/vehicles/` as well.
 
+Places the scan takes for free and drivers get stuck at in round after round (a bank of sand, a step in a slope) are learned
+from recordings of rounds. They go into `census/vehicle_spots.json`, the mesh leads around them, also after the next build:
+```
+python -m funbots_debug.census vehicles XP5_002_ConquestLarge0 --learn recordings/*XP5_002*.jsonl.gz --write
+```
+A place without a way around it stays.
+
 ### A level recorded by bots
 
 A layout without any paths gets them from bots (`census/connect.py`): an empty waypoint-file (header and info line),

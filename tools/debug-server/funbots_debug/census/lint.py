@@ -10,6 +10,8 @@ links and the junctions between both. No game needed: `python -m funbots_debug.c
   over the mesh (NavRoutes:Step goes on from the second only at a cost, NO_ENTER_RANGE).
 - blocked-junction (warning): a junction the rays of the game found blocked (census/<map>.checks.json, check.py) is
   still in the mesh: the cut found no free one for that end of the path (a wall all around), it needs work by hand.
+- far-junction (error): a junction whose waypoint is far from its mesh point or doesn't exist: the paths were changed
+  after the mesh (a road removed or shortened, the junctions still count its old waypoints).
 - boat-end (warning): a water-path that ends at the shore without an "exit" (boats.py): the driver stays in the boat.
 
 The findings in lint_known.json (next to this file) are known and accepted: only others fail the check. Each one says
@@ -39,6 +41,8 @@ NO_ENTER_RANGE = 10.0
 SPLIT_DETOUR = 30.0
 # A loop closes over its gap only if it is this short (NodeCollection).
 LOOP_GAP = 30.0
+# The junctions of all levels are at most 20 m from their mesh point.
+JUNCTION_FAR = 25.0
 # As check.MATCH: a blocked junction of the checks is at this point and waypoint.
 CHECK_MATCH = 0.3
 OBJECTIVE_KINDS = ("capturepoint", "mcom")
@@ -131,6 +135,13 @@ def lint_map(name: str, networks: dict, data: MapData, checks: dict | None = Non
         if zone.get("kind") in SPAWN_KINDS and objectives and not any(reaches(zone, o) for o in objectives):
             findings.append(Finding(name, "spawn-cut-off", "warning",
                                     f"no objective can be walked to from {zone['name']}"))
+
+    for mesh_name, network in (("", networks), (" of the vehicles", networks.get("vehicle") or {})):
+        for path, point, index, *_ in network.get("attach") or []:
+            node = data.node(int(path), int(point))
+            if node is None or math.dist(node.pos, network["points"][index][:3]) > JUNCTION_FAR:
+                findings.append(Finding(name, "far-junction", "error",
+                                        f"waypoint {path}:{point} isn't at its point of the mesh{mesh_name}"))
 
     junctions = defaultdict(list)
     for attach in networks.get("attach") or []:

@@ -54,6 +54,7 @@ SHORTCUT = 150.0    # Conquest: a crossing gets a link where the way over the li
 SPAWN_OFF = 8.0    # A vehicle spawn farther than this from the roads needs a road to them, if something stands in between
 SPAWN_STEP = 0.5   # (a step in the ground of the census higher than this, or this much of the way without ground)
 SPAWN_UNKNOWN = 0.3  # and the vehicle doesn't get over it.
+PARKED = 5.0       # Another vehicle this close to the straight way: it is what stands in between, no road for that.
 TRACE_MAX = 150.0  # A vehicle spawn without a road nearby, two roads without one between them: a way planned with the
                    # rays of the game (record.py) up to this far.
 DETOUR = 4.0       # Rather than a route over the roads this many times as long as the gap (and 50 m).
@@ -708,6 +709,16 @@ def _drives(server, points, vehicle, team, log) -> bool:
     return result.get("status") == "done"
 
 
+def _parked(server, points, vehicle) -> str | None:
+    """Another vehicle on the way. A road round it does harm once it is gone (MP_013: twice as long out of the base)."""
+    if vehicle is None:
+        return None
+    for other in server.request("/api/state").get("vehicles") or []:
+        if other.get("id") != vehicle["id"] and any(math.dist(point[:3], other["pos"]) < PARKED for point in points):
+            return other.get("name")
+    return None
+
+
 def drive(server, layout: Layout, pick, log=print, save=None) -> list[dict]:
     """Drives the missing legs one after the other, each one planned with the ones before (a feeder ends at a road that
     is there now), and adds the ones that work to layout.data. Returns the legs with "path" (None: failed, or "needless":
@@ -731,8 +742,14 @@ def drive(server, layout: Layout, pick, log=print, save=None) -> list[dict]:
         points, partial, tested = None, [], leg.get("kinds") or kinds
         if leg.get("kinds"):  # Beside a road: is there anything to do?
             straight = record.resample([leg["from"], leg["to"]], record.VEHICLE.spacing)
-            if any(_drives(server, straight, pick_kind(tested[0], leg["from"]), team, log) for team in (leg["team"], 3 - leg["team"])):
+            vehicle = pick_kind(tested[0], leg["from"])
+            parked = _parked(server, straight, vehicle)
+            if any(_drives(server, straight, vehicle, team, log) for team in (leg["team"], 3 - leg["team"])):
                 log(f"{leg['what']}: gets straight to the road")
+                done[-1]["needless"] = True
+                continue
+            if parked:
+                log(f"{leg['what']}: only {parked} stands in the way")
                 done[-1]["needless"] = True
                 continue
         # The combat-area differs by team around the bases.
