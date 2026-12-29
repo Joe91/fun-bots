@@ -81,8 +81,11 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
 - [ ] Vehicle-meshes of the whole area for MP_012, XP4_FD, XP4_Parl and XP1_002: made, but free drivers got stuck more often there
       (24 times in 186 minutes, on the roads 16 in 196; two rounds each). The scans are in `census/vehicles/rejected` (only on
       this computer), look at the places first. XP3_Alborz, XP3_Desert and XP3_Valley have no scan, XP4_Quake's gives no mesh
-- [ ] Crews that give up leave an undamaged vehicle in the middle of the road: at the junction (-330, 64, 80) of XP4_Parl two of
-      them blocked the road for five minutes, nine more drivers got stuck behind them
+- [x] Crews that give up left an undamaged vehicle in the middle of the road for minutes, one in five had the next driver stuck
+      beside it. It burns down after 15 seconds now: 11 left in eight rounds, all gone after 9 to 36 seconds, nobody stuck there
+- [x] What the drivers did before they got stuck (162 times): half pushed on straight to a point far away, a quarter were tanks
+      standing in a fight. Now back onto the mesh or off the road over it, the time in a fight counts a quarter. Eight Conquest
+      rounds: stuck 3.3 instead of 6.5 times per 100 minutes, 36 instead of 34 trips per 100 minutes reach the objective
 - [x] MP_017 Rush: boats stuck at the landings, 14 times in one round. The paths ended there without an "exit", the driver sat in
       the boat until it counted as stuck. 13 ends on five layouts have one now, all crews get out at once (`boat-end` in
       `census lint`)

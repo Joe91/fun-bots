@@ -1739,9 +1739,19 @@ local VEHICLE_FLIPPED_TIME = 5.0
 -- A driver that doesn't get this many metres closer to its objective in VEHICLE_GOAL_TIME seconds is stuck as well.
 local VEHICLE_GOAL_PROGRESS = 10.0
 local VEHICLE_GOAL_TIME = 90.0
+-- The driver of a ground vehicle stands still to shoot: the time in a fight counts this much (a quarter of the vehicles that
+-- "got stuck" were tanks in the middle of a fight, their crews got out).
+local VEHICLE_FIGHT_FACTOR = 0.25
 -- A vehicle that got stuck is no objective for this many seconds, unless it moved this many metres meanwhile.
 local STUCK_VEHICLE_TIME = 300.0
 local STUCK_VEHICLE_MOVED = 10.0
+-- Nobody gets it going again: empty for this many seconds, it is damaged to this share of its health, as the game does it
+-- with abandoned ones after a while (with bots around it stood for minutes, one of five had the next driver stuck beside
+-- it). Tanks and IFVs burn down from there, whatever still stands as many seconds later is destroyed. Not with a real
+-- player this close.
+local STUCK_VEHICLE_EMPTY_TIME = 15.0
+local STUCK_VEHICLE_BURNS_FROM = 0.25
+local STUCK_VEHICLE_PLAYER_RANGE = 60.0
 
 ---A ground vehicle whose driver doesn't get VEHICLE_PROGRESS_MIN metres away from where it was for
 ---VEHICLE_PROGRESS_TIME seconds is stuck (in terrain, on a rock, flipped, against a wall the obstacle handling doesn't
@@ -1835,6 +1845,7 @@ function GameDirector:_CheckVehicleProgress(p_Bot)
 			return
 		end
 		p_Bot._VehicleStuckTime = p_Bot._VehicleStuckTime + s_Registry.UPDATE_OBJECTIVES_CYCLE
+			* (not s_Flipped and p_Bot._ShootPlayer ~= nil and VEHICLE_FIGHT_FACTOR or 1.0)
 		local s_Limit = s_Registry.VEHICLE_PROGRESS_TIME * (s_Passenger and VEHICLE_PASSENGER_FACTOR or 1.0)
 		if p_Bot._VehicleStuckTime < (s_Flipped and VEHICLE_FLIPPED_TIME or s_Limit) then
 			return
@@ -4227,6 +4238,50 @@ function GameDirector:_IsStuckVehicle(p_Name, p_Position)
 	return true
 end
 
+---A vehicle its crew left because it was stuck burns down once it stood there empty for a while: off the road, and a new one
+---spawns at the base.
+---@param p_Entity ControllableEntity
+---@param p_Name string "vehicle <id>"
+function GameDirector:_BurnStuckVehicle(p_Entity, p_Name)
+	local s_Position = p_Entity.transform.trans
+	if not self:_IsStuckVehicle(p_Name, s_Position) then
+		return
+	end
+	local s_Stuck = self.m_StuckVehicles[p_Name]
+	local s_Now = SharedUtils:GetTime()
+	for l_Seat = 0, p_Entity.entryCount - 1 do
+		if p_Entity:GetPlayerInEntry(l_Seat) ~= nil then
+			s_Stuck.EmptySince = nil
+			return
+		end
+	end
+	s_Stuck.EmptySince = s_Stuck.EmptySince or s_Now
+	if s_Now - (s_Stuck.BurnsSince or s_Stuck.EmptySince) < STUCK_VEHICLE_EMPTY_TIME then
+		return
+	end
+	local s_Players = PlayerManager:GetPlayers()
+	for l_Index = 1, #s_Players do
+		local l_Player = s_Players[l_Index]
+		if l_Player.soldier ~= nil and not m_Utilities:isBot(l_Player)
+			and l_Player.soldier.worldTransform.trans:Distance(s_Position) < STUCK_VEHICLE_PLAYER_RANGE then
+			return
+		end
+	end
+	local s_Health = PhysicsEntity(p_Entity).internalHealth
+	local s_Known = self.m_VehicleHealth[p_Entity.instanceId]
+	local s_Damage = s_Health
+	if s_Stuck.BurnsSince == nil then
+		s_Damage = s_Health - (s_Known ~= nil and s_Known.Full or s_Health) * STUCK_VEHICLE_BURNS_FROM
+	end
+	s_Stuck.BurnsSince = s_Now
+	if s_Damage > 0.0 then
+		m_Vehicles:Damage(p_Entity, s_Damage)
+	end
+	if m_DebugBridge.m_Enabled then
+		m_DebugBridge:Event('vehicle_burnt', { vehicle = p_Name, pos = { s_Position.x, s_Position.y, s_Position.z } })
+	end
+end
+
 ---Levels with a mesh: every vehicle is an objective of its own ("vehicle <id>", isVehicleEntity), active while it
 ---stands still with a free seat. The bots walk over the mesh to it and get in there (BotZoneMovement), no paths with
 ---actions needed. Not the stationary weapons and gadgets (AABots, beacons).
@@ -4275,6 +4330,7 @@ function GameDirector:_RefreshVehicleEntities()
 			-- Only seats a bot may take (Bot:_EnterVehicleEntity): else the bots walk to it and don't get in. As many bots
 			-- as seats: driver and passengers (the driver waits for them, Config.VehicleWaitForPassengersTime).
 			s_Objective.seats = m_Vehicles:FreeBotSeats(s_Vehicle, s_Data)
+			self:_BurnStuckVehicle(s_Vehicle, s_Name)
 			s_Objective.active = s_Objective.seats > 0 and self:HasVehicleWay(s_Data, s_Vehicle)
 				and PhysicsEntity(s_Vehicle).velocity.magnitude < VEHICLE_PARKED_SPEED
 				and not self:_IsStuckVehicle(s_Name, s_Objective.position)

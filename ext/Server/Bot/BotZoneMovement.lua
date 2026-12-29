@@ -153,6 +153,8 @@ local ZONE_ENTER_HEIGHT = 3.0    -- the bot goes onto the mesh from.
 ---@field Vehicle boolean on the vehicle-network, as driver of a land vehicle
 ---@field Reverse number seconds the vehicle still reverses
 ---@field Reverses integer reverses on the way to the current target
+---@field Straight boolean|nil the vehicle drives straight to a later point (VehicleMovement:_StraightenDrive)
+---@field NextStraight number|nil when it looks for the next straight way
 ---@field Stroll NavStroll|nil a deathmatch: the recorded path it walks along (NavZones:Stroll)
 ---@field Avoid integer|nil a dead end the bot got stuck at: not the start of the next route
 ---@field Action table|nil at the goal: get into the vehicle, arm or disarm the MCOM (GameDirector:GetActionTarget)
@@ -393,8 +395,13 @@ end
 
 ---Off the road onto the vehicle-mesh, if it leads to the objective.
 ---@param p_Position Vec3
+---@param p_OffRoad boolean|nil it doesn't get back onto the road: on over the mesh on this trip, whatever was decided
 ---@return boolean
-function Bot:_StartFreeDrive(p_Position)
+function Bot:_StartFreeDrive(p_Position, p_OffRoad)
+	if p_OffRoad and Registry.VEHICLES.FREE_DRIVE > 0 then
+		self._FreeDriveObjective = self._Objective
+		self._FreeDriveRoll = 0
+	end
 	if not self:_DrivesFree() then
 		return false
 	end
@@ -433,6 +440,25 @@ function Bot:_ZoneDriveTo()
 		m_DebugBridge:Event('free_drive', { bot = self.m_Id, objective = self._Objective, points = #s_Route })
 	end
 	return true
+end
+
+---In a vehicle that left the points of its route: a new one to the same goal from the point closest to it.
+---@param p_Position Vec3
+function Bot:_ZoneDriveOnFrom(p_Position)
+	local s_State = self.m_Zone
+	if s_State == nil then
+		return
+	end
+	s_State.Point = m_NavZones:Closest(s_State.Zone, p_Position, nil) or s_State.Point
+	local s_Route = s_State.Goal ~= nil and m_NavZones:Route(s_State.Zone, s_State.Point, s_State.Goal, self.m_RouteSeed) or nil
+	if s_Route ~= nil then
+		self:_ZoneRouteTo(s_State.Goal, s_Route)
+		-- First onto the point itself: straight to the second one something may be in the way again.
+		local s_Start = s_State.Zone.Points[s_State.Point]
+		if s_State.Targets[1] == nil or s_State.Targets[1].Point ~= s_State.Point then
+			table.insert(s_State.Targets, 1, { Position = s_Start.Position, Flags = s_Start.Flags, Point = s_State.Point })
+		end
+	end
 end
 
 ---Called when the driver of a land vehicle reached a waypoint of its vehicle-path. At a junction of the vehicle-network

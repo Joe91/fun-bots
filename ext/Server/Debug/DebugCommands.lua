@@ -25,6 +25,7 @@ DebugCommands = class('DebugCommands')
 --                                               owners: the blueprints it is part of and their partitions (the layer
 --                                               of the mode, e.g. which layout an MCOM belongs to)
 --   navzones_apply  { map, mesh, save }         the walking mesh and its zones (NavZones.lua), save: into mod.db
+--   vehicle_damage  { id, damage }              damage to the vehicle with that instance id -> { health } before
 --   rcon            { command, args }           any RCON-command (also the vanilla ones) -> { lines }
 --   chat            { message, player }         a chat-command, as the player with that id or (no player) as
 --                                               ChatCommands.CONSOLE with all permissions -> { lines }
@@ -39,6 +40,8 @@ DebugCommands = class('DebugCommands')
 
 ---@type DebugBridge
 local m_DebugBridge = require('Debug/DebugBridge')
+---@type Vehicles
+local m_Vehicles = require('Vehicles')
 ---@type Utilities
 local m_Utilities = require('__shared/Utilities')
 ---@type MapScanner
@@ -160,6 +163,7 @@ function DebugCommands:__init()
 	m_DebugBridge:RegisterCommand('walk_stop', self.WalkStop)
 	m_DebugBridge:RegisterCommand('tour', self.Tour)
 	m_DebugBridge:RegisterCommand('navzones_apply', self.NavZonesApply)
+	m_DebugBridge:RegisterCommand('vehicle_damage', self.VehicleDamage)
 	m_DebugBridge:RegisterCommand('rcon', self.Rcon)
 	m_DebugBridge:RegisterCommand('chat', self.Chat)
 	m_DebugBridge:RegisterCommand('tdm_bots', self.TdmBots)
@@ -176,6 +180,22 @@ function DebugCommands.AimProbe(p_Args)
 		g_AimProbe:SetEnabled(p_Args.on == true)
 	end
 	return { enabled = g_AimProbe.m_Enabled, report = g_AimProbe:GetReport() }
+end
+
+---Damage to a vehicle, to test fires, repairs and extinguishers.
+function DebugCommands.VehicleDamage(p_Args)
+	local s_Iterator = EntityManager:GetIterator('ServerVehicleEntity')
+	local s_Entity = s_Iterator:Next()
+	while s_Entity ~= nil do
+		if s_Entity.instanceId == tonumber(p_Args.id) then
+			local s_Vehicle = ControllableEntity(s_Entity)
+			local s_Health = PhysicsEntity(s_Vehicle).internalHealth
+			m_Vehicles:Damage(s_Vehicle, tonumber(p_Args.damage) or 0.0)
+			return { health = s_Health }
+		end
+		s_Entity = s_Iterator:Next()
+	end
+	error('no vehicle ' .. tostring(p_Args.id))
 end
 
 ---Profiles single functions from now on (printed with the round-stats), without loading the mod with the stats on.

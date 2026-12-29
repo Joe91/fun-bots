@@ -393,6 +393,8 @@ function VehicleMovement:_DetectObstacle(p_Bot, p_Vehicle, p_Distance, p_DeltaTi
 	return false
 end
 
+-- Attempts to get past an obstacle on the road (forwards, back) before the driver goes on over the mesh.
+local VEHICLE_OFF_ROAD_TRIES = 2
 -- Metres a vehicle has to be driven before an "exit" on its path counts.
 local VEHICLE_EXIT_MIN_DRIVE = 50.0
 
@@ -607,6 +609,13 @@ function VehicleMovement:UpdateNormalMovementVehicle(p_DeltaTime, p_Bot)
 						(p_Bot.m_ActiveSpeedValue ~= BotMoveSpeeds.Backwards and p_Bot._ObstacleSequenceTimer > 5.0) then
 						p_Bot._ObstacleSequenceTimer = 0
 						p_Bot._ObstacleRetryCounter = p_Bot._ObstacleRetryCounter + 1
+						-- Forwards and back didn't help: slid off the road mostly, down a bank, and straight to the waypoint
+						-- there is no way up. Over the mesh from here, if there is one.
+						if p_Bot._ObstacleRetryCounter == VEHICLE_OFF_ROAD_TRIES and p_Bot:_StartFreeDrive(s_VehiclePos, true) then
+							p_Bot._ObstacleRetryCounter = 0
+							p_Bot._LowSpeedTimer = 0.0
+							return
+						end
 					end
 
 					p_Bot._ObstacleSequenceTimer = p_Bot._ObstacleSequenceTimer + p_DeltaTime
@@ -908,7 +917,8 @@ end
 -- The points of the mesh are 10 m apart in all directions: over them the vehicle zigzags. Straight to a later one where
 -- nothing is in between (_StraightenDrive): looked for every DRIVE_CLEAR_INTERVAL seconds, at most DRIVE_CLEAR_RANGE m
 -- away. The ground every DRIVE_CLEAR_STEP m under the middle and DRIVE_CLEAR_SIDE m to both sides, steps up to
--- DRIVE_CLEAR_RISE m, nothing DRIVE_CLEAR_HEIGHT m above it, from DRIVE_CLEAR_START m in front (the vehicle itself).
+-- DRIVE_CLEAR_RISE m, nothing DRIVE_CLEAR_HEIGHT m above it, from DRIVE_CLEAR_START m in front (the vehicle itself), there
+-- at most DRIVE_CLEAR_START_RISE m higher or lower. Stuck on the way: from point to point for DRIVE_CLEAR_PAUSE seconds.
 local DRIVE_CLEAR_INTERVAL = 1.0
 local DRIVE_CLEAR_RANGE = 45.0
 local DRIVE_CLEAR_STEP = 1.5
@@ -916,6 +926,8 @@ local DRIVE_CLEAR_SIDE = 1.7
 local DRIVE_CLEAR_RISE = 0.6
 local DRIVE_CLEAR_HEIGHT = 0.9
 local DRIVE_CLEAR_START = 5.0
+local DRIVE_CLEAR_START_RISE = 1.5
+local DRIVE_CLEAR_PAUSE = 20.0
 
 ---@param p_X number
 ---@param p_Y number
@@ -950,7 +962,7 @@ local function _IsDriveClear(p_From, p_To)
 			local s_Way = math.min(s_Length, DRIVE_CLEAR_START + l_Index * DRIVE_CLEAR_STEP)
 			local s_PointX, s_PointZ = p_From.x + s_X * s_Way - s_Z * s_Aside, p_From.z + s_Z * s_Way + s_X * s_Aside
 			local s_Ground = _GroundAt(s_PointX, s_Last or (p_From.y + (p_To.y - p_From.y) * s_Way / s_Length), s_PointZ, s_NoWater)
-			if s_Ground == nil or (s_Last ~= nil and math.abs(s_Ground - s_Last) > DRIVE_CLEAR_RISE) then
+			if s_Ground == nil or math.abs(s_Ground - (s_Last or p_From.y)) > (s_Last ~= nil and DRIVE_CLEAR_RISE or DRIVE_CLEAR_START_RISE) then
 				return false
 			end
 			-- Water over the ground.
@@ -1000,6 +1012,7 @@ function VehicleMovement:_StraightenDrive(p_State, p_Position)
 		end
 		p_State.Progress = math.huge
 		p_State.StraightAhead = nil
+		p_State.Straight = true
 	else
 		p_State.StraightAhead = s_Ahead // 2
 	end
@@ -1089,6 +1102,7 @@ function VehicleMovement:_UpdateZoneMovementVehicle(p_DeltaTime, p_Bot)
 		s_State.Stuck = 0.0
 		s_State.Fails = 0
 		s_State.Reverses = 0
+		s_State.Straight = nil
 		return true
 	end
 
@@ -1106,6 +1120,15 @@ function VehicleMovement:_UpdateZoneMovementVehicle(p_DeltaTime, p_Bot)
 	if s_State.Stuck > VEHICLE_ZONE_STUCK_TIME then
 		s_State.Stuck = 0.0
 		s_State.Progress = math.huge
+		s_State.NextStraight = SharedUtils:GetTimeNS() / 1000000000 + DRIVE_CLEAR_PAUSE
+		if s_State.Straight then
+			-- Something on the straight way the rays missed: back onto the points of the mesh. It pushed on towards the same
+			-- point 40 m away until the crew gave up (half of the vehicles that got stuck on the mesh).
+			s_State.Straight = nil
+			p_Bot:_ZoneDriveOnFrom(s_Position)
+			s_State.Reverse = VEHICLE_ZONE_REVERSE_TIME
+			return true
+		end
 		s_State.Reverses = s_State.Reverses + 1
 		if s_State.Reverses >= VEHICLE_ZONE_REVERSES then
 			s_State.Reverses = 0

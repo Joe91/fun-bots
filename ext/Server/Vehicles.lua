@@ -73,6 +73,19 @@ function Vehicles:GetVehicle(p_Player)
 	return VehicleData[s_VehicleName]
 end
 
+---Damage to a vehicle as from a hit (its internalHealth can only be read, the game takes no other value).
+---@param p_Entity ControllableEntity
+---@param p_Damage number
+function Vehicles:Damage(p_Entity, p_Damage)
+	local s_Info = DamageInfo()
+	s_Info.position = p_Entity.transform.trans:Clone()
+	s_Info.origin = p_Entity.transform.trans:Clone()
+	s_Info.direction = Vec3(0.0, -1.0, 0.0)
+	s_Info.damage = p_Damage
+	s_Info.shouldForceDamage = true
+	PhysicsEntity(p_Entity):ApplyDamage(s_Info)
+end
+
 ---@param p_Entity ControllableEntity | Entity
 function Vehicles:GetVehicleByEntity(p_Entity)
 	local s_VehicleName = nil
