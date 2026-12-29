@@ -464,6 +464,7 @@ zone it walks in, `@mesh` outside of the zones) and `zoneExit` on its way out.
   get into at most 8 s per target (a vehicle that drives on, a launcher on a ledge it can't get to), then it uses no
   C4 for 20 s (`StateAttacking`). An aim that can't
   be solved (NaN) keeps the view (`Bot:UpdateYaw`): the bot spun around its axis without end.
+- Event `missile`: a homing missile at a vehicle of a bot, `delay` until its flares.
 - **MCOMs behind walls**: without a point of the mesh in sight of the MCOM the closest ones are taken (up to 25 m),
   the bots shoot their way through what can be shot away (Subway MCOM 7). Only points on the floor of the MCOM (at
   most 2 m above its interaction point, 2.5 m below): from a floor or rubble above it the bots interacted in vain

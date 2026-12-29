@@ -59,6 +59,7 @@ local TRAFFIC_OWN_SLOW = 3.0       -- Metres per second: slower, the driver only
 ---@field VelocityZ number
 ---@field Speed number
 ---@field Driven boolean
+---@field Bike boolean
 
 ---@type TrafficVehicle[]
 local m_Traffic = {}
@@ -67,6 +68,9 @@ local m_TrafficTime = -math.huge
 ---@type table<integer, boolean>
 local m_TrafficGround = {}
 local m_TrafficGroundCount = 0
+-- instanceId -> a bike, light enough to be pushed out of the way.
+---@type table<integer, boolean>
+local m_TrafficBike = {}
 
 -- A point closer than this counts as reached also if the way to the next one cuts the corner (_CutsCorner).
 local VEHICLE_CUT_FREE = 3.0
@@ -89,6 +93,15 @@ local BEND_SPACING = 5.0
 -- Turn (radians) from the heading to the first point that counts.
 local BEND_HEADING = 0.35
 
+-- A tracked vehicle this far (radians) off its direction stops and turns on the spot until only PIVOT_END are left: at half
+-- throttle it took 20 m to turn round, off the road and down the slope (XP3_Alborz). If it doesn't turn by PIVOT_STEP
+-- within PIVOT_TIME seconds, something is in the way: on with the throttle for PIVOT_PAUSE seconds.
+local PIVOT_START = 1.0
+local PIVOT_END = 0.4
+local PIVOT_STEP = 0.1
+local PIVOT_TIME = 1.5
+local PIVOT_PAUSE = 6.0
+
 function VehicleMovement:__init()
 	-- Nothing to do.
 end
@@ -103,6 +116,7 @@ function VehicleMovement:_GetTraffic()
 	m_TrafficTime = s_Now
 	if m_TrafficGroundCount > 1000 then
 		m_TrafficGround = {}
+		m_TrafficBike = {}
 		m_TrafficGroundCount = 0
 	end
 	local s_List = {}
@@ -120,6 +134,7 @@ function VehicleMovement:_GetTraffic()
 				and not m_Vehicles:IsVehicleType(s_Data, VehicleTypes.MavBot)
 				and not m_Vehicles:IsVehicleType(s_Data, VehicleTypes.Gadgets)
 			m_TrafficGround[s_Id] = s_Ground
+			m_TrafficBike[s_Id] = s_Ground and s_Data.Bike == true
 			m_TrafficGroundCount = m_TrafficGroundCount + 1
 		end
 		if s_Ground then
@@ -134,6 +149,7 @@ function VehicleMovement:_GetTraffic()
 				VelocityZ = s_Velocity.z,
 				Speed = math.sqrt(s_Velocity.x * s_Velocity.x + s_Velocity.z * s_Velocity.z),
 				Driven = s_Vehicle:GetPlayerInEntry(0) ~= nil,
+				Bike = m_TrafficBike[s_Id] == true,
 			}
 		end
 		s_Entity = s_Iterator:Next()
@@ -193,9 +209,11 @@ function VehicleMovement:UpdateTraffic(p_DeltaTime, p_Bot)
 	-- The one it drives round: how far ahead it still is.
 	local s_DetourAlong = nil
 	local s_Traffic = self:_GetTraffic()
+	local s_OnBike = p_Bot.m_ActiveVehicle.Bike == true
 	for l_Index = 1, #s_Traffic do
 		local l_Other = s_Traffic[l_Index]
-		if l_Other.Id ~= s_Id and math.abs(l_Other.Y - s_Position.y) < TRAFFIC_HEIGHT then
+		-- An empty bike: everything bigger pushes it aside. Tanks steered round one at a flag until the crew got out (XP5_002).
+		if l_Other.Id ~= s_Id and (l_Other.Driven or not l_Other.Bike or s_OnBike) and math.abs(l_Other.Y - s_Position.y) < TRAFFIC_HEIGHT then
 			local s_DeltaX = l_Other.X - s_Position.x
 			local s_DeltaZ = l_Other.Z - s_Position.z
 			local s_Along = s_DeltaX * s_ForwardX + s_DeltaZ * s_ForwardZ
@@ -389,6 +407,44 @@ function VehicleMovement:_HoldVehicle(p_Bot)
 		p_Bot:_SetInput(s_Speed > 0.0 and EntryInputActionEnum.EIABrake or EntryInputActionEnum.EIAThrottle,
 			math.min(1.0, VEHICLE_HOLD_MIN + math.abs(s_Speed) * VEHICLE_HOLD_FACTOR))
 	end
+end
+
+---Whether the driver stops to turn on the spot, and holds the vehicle meanwhile.
+---@param p_Bot Bot
+---@return boolean
+function VehicleMovement:_TurnsOnTheSpot(p_Bot)
+	local s_Pivot = p_Bot._Pivot
+	local s_Off = p_Bot._DrivingTurn
+	if p_Bot.m_ActiveVehicle == nil or not p_Bot.m_ActiveVehicle.Tracked or p_Bot._ObstacleSequenceTimer ~= 0
+		or s_Off < (s_Pivot ~= nil and s_Pivot.Until == nil and PIVOT_END or PIVOT_START) then
+		if s_Pivot ~= nil and s_Pivot.Until == nil then
+			p_Bot._Pivot = nil
+		end
+		return false
+	end
+	local s_Now = SharedUtils:GetTime()
+	if s_Pivot ~= nil and s_Pivot.Until ~= nil then
+		if s_Now < s_Pivot.Until then
+			return false
+		end
+		s_Pivot = nil
+	end
+	if s_Pivot == nil then
+		s_Pivot = { Off = s_Off, Time = s_Now, Until = nil }
+		p_Bot._Pivot = s_Pivot
+	elseif math.abs(s_Pivot.Off - s_Off) > PIVOT_STEP then
+		s_Pivot.Off, s_Pivot.Time = s_Off, s_Now
+	elseif s_Now - s_Pivot.Time > PIVOT_TIME then
+		s_Pivot.Until = s_Now + PIVOT_PAUSE
+		return false
+	end
+	-- Not stuck meanwhile.
+	p_Bot._LowSpeedTimer = 0.0
+	if p_Bot.m_Zone ~= nil and p_Bot.m_Zone.Vehicle then
+		p_Bot.m_Zone.Stuck = 0.0
+	end
+	self:_HoldVehicle(p_Bot)
+	return true
 end
 
 ---Detects a standing ground vehicle. A short standstill (starting, turning on the spot) is no obstacle.
@@ -955,7 +1011,7 @@ local VEHICLE_TURN_STEP = 6
 
 -- It turns where there is room for it, looked for this many waypoints ahead, for at most TURN_TRIES waypoints: MP_013, in a gap
 -- between rocks 5 m wide, it got stuck there across the road. TURN_ROOM m free to the front and the sides, and TURN_SIDE m to
--- one side for all but tanks, which turn on the spot: the ground every TURN_STEP m with steps up to TURN_RISE m, and nothing
+-- one side for all without tracks, those turn on the spot: the ground every TURN_STEP m with steps up to TURN_RISE m, and nothing
 -- TURN_HEIGHT m above it.
 local TURN_AHEAD = 2
 local TURN_TRIES = 12
@@ -1062,7 +1118,7 @@ function VehicleMovement:_TurnToObjective(p_Bot, p_Point)
 		local s_Step = p_Bot._InvertPathDirection and -1 or 1
 		local s_Ahead = s_Points[p_Point.PointIndex + TURN_AHEAD * s_Step]
 		if s_Ahead ~= nil then
-			if _HasRoomToTurn(p_Point.Position, s_Ahead.Position, p_Bot.m_ActiveVehicle.Type == VehicleTypes.Tank) then
+			if _HasRoomToTurn(p_Point.Position, s_Ahead.Position, p_Bot.m_ActiveVehicle.Tracked == true) then
 				-- A point counts as reached some metres before it: at the next one the vehicle is there.
 				s_Plan.PointIndex = (s_Points[s_Ahead.PointIndex + s_Step] or s_Ahead).PointIndex
 			end
@@ -1357,7 +1413,7 @@ function VehicleMovement:UpdateStartVehicle(p_Bot)
 			s_Start.Done = true
 			return
 		end
-		local s_OnTheSpot = m_Vehicles:IsVehicleType(p_Bot.m_ActiveVehicle, VehicleTypes.Tank)
+		local s_OnTheSpot = p_Bot.m_ActiveVehicle.Tracked == true
 		local s_Points, s_First = self:_StartPoints(p_Bot)
 		if s_Points == nil or s_Points[s_First] == nil then
 			s_Start.Done = true
@@ -1630,6 +1686,8 @@ function VehicleMovement:UpdateSpeedOfMovementVehicle(p_DeltaTime, p_Bot, p_Atta
 		-- Movent speed.
 		if p_Bot.m_ActiveSpeedValue == BotMoveSpeeds.Backwards then
 			p_Bot:_SetInput(EntryInputActionEnum.EIABrake, -s_SpeedVal)
+		elseif p_Bot.m_ActiveSpeedValue ~= BotMoveSpeeds.NoMovement and self:_TurnsOnTheSpot(p_Bot) then
+			return
 		elseif p_Bot.m_ActiveSpeedValue ~= BotMoveSpeeds.NoMovement then
 			-- Too fast for a bend: off the throttle, or on the brake.
 			local s_Vehicle = p_Bot._BendLimit ~= nil and p_Bot.m_Player.controlledControllable or nil
@@ -1887,6 +1945,7 @@ function VehicleMovement:UpdateYawVehicle(p_Bot, p_Attacking, p_IsStationary, p_
 
 	if not p_Attacking then
 		if s_EntryId == 0 and not p_IsStationary then -- Driver.
+			p_Bot._DrivingTurn = s_AbsDeltaYaw
 			local s_Output = self:_Steer(p_Bot, s_DeltaYaw, s_Vehicle, p_DeltaTime)
 
 			if p_Bot.m_ActiveSpeedValue == BotMoveSpeeds.Backwards then
@@ -1928,6 +1987,11 @@ function VehicleMovement:UpdateYawVehicle(p_Bot, p_Attacking, p_IsStationary, p_
 			elseif s_DeltaYawDriving < -(math.pi + 0.2) then
 				s_DeltaYawDriving = s_DeltaYawDriving + 2 * math.pi
 			end
+
+			-- Slower in a turn: that is about the hull, not the gun. A T-90A shot and turned round at full throttle, 8 m off the
+			-- road and down the slope (XP3_Alborz).
+			p_Bot._DrivingTurn = math.abs(s_DeltaYawDriving)
+			p_Bot._FullVehicleSteering = p_Bot._DrivingTurn >= s_TargetRangeForShooting
 
 			local s_OutputDriving = self:_Steer(p_Bot, s_DeltaYawDriving, s_Vehicle, p_DeltaTime)
 

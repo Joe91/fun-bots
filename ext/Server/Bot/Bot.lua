@@ -296,6 +296,11 @@ function Bot:__init(p_Player)
 	self._TrafficBraking = false
 	---@type table|nil where the driver turns round (VehicleMovement:_TurnToObjective)
 	self._TurnPlan = nil
+	-- Radians between the heading of the vehicle and where the driver wants to go, and the turn on the spot it makes
+	-- (VehicleMovement:_TurnsOnTheSpot).
+	self._DrivingTurn = 0.0
+	---@type table|nil
+	self._Pivot = nil
 	---@type number|nil speed the bends ahead allow (VehicleMovement:_BendSpeed)
 	self._BendLimit = nil
 	---@type table|nil the points ahead on its route (VehicleMovement:_RouteAhead)

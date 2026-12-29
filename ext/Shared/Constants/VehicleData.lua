@@ -22,6 +22,8 @@
 ---@field Type VehicleTypes|integer
 ---@field Terrain VehicleTerrains|integer
 ---@field Climb number|nil Steepest slope it drives up off the roads (metres up per metre, over 10 m). Above it, one in ten to a third didn't get up within 15 seconds (476 rounds). Nil: any slope of the mesh.
+---@field Tracked boolean|nil Turns on the spot as fast as on the move (VehicleMovement:_TurnsOnTheSpot).
+---@field Bike boolean|nil Light enough for all others to push out of the way (VehicleMovement:UpdateTraffic).
 ---@field SwingsWhenSteering boolean|nil Goes on turning by itself: its steering is damped (VehicleMovement:_Steer).
 ---@field Parts table<integer, integer|nil> Part that follows the gun. -1 = no aimable weapon (bots don't attack), -2 = aimed with the whole vehicle.
 ---@field Speed integer[]
@@ -41,6 +43,7 @@ VehicleData = {
 		Name = "[M1 ABRAMS]",
 		Type = VehicleTypes.Tank,
 		Terrain = VehicleTerrains.Land,
+		Tracked = true,
 		Climb = 0.33,
 		Parts = { { 13, 13 }, 12, -1 },
 		Speed = { { 200, 610 }, 600, 350 },
@@ -52,6 +55,7 @@ VehicleData = {
 		Name = "[M1 ABRAMS]",
 		Type = VehicleTypes.Tank,
 		Terrain = VehicleTerrains.Land,
+		Tracked = true,
 		Climb = 0.33,
 		Parts = { { 13, 13 }, 12, -1 },
 		Speed = { { 200, 610 }, 600, 350 },
@@ -63,6 +67,7 @@ VehicleData = {
 		Name = "[M1 ABRAMS]",
 		Type = VehicleTypes.Tank,
 		Terrain = VehicleTerrains.Land,
+		Tracked = true,
 		Climb = 0.33,
 		Parts = { { 13, 13 }, 12, -1 },
 		Speed = { { 200, 610 }, 600, 350 },
@@ -74,6 +79,7 @@ VehicleData = {
 		Name = "[M1 ABRAMS]",
 		Type = VehicleTypes.Tank,
 		Terrain = VehicleTerrains.Land,
+		Tracked = true,
 		Climb = 0.33,
 		Parts = { { 13, 13 }, 12, -1 },
 		Speed = { { 200, 610 }, 600, 350 },
@@ -85,6 +91,7 @@ VehicleData = {
 		Name = "[T-90A]",
 		Type = VehicleTypes.Tank,
 		Terrain = VehicleTerrains.Land,
+		Tracked = true,
 		Climb = 0.25,
 		Parts = { { 9, 9 }, 41, -1 },
 		Speed = { { 200, 610 }, 600, 350 },
@@ -96,6 +103,7 @@ VehicleData = {
 		Name = "[T-90A]",
 		Type = VehicleTypes.Tank,
 		Terrain = VehicleTerrains.Land,
+		Tracked = true,
 		Climb = 0.25,
 		Parts = { { 9, 9 }, 41, -1 },
 		Speed = { { 200, 610 }, 600, 350 },
@@ -107,6 +115,7 @@ VehicleData = {
 		Name = "[T-90A]",
 		Type = VehicleTypes.Tank,
 		Terrain = VehicleTerrains.Land,
+		Tracked = true,
 		Climb = 0.25,
 		Parts = { { 9, 9 }, 41, -1 },
 		Speed = { { 200, 610 }, 600, 350 },
@@ -160,6 +169,7 @@ VehicleData = {
 		Name = "[BMP-2M]",
 		Type = VehicleTypes.IFV,
 		Terrain = VehicleTerrains.Amphibious,
+		Tracked = true,
 		Climb = 0.25,
 		Parts = { { 37, 6 }, 49, -1, -1, -1, -1 },
 		Speed = { { 200, 20 }, 610, 350, 350, 350, 350 },
@@ -171,6 +181,7 @@ VehicleData = {
 		Name = "[BMP-2M]",
 		Type = VehicleTypes.IFV,
 		Terrain = VehicleTerrains.Amphibious,
+		Tracked = true,
 		Climb = 0.25,
 		Parts = { { 37, 6 }, 49, -1, -1, -1, -1 },
 		Speed = { { 200, 20 }, 610, 350, 350, 350, 350 },
@@ -182,6 +193,7 @@ VehicleData = {
 		Name = "[SPRUT-SD]",
 		Type = VehicleTypes.Tank,
 		Terrain = VehicleTerrains.Land,
+		Tracked = true,
 		Parts = { { 16, 16 }, -1, -1, -1, -1 },
 		Speed = { { 200, 610 }, 350, 350, 350, 350 },
 		Drop = { { 4.9, 9.81 }, 9.81, 9.81, 9.81, 9.81 },
@@ -222,6 +234,7 @@ VehicleData = {
 		Name = "[9K22 TUNGUSKA-M]",
 		Type = VehicleTypes.AntiAir,
 		Terrain = VehicleTerrains.Land,
+		Tracked = true,
 		Climb = 0.25,
 		Parts = { 35 },
 		Speed = { 900 },
@@ -232,6 +245,7 @@ VehicleData = {
 		Name = "[9K22 TUNGUSKA-M]",
 		Type = VehicleTypes.AntiAir,
 		Terrain = VehicleTerrains.Land,
+		Tracked = true,
 		Climb = 0.25,
 		Parts = { 35 },
 		Speed = { 900 },
@@ -264,6 +278,7 @@ VehicleData = {
 		Name = "[AAV-7A1 AMTRAC]",
 		Type = VehicleTypes.AMTRAC,
 		Terrain = VehicleTerrains.Amphibious,
+		Tracked = true,
 		Parts = { -1, 23, -1, -1, -1, -1 },
 		Speed = { 600, 80, 600, 600, 600, 600 },
 		Drop = { 9.81, 7.0, 9.81, 9.81, 9.81, 9.81 },
@@ -588,8 +603,8 @@ VehicleData = {
 	["TechnicalTruck_Restricted"] = { Name = "[TECHNICAL TRUCK]", Type = VehicleTypes.NoArmorVehicle, Terrain = VehicleTerrains.Land, Parts = {} },
 
 	["Villa_SUV"] = { Name = "[SUV]", Type = VehicleTypes.NoArmorVehicle, Terrain = VehicleTerrains.Land, Parts = {} },
-	["QuadBike"] = { Name = "[QUAD BIKE]", Type = VehicleTypes.NoArmorVehicle, Terrain = VehicleTerrains.Land, Parts = {} },
-	["KLR650"] = { Name = "[DIRTBIKE]", Type = VehicleTypes.NoArmorVehicle, Terrain = VehicleTerrains.Land, Parts = {} },
+	["QuadBike"] = { Name = "[QUAD BIKE]", Type = VehicleTypes.NoArmorVehicle, Terrain = VehicleTerrains.Land, Parts = {}, Bike = true },
+	["KLR650"] = { Name = "[DIRTBIKE]", Type = VehicleTypes.NoArmorVehicle, Terrain = VehicleTerrains.Land, Parts = {}, Bike = true },
 	["SkidLoader"] = { Name = "[SKID LOADER]", Type = VehicleTypes.NoArmorVehicle, Terrain = VehicleTerrains.Land, Parts = {}, SwingsWhenSteering = true },
 
 	["C130"] = {

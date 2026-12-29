@@ -167,6 +167,10 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
       rounds, `climb2.py`): they keep to the road there, as the M1 Abrams above 0.33 (`Climb` in VehicleData.lua)
 - [x] BMP-2M, LAV-25, AAV and Vodnik never turned round at their objective but drove on to the end of the road, and never left the
       road: left out as amphibious vehicles
+- [x] Tanks took 20 m to turn round, also at full throttle while they shot, off the road and down the slope: tracked vehicles
+      turn on the spot (M1 Abrams 9 to 15 m, BMP-2M 10 to 13 m before 34)
+- [x] Tanks steered round empty dirt bikes, for half a minute at a flag: a quarter of all detours, 7 of 10 vehicles that got
+      stuck at one. They push them aside
 - [ ] Places where vehicles still get stuck (`spots.py`, how they pass there: `gate.py`, `cleanline.py`, only on this computer):
       XP3_Alborz (635, 428, 339), (511, 438, 243), (660, 522, 5), XP5_002 (-2053, 49, -75), (-1886, 50, 172)
 - [x] Fire extinguisher for the tank destroyers (half of the crews, they had no smoke): 25 % of the health back, 18 of 31 saved
