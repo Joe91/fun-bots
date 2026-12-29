@@ -85,7 +85,9 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
       times in 173 (three rounds each). They reached the objective less often, 28 trips per 100 minutes against 38
 - [x] The same for XP4_FD and XP4_Parl, dropped: 16 times stuck in 80 minutes. Cracks 2 m deep run beside the drivable ground, the
       vehicles slide in and don't get out. The scans are in `census/vehicles/rejected` (only on this computer)
-- [ ] The same for XP3_Alborz, XP3_Desert and XP3_Valley: scans running (12-29). XP4_Quake's gives no mesh
+- [x] The same for XP3_Valley: free drivers stuck 6 times in 192 minutes, on the roads 3 times in 174, 21 against 22 trips per 100
+      minutes reach the objective (four rounds)
+- [ ] The same for XP3_Alborz and XP3_Desert: scans running (12-29). XP4_Quake's gives no mesh
 - [x] Crews that give up left an undamaged vehicle in the middle of the road for minutes, one in five had the next driver stuck
       beside it. It burns down after 15 seconds now: 11 left in eight rounds, all gone after 9 to 36 seconds, nobody stuck there
 - [x] What the drivers did before they got stuck (162 times): half pushed on straight to a point far away, a quarter were tanks
@@ -106,8 +108,13 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
       never reached. At full throttle against an obstacle a point six times as far away counted as reached, and after a turn
       onto another road they drove too far they went through its points one by one. Eight levels, one round each: 151 instead
       of 125 trips reach the objective, stuck 18 instead of 20 times
-- [ ] Long links: 76 links between roads are longer than 25 m (up to 93 m, XP5_002), the driver heads straight for the other end.
-      `census autoroads` drives a road for them (not in Tank Superiority) and leaves out the ones the roads lead around
+- [x] Long links: 76 links between roads were longer than 25 m (up to 93 m, XP5_002), the driver headed straight for the other end.
+      `census autoroads` leaves out the ones the roads lead around, bots drove a road for the others (14 levels). Not in Tank
+      Superiority
+- [ ] MP_003 Rush: the link 3:8 to 14:3 stays, no vehicle got through beside it
+- [ ] Places where vehicles still get stuck in most rounds (`spots.py`, how they pass there: `gate.py`, `cleanline.py`, only on this
+      computer): XP1_003 (278, 91, -150) the skid loader each time, MP_013 (35, 215, 473) a gap 5 m wide between rocks, mostly
+      the T-90, MP_012 (261, 119, 6), XP3_Alborz Tank Superiority (128, 588, -54), XP5_002 (-1860, 51, 166) and (-1763, 56, 152)
 - [x] Fire extinguisher for the tank destroyers (half of the crews, they had no smoke): 25 % of the health back, 18 of 31 saved
       against 12 of 23. No effect in main battle tanks, AA and attack helicopters; the scouts keep their flares
 
