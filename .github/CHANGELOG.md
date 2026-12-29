@@ -71,7 +71,8 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
   keep away from edges, walls and ditches where there is room on the other side
 * **Vehicles leave the roads**: on every second trip the driver goes over open ground to its objective, each on its own way,
   where the navigation mesh leads there: Conquest Large on MP_001, MP_003, MP_007, MP_011, MP_012, MP_013, MP_017, MP_018,
-  XP1_002, XP3_Alborz, XP3_Desert, XP3_Shield, XP3_Valley and XP5_001 - XP5_004
+  XP1_002, XP3_Alborz, XP3_Desert, XP3_Shield, XP3_Valley and XP5_001 - XP5_004, all Conquest Assault modes on XP1_003 and
+  XP1_004
 * Vehicles that stood behind a wall, rubble or a ditch at their spawn have a road to get out (9 levels)
 * Roads that met only across open ground (up to 90 m) are connected by real ones on 14 levels, each driven by bots before
 * **Vehicles get stuck half as often**: a driver that doesn't get on goes around over the mesh instead of pushing on forwards
@@ -84,6 +85,10 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
   and vehicles find the road beside their spawn (XP3_Alborz, Tank Superiority: a tank got stuck at the RU base in most rounds)
 * A vehicle the bots gave up burns down after 15 seconds (not next to a real player), instead of blocking the road for minutes.
   A new one spawns at the base
+* Vehicles that drive up and down at their objective no longer count as stuck: they were left and burnt down there
+* Drivers brake before they turn onto another road: they shot past the junctions and got stuck behind what stands there
+* XP1_004, Conquest Assault Small: the amphibious vehicle finds its way out of the lake
+* The skid loader drives straight instead of swinging from side to side, twice as fast
 * Half of the crews of tank destroyers have a fire extinguisher and use it when the vehicle burns (a quarter of the
   health back)
 * Boats: crews get out at the beach and leave the boat there, nobody climbs back into a landed one (MP_017: also from the

@@ -21,6 +21,7 @@
 ---@field Name string
 ---@field Type VehicleTypes|integer
 ---@field Terrain VehicleTerrains|integer
+---@field SwingsWhenSteering boolean|nil Goes on turning by itself: its steering is damped (VehicleMovement:_Steer).
 ---@field Parts table<integer, integer|nil> Part that follows the gun. -1 = no aimable weapon (bots don't attack), -2 = aimed with the whole vehicle.
 ---@field Speed integer[]
 ---@field Drop number[]
@@ -575,7 +576,7 @@ VehicleData = {
 	["Villa_SUV"] = { Name = "[SUV]", Type = VehicleTypes.NoArmorVehicle, Terrain = VehicleTerrains.Land, Parts = {} },
 	["QuadBike"] = { Name = "[QUAD BIKE]", Type = VehicleTypes.NoArmorVehicle, Terrain = VehicleTerrains.Land, Parts = {} },
 	["KLR650"] = { Name = "[DIRTBIKE]", Type = VehicleTypes.NoArmorVehicle, Terrain = VehicleTerrains.Land, Parts = {} },
-	["SkidLoader"] = { Name = "[SKID LOADER]", Type = VehicleTypes.NoArmorVehicle, Terrain = VehicleTerrains.Land, Parts = {} },
+	["SkidLoader"] = { Name = "[SKID LOADER]", Type = VehicleTypes.NoArmorVehicle, Terrain = VehicleTerrains.Land, Parts = {}, SwingsWhenSteering = true },
 
 	["C130"] = {
 		Name = "[UNARMED_GUNSHIP]",

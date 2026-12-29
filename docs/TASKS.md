@@ -89,8 +89,21 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
       minutes reach the objective (four rounds)
 - [x] The same for XP3_Alborz and XP3_Desert: free drivers stuck 2 times in 174 minutes, on the roads once in 180, 22 against 18 trips
       per 100 minutes reach the objective (two rounds each). XP4_Quake's scan gives no mesh
-- [ ] The same for XP1_003 and XP1_004, the two maps where vehicles get stuck most, 15 to 30 times per 100 minutes (3 to 4 on the
-      others): scans running (12-29)
+- [x] The same for XP1_003 and XP1_004, the two maps where vehicles got stuck most, 10 to 25 times per 100 minutes: now 4 times
+      (nine rounds). Free drivers stuck 12 times in 222 minutes, on the roads 13 times in 290, 33 against 22 trips per 100
+      minutes reach the objective. The small layouts use the scan of the large one
+- [x] The skid loader swung from side to side while it steered (1.6 m/s): damped now, 3.3 m/s, stuck 3 times in 38 minutes
+      instead of 33 times in 51
+- [x] A fifth of the "stuck" vehicles (62 of 275) were at their objective and drove up and down there; they were left and burnt
+      down. The clock starts again there now, and who is there leaves the vehicle for the next one. Eight maps: 9 instead of
+      15 stuck, 152 against 146 trips reach the objective
+- [x] Junctions: drivers braked for the bends of their own road only and came to the next one with 9 m/s (up to 22), past it and
+      behind the obstacle there. They look ahead along their route now: 5 m/s at sharp turns, 9 instead of 12 to 22 % end up more
+      than 8 m off the road. And a point beside the vehicle only counts as reached once it is past it. Eight maps: as many
+      trips and stuck vehicles as before
+- [x] XP1_004 Conquest Assault Small: the AAV went for the start of a new road behind a wall. It has its own road now, recorded
+      from a good drive through the lake (4 of 4 get to flag C). Stuck 5 instead of 25 times per 100 minutes there, all changes
+      together
 - [x] Crews that give up left an undamaged vehicle in the middle of the road for minutes, one in five had the next driver stuck
       beside it. It burns down after 15 seconds now: 11 left in eight rounds, all gone after 9 to 36 seconds, nobody stuck there
 - [x] What the drivers did before they got stuck (162 times): half pushed on straight to a point far away, a quarter were tanks
@@ -123,7 +136,7 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
       point of the road, on MP_013 always in a gap 5 m wide. They look for room first now. Eight maps, one round each: stuck
       after a turn 2 instead of 5 times, but 15 against 16 in all, as many trips reach the objective
 - [ ] Places where vehicles still get stuck in most rounds (`spots.py`, how they pass there: `gate.py`, `cleanline.py`, only on this
-      computer): MP_012 (261, 119, 6), XP3_Alborz Tank Superiority (128, 588, -54), XP5_002 (-1860, 51, 166) and (-1763, 56, 152)
+      computer): MP_012 (261, 119, 6), XP5_002 (-1860, 51, 166) and (-1763, 56, 152)
 - [x] Fire extinguisher for the tank destroyers (half of the crews, they had no smoke): 25 % of the health back, 18 of 31 saved
       against 12 of 23. No effect in main battle tanks, AA and attack helicopters; the scouts keep their flares
 

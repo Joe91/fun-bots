@@ -1739,6 +1739,11 @@ local VEHICLE_FLIPPED_TIME = 5.0
 -- A driver that doesn't get this many metres closer to its objective in VEHICLE_GOAL_TIME seconds is stuck as well.
 local VEHICLE_GOAL_PROGRESS = 10.0
 local VEHICLE_GOAL_TIME = 90.0
+-- It was this close to its objective (metres): there, not stuck. The crew gets out, the vehicle stays for the next one, who
+-- gets in after LEFT_VEHICLE_TIME seconds at the earliest. A buggy that drove up and down at its flag counted as stuck
+-- before and was burnt down (XP1_004).
+local VEHICLE_ARRIVED = 60.0
+local LEFT_VEHICLE_TIME = 60.0
 -- The driver of a ground vehicle stands still to shoot: the time in a fight counts this much (a quarter of the vehicles that
 -- "got stuck" were tanks in the middle of a fight, their crews got out).
 local VEHICLE_FIGHT_FACTOR = 0.25
@@ -1815,6 +1820,8 @@ function GameDirector:_CheckVehicleProgress(p_Bot)
 		if s_Target == nil or s_Target.team ~= p_Bot.m_Player.teamId or p_Bot.m_ActiveVehicle == nil
 			or not m_Vehicles:IsVehicleType(p_Bot.m_ActiveVehicle, VehicleTypes.NoArmorVehicle) then
 			p_Bot._VehicleAnchor = nil
+			-- Drives up and down there: from now on again.
+			p_Bot._VehicleGoal = nil
 			return
 		end
 	end
@@ -1851,6 +1858,9 @@ function GameDirector:_CheckVehicleProgress(p_Bot)
 			return
 		end
 	end
+	local s_Arrived = s_Driver and not s_Flipped and p_Bot._VehicleGoal ~= nil and p_Bot._VehicleGoal == s_Objective
+		and p_Bot._VehicleGoalBest <= VEHICLE_ARRIVED
+		and (s_Wandering or self:_GetDistanceFromObjective(s_Objective, s_Position) < s_Registry.OBJECTIVE_PROGRESS_NEAR)
 	p_Bot._VehicleGoal = nil
 	p_Bot._VehicleAnchor = nil
 	if s_Passenger then
@@ -1865,13 +1875,14 @@ function GameDirector:_CheckVehicleProgress(p_Bot)
 		p_Bot:ExitVehicle()
 		return
 	end
-	self:VehicleStuck(p_Bot, 'progress')
+	self:VehicleStuck(p_Bot, 'progress', s_Arrived)
 end
 
 ---The vehicle of the bot (its driver) is stuck: all bots get out, and none gets in again for a while (IsStuckVehicle).
 ---@param p_Bot Bot
 ---@param p_Source string what found it (debug-bridge): "progress" (_CheckVehicleProgress), "obstacle" (VehicleMovement)
-function GameDirector:VehicleStuck(p_Bot, p_Source)
+---@param p_Arrived boolean|nil not stuck, at its objective: the vehicle is left there
+function GameDirector:VehicleStuck(p_Bot, p_Source, p_Arrived)
 	local s_Vehicle = p_Bot.m_Player.controlledControllable
 	if s_Vehicle == nil then
 		p_Bot:ExitVehicle()
@@ -1884,15 +1895,16 @@ function GameDirector:VehicleStuck(p_Bot, p_Source)
 		p_Bot:ExitVehicle()
 		return
 	end
-	m_Logger:Write("vehicle of " .. p_Bot.m_Player.name .. " stuck, everybody out")
+	m_Logger:Write("vehicle of " .. p_Bot.m_Player.name .. (p_Arrived and " is there" or " stuck") .. ", everybody out")
 	if m_DebugBridge.m_Enabled then
-		m_DebugBridge:Event('vehicle_stuck', { bot = p_Bot.m_Player.name, source = p_Source,
+		m_DebugBridge:Event(p_Arrived and 'vehicle_arrived' or 'vehicle_stuck', { bot = p_Bot.m_Player.name, source = p_Source,
 			vehicle = p_Bot.m_ActiveVehicle ~= nil and p_Bot.m_ActiveVehicle.Name or nil,
 			pos = { s_Position.x, s_Position.y, s_Position.z } })
 	end
 	local s_Id = s_Vehicle.instanceId
 	-- Not the next bot into it right away (XP5_003: dirt bikes left at A got stuck there with one bot after the other).
-	self.m_StuckVehicles['vehicle ' .. tostring(s_Id)] = { Position = s_Position:Clone(), Time = SharedUtils:GetTime() }
+	self.m_StuckVehicles['vehicle ' .. tostring(s_Id)] = { Position = s_Position:Clone(), Time = SharedUtils:GetTime(),
+		Arrived = p_Arrived == true }
 	local s_Bots = g_BotManager:GetBots()
 	for l_Index = 1, #s_Bots do
 		local l_Bot = s_Bots[l_Index]
@@ -4248,7 +4260,7 @@ function GameDirector:_IsStuckVehicle(p_Name, p_Position)
 	if s_Stuck == nil then
 		return false
 	end
-	if SharedUtils:GetTime() - s_Stuck.Time > STUCK_VEHICLE_TIME or s_Stuck.Position:Distance(p_Position) > STUCK_VEHICLE_MOVED then
+	if SharedUtils:GetTime() - s_Stuck.Time > (s_Stuck.Arrived and LEFT_VEHICLE_TIME or STUCK_VEHICLE_TIME) or s_Stuck.Position:Distance(p_Position) > STUCK_VEHICLE_MOVED then
 		self.m_StuckVehicles[p_Name] = nil
 		return false
 	end
@@ -4265,6 +4277,9 @@ function GameDirector:_BurnStuckVehicle(p_Entity, p_Name)
 		return
 	end
 	local s_Stuck = self.m_StuckVehicles[p_Name]
+	if s_Stuck.Arrived then
+		return
+	end
 	local s_Now = SharedUtils:GetTime()
 	for l_Seat = 0, p_Entity.entryCount - 1 do
 		if p_Entity:GetPlayerInEntry(l_Seat) ~= nil then

@@ -272,6 +272,7 @@ function Bot:ResetSpawnVars()
 	self._TrafficBraking = false
 	self._TurnPlan = nil
 	self._BendLimit = nil
+	self._RouteAhead = nil
 	self._TrafficState = nil
 	self._VehicleGoalBest = 0.0
 	self._VehicleGoalTime = 0.0
@@ -325,6 +326,7 @@ function Bot:ResetSpawnVars()
 	self.m_DelayedInputs = {}
 
 	self._Pid_Drv_Yaw:Reset()
+	self._Pid_Drv_YawSwinging:Reset()
 	self._Pid_Drv_Throttle:Reset()
 	self._Pid_Drv_YawChopper:Reset()
 	self._Pid_Drv_Height:Reset()

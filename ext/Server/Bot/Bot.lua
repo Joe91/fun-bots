@@ -292,6 +292,8 @@ function Bot:__init(p_Player)
 	self._TurnPlan = nil
 	---@type number|nil speed the bends ahead allow (VehicleMovement:_BendSpeed)
 	self._BendLimit = nil
+	---@type table|nil the points ahead on its route (VehicleMovement:_RouteAhead)
+	self._RouteAhead = nil
 	self._TrafficState = nil
 	self._VehicleGoalBest = 0.0
 	self._VehicleGoalTime = 0.0
@@ -329,6 +331,10 @@ function Bot:__init(p_Player)
 	-- Normal driving (also chopper yaw).
 	---@type PidController
 	self._Pid_Drv_Yaw = PidController(5, 1.5, 0.007, 1.0)
+	-- Vehicles that go on turning by themselves (SwingsWhenSteering). Damped by how fast they turn: without it the skid
+	-- loader swung 25 degrees to both sides and hardly moved.
+	---@type PidController
+	self._Pid_Drv_YawSwinging = PidController(2, 0.3, 1.0, 1.0, true)
 	-- Plane (speed).
 	---@type PidController
 	self._Pid_Drv_Throttle = PidController(3, 1.5, 0.007, 1.0)
@@ -993,6 +999,7 @@ function Bot:AbortAttack()
 
 		self._JetAbortAttackActive = true
 		self._Pid_Drv_Yaw:Reset()
+		self._Pid_Drv_YawSwinging:Reset()
 		self._Pid_Drv_Tilt:Reset()
 		self._Pid_Drv_Roll:Reset()
 		self._Pid_Jet_Pitch:Reset()

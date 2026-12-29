@@ -74,6 +74,9 @@ local VEHICLE_CUT_FREE = 3.0
 local VEHICLE_CUT_MAX = 1.0
 -- Cosine between the heading and the direction to the point, below it doesn't count.
 local VEHICLE_CUT_HEADING = 0.5
+-- A point beside or behind the vehicle, farther away than this: only reached once the vehicle is past it. The points of a
+-- bend round an obstacle were all reached at once, the driver steered straight at the obstacle (XP1_004, flag C).
+local VEHICLE_CUT_SIDE = 4.0
 -- Points checked back towards the vehicle.
 local VEHICLE_CUT_POINTS = 8
 -- Slower before a bend (_BendSpeed): m/s2 to the side in it and of the braking before it, never below BEND_MIN_SPEED m/s.
@@ -611,8 +614,7 @@ function VehicleMovement:UpdateNormalMovementVehicle(p_DeltaTime, p_Bot)
 			p_Bot._TargetPoint = s_Point
 			p_Bot._NextTargetPoint = s_NextPoint
 			if not m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle) then
-				p_Bot._BendLimit = self:_BendSpeed(s_Vehicle.transform,
-					m_NodeCollection:Get(nil, p_Bot._PathIndex) or {}, s_Point.PointIndex, p_Bot._InvertPathDirection and -1 or 1)
+				p_Bot._BendLimit = self:_BendSpeed(s_Vehicle.transform, self:_RouteAhead(p_Bot, s_Point), 1, 1)
 			end
 
 			if m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle) then
@@ -825,8 +827,9 @@ function VehicleMovement:_CutsCorner(p_Transform, p_Point, p_NextPoint)
 	local s_X, s_Z = p_Transform.trans.x, p_Transform.trans.z
 	local s_ToX, s_ToZ = p_Point.Position.x - s_X, p_Point.Position.z - s_Z
 	local s_Forward = p_Transform.forward
-	if s_ToX * s_Forward.x + s_ToZ * s_Forward.z < VEHICLE_CUT_HEADING * math.sqrt(s_ToX ^ 2 + s_ToZ ^ 2) then
-		return false
+	local s_Distance = math.sqrt(s_ToX ^ 2 + s_ToZ ^ 2)
+	if s_ToX * s_Forward.x + s_ToZ * s_Forward.z < VEHICLE_CUT_HEADING * s_Distance then
+		return s_Distance > VEHICLE_CUT_SIDE and not _IsPast(p_Transform.trans, p_Point, p_NextPoint)
 	end
 	local s_DirX, s_DirZ = p_NextPoint.Position.x - s_X, p_NextPoint.Position.z - s_Z
 	local s_Length = math.sqrt(s_DirX ^ 2 + s_DirZ ^ 2)
@@ -851,6 +854,53 @@ function VehicleMovement:_CutsCorner(p_Transform, p_Point, p_NextPoint)
 		end
 	end
 	return false
+end
+
+---The points of the roads ahead of the driver, from the one it drives to on: onto the next road where its route turns off,
+---and back at the end of a road that leads nowhere else. It braked only for the bends of its own road, and shot past the
+---junctions with up to 22 m/s (XP1_004: buggies and DPVs behind the obstacles next to flag B and C).
+---@param p_Bot Bot
+---@param p_Point Waypoint
+---@return Waypoint[]
+function VehicleMovement:_RouteAhead(p_Bot, p_Point)
+	local s_Ahead = p_Bot._RouteAhead
+	if s_Ahead ~= nil and s_Ahead.Point == p_Point and s_Ahead.Invert == p_Bot._InvertPathDirection
+		and s_Ahead.Objective == p_Bot._Objective then
+		return s_Ahead.Points
+	end
+	local s_Points = { p_Point }
+	local s_Here, s_Step = p_Point, p_Bot._InvertPathDirection and -1 or 1
+	local s_Junctions = 0
+	while #s_Points < BEND_POINTS * 4 do
+		local s_Next = nil
+		if s_Here.Data ~= nil and s_Here.Data.Links ~= nil and s_Junctions < 4 then
+			local _, s_Target = m_NodeCollection:VehicleStep(s_Here, p_Bot._Objective)
+			s_Next = s_Target
+		end
+		if s_Next ~= nil then
+			s_Junctions = s_Junctions + 1
+			local s_Direction = m_NodeCollection:VehicleStep(s_Next, p_Bot._Objective)
+			if s_Direction ~= nil then
+				s_Step = s_Direction == 'Previous' and -1 or 1
+			end
+		else
+			s_Next = m_NodeCollection:Get(s_Here.PointIndex + s_Step, s_Here.PathIndex)
+			if s_Next == nil then
+				if m_NodeCollection:Loops(s_Here.PathIndex) then
+					break
+				end
+				s_Step = -s_Step
+				s_Next = m_NodeCollection:Get(s_Here.PointIndex + s_Step, s_Here.PathIndex)
+			end
+		end
+		if s_Next == nil then
+			break
+		end
+		s_Points[#s_Points + 1] = s_Next
+		s_Here = s_Next
+	end
+	p_Bot._RouteAhead = { Point = p_Point, Invert = p_Bot._InvertPathDirection, Objective = p_Bot._Objective, Points = s_Points }
+	return s_Points
 end
 
 ---The speed the bends ahead allow, at the vehicle: at full throttle it was carried 3 m and more off the road there.
@@ -1436,6 +1486,21 @@ function VehicleMovement:rotate_vector(v, axis, angle)
 	return (v * cos_theta + cross * sin_theta + axis * dot * (1 - cos_theta)):Normalize()
 end
 
+---The steering of the driver.
+---@param p_Bot Bot
+---@param p_DeltaYaw number the heading minus the one it should have
+---@param p_Vehicle ControllableEntity
+---@param p_DeltaTime number
+---@return number
+function VehicleMovement:_Steer(p_Bot, p_DeltaYaw, p_Vehicle, p_DeltaTime)
+	if p_Bot.m_ActiveVehicle == nil or not p_Bot.m_ActiveVehicle.SwingsWhenSteering then
+		return p_Bot._Pid_Drv_Yaw:Update(p_DeltaYaw, p_DeltaTime)
+	end
+	-- The error is the heading minus the target: the measurement has to be the other way round as well.
+	local s_Forward = p_Vehicle.transform.forward
+	return p_Bot._Pid_Drv_YawSwinging:Update(p_DeltaYaw, p_DeltaTime, -math.atan(s_Forward.z, s_Forward.x))
+end
+
 ---@param p_Bot Bot
 ---@param p_Attacking boolean
 ---@param p_IsStationary boolean a stationary weapon (AA): the driver seat doesn't drive
@@ -1583,7 +1648,7 @@ function VehicleMovement:UpdateYawVehicle(p_Bot, p_Attacking, p_IsStationary, p_
 
 	if not p_Attacking then
 		if s_EntryId == 0 and not p_IsStationary then -- Driver.
-			local s_Output = p_Bot._Pid_Drv_Yaw:Update(s_DeltaYaw, p_DeltaTime)
+			local s_Output = self:_Steer(p_Bot, s_DeltaYaw, s_Vehicle, p_DeltaTime)
 
 			if p_Bot.m_ActiveSpeedValue == BotMoveSpeeds.Backwards then
 				s_Input:SetLevel(EntryInputActionEnum.EIAYaw, s_Output)
@@ -1625,7 +1690,7 @@ function VehicleMovement:UpdateYawVehicle(p_Bot, p_Attacking, p_IsStationary, p_
 				s_DeltaYawDriving = s_DeltaYawDriving + 2 * math.pi
 			end
 
-			local s_OutputDriving = p_Bot._Pid_Drv_Yaw:Update(s_DeltaYawDriving, p_DeltaTime)
+			local s_OutputDriving = self:_Steer(p_Bot, s_DeltaYawDriving, s_Vehicle, p_DeltaTime)
 
 			if p_Bot.m_ActiveSpeedValue == BotMoveSpeeds.Backwards then
 				s_Input:SetLevel(EntryInputActionEnum.EIAYaw, s_OutputDriving)
