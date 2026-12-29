@@ -255,6 +255,9 @@ Registry = {
 	},
 	-- Bot related.
 	BOT = {
+		-- The game can only handle 16 camouflages of one soldier model, two are kept in reserve. With more, first person
+		-- weapons go missing (#342).
+		MAX_CAMOUFLAGES = 14,
 		-- Distance a bot tries to revive another bot (CLIENT.REVIVE_DISTANCE: a real player).
 		REVIVE_DISTANCE = 15.0,
 		-- Revive probabilities
