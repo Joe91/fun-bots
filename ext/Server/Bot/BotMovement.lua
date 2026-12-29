@@ -2051,13 +2051,13 @@ end
 ---Keep looking where the bot looks when the aim can't be solved (NaN or infinite).
 function Bot:CheckTargetAngles()
 	local s_Input = self.m_Input
-	if not (math.abs(s_Input.authoritativeAimingYaw) < math.huge) then
+	if not m_Utilities:IsFinite(s_Input.authoritativeAimingYaw) then
 		s_Input.authoritativeAimingYaw = 0.0
 	end
-	if not (math.abs(self._TargetYaw) < math.huge) then
+	if not m_Utilities:IsFinite(self._TargetYaw) then
 		self._TargetYaw = s_Input.authoritativeAimingYaw
 	end
-	if not (math.abs(self._TargetPitch) < math.huge) then
+	if not m_Utilities:IsFinite(self._TargetPitch) then
 		self._TargetPitch = 0.0
 	end
 end

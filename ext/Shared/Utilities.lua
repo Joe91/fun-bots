@@ -178,6 +178,13 @@ function Utilities:GetYawPitchRoll(p_Transform)
 	return s_Yaw, s_Pitch, s_Roll
 end
 
+---Whether a number is neither NaN nor infinite.
+---@param p_Value number
+---@return boolean
+function Utilities:IsFinite(p_Value)
+	return math.abs(p_Value) < math.huge
+end
+
 ---Yaw and pitch deviation of a direction relative to the orientation of a transform.
 ---Works on plain numbers: Vec3 math allocates and this runs every fast update for vehicle bots.
 ---@param p_Transform LinearTransform

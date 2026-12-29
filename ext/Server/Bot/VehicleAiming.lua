@@ -171,7 +171,7 @@ function VehicleAiming:UpdateAimingVehicle(p_Bot, p_AdvancedAlgorithm, p_DeltaTi
 		s_Velocity = PhysicsEntity(s_ShootPlayer.controlledControllable).velocity
 	end
 	-- A stuck target can have a NaN velocity.
-	if not (s_Velocity.magnitude < math.huge) then
+	if not m_Utilities:IsFinite(s_Velocity.magnitude) then
 		s_Velocity = Vec3.zero
 	end
 	local s_MoveX, s_MoveY, s_MoveZ = s_Velocity.x, s_Velocity.y, s_Velocity.z
