@@ -71,7 +71,8 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
   keep away from edges, walls and ditches where there is room on the other side
 * **Vehicles leave the roads**: on every second trip the driver goes over open ground to its objective, each on its own way,
   where the navigation mesh leads there: Conquest Large on MP_001, MP_003, MP_007, MP_011, MP_012, MP_013, MP_017, MP_018,
-  XP1_002, XP3_Shield, XP3_Valley and XP5_001 - XP5_004
+  XP1_002, XP3_Alborz, XP3_Desert, XP3_Shield, XP3_Valley and XP5_001 - XP5_004
+* Vehicles that stood behind a wall, rubble or a ditch at their spawn have a road to get out (9 levels)
 * Roads that met only across open ground (up to 90 m) are connected by real ones on 14 levels, each driven by bots before
 * **Vehicles get stuck half as often**: a driver that doesn't get on goes around over the mesh instead of pushing on forwards
   and back, and the crew of a tank that stands still in a fight no longer gets out because it "got stuck"

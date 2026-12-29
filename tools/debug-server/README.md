@@ -776,7 +776,8 @@ python -m funbots_debug.census roads XP3_Alborz_TankSuperiority0 --refs XP3_Albo
 The same without giving any positions, `census autoroads`: it compares the vehicle spawns and objectives of a layout with
 its vehicle paths and lists what is missing. Rush: a road from the attackers' vehicles to the MCOMs of stage 1, from
 there to stage 2 and so on; capture points and flags: a road between neighbours; then a way from every vehicle spawn that
-is more than 40 m off. Each road is composed over the other layouts, driven with a tank and a light vehicle and, with
+is more than 40 m off, or beside a road with something in between (the ground of the census): there the vehicle tries it
+straight first, only if it gets stuck it needs a road. Each road is composed over the other layouts, driven with a tank and a light vehicle and, with
 `--write`, added to the waypoint-file, linked where it meets the others. The drives run in the conquest layout of the
 level, where the whole area is open (rush opens stage by stage). Where the roads of the other layouts don't lead, the way goes
 over the vehicle-mesh of the level, then it is planned with the rays of the game. The mapfile goes into `mod.db` with

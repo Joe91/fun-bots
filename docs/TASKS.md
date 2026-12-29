@@ -87,7 +87,10 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
       vehicles slide in and don't get out. The scans are in `census/vehicles/rejected` (only on this computer)
 - [x] The same for XP3_Valley: free drivers stuck 6 times in 192 minutes, on the roads 3 times in 174, 21 against 22 trips per 100
       minutes reach the objective (four rounds)
-- [ ] The same for XP3_Alborz and XP3_Desert: scans running (12-29). XP4_Quake's gives no mesh
+- [x] The same for XP3_Alborz and XP3_Desert: free drivers stuck 2 times in 174 minutes, on the roads once in 180, 22 against 18 trips
+      per 100 minutes reach the objective (two rounds each). XP4_Quake's scan gives no mesh
+- [ ] The same for XP1_003 and XP1_004, the two maps where vehicles get stuck most, 15 to 30 times per 100 minutes (3 to 4 on the
+      others): scans running (12-29)
 - [x] Crews that give up left an undamaged vehicle in the middle of the road for minutes, one in five had the next driver stuck
       beside it. It burns down after 15 seconds now: 11 left in eight rounds, all gone after 9 to 36 seconds, nobody stuck there
 - [x] What the drivers did before they got stuck (162 times): half pushed on straight to a point far away, a quarter were tanks
@@ -112,6 +115,10 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
       `census autoroads` leaves out the ones the roads lead around, bots drove a road for the others (14 levels). Not in Tank
       Superiority
 - [ ] MP_003 Rush: the link 3:8 to 14:3 stays, no vehicle got through beside it
+- [x] Vehicles that got stuck where they spawn (59 of 730): something stands between them and the road, 41 such places on 17 layouts.
+      `census autoroads` lets a bot try it straight, and drives a road round it if that fails: about half got there straight, three
+      places have no way (MP_003 Rush T-90, XP1_004 Rush Tunguska, MP_018 Rush LAV-25). XP1_004 Conquest Assault Small: stuck 25
+      instead of 32 times per 100 minutes. The skid loader on XP1_003 still gets stuck near its spawn, less often
 - [x] A fifth of the stuck vehicles had just turned round there (41 of 205): past their objective drivers turned at every 6th
       point of the road, on MP_013 always in a gap 5 m wide. They look for room first now. Eight maps, one round each: stuck
       after a turn 2 instead of 5 times, but 15 against 16 in all, as many trips reach the objective

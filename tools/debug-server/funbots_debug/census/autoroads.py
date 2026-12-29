@@ -3,7 +3,7 @@
 1. Plan (offline): the vehicle spawns and objectives of the census of the layout, the vehicle paths it has, the roads of the
    other layouts of the level (roads.py). Rush: a chain of legs base -> MCOMs 1/2 -> MCOMs 3/4 ..., each leg with the
    objectives of its stage. Capture points: a leg between neighbours. Then a feeder from every vehicle spawn that is off
-   the roads. Only what is missing.
+   the roads, or beside one with something in between that the vehicle doesn't get over. Only what is missing.
    Where they don't lead: over the vehicle-mesh of the level, then planned with the rays of the game.
 2. Drive: bots drive every leg with a tank and a light vehicle. In the layout with the largest open area of the level
    (conquest large), not in the layout itself: there the later rush stages are out of the combat-area.
@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 
 from ..paths.mapfile import MapData
+from . import navzones as mesh_builder
 from . import record, roads, shared
 
 HEAVY = ("M1Abrams", "T90", "M1128-Stryker", "2S25_SPRUT-SD", "BMP2", "LAV25", "9K22_Tunguska_M", "LAV_AD", "HIMARS",
@@ -50,6 +51,9 @@ CROSSINGS_APART = 60.0  # this far apart.
 LINK_LONG = 25.0    # A link longer than this needs a road (long_links),
 LINK_AROUND = 2.0   # or is left out where the others lead there within this many times its length.
 SHORTCUT = 150.0    # Conquest: a crossing gets a link where the way over the links there are is longer (metres).
+SPAWN_OFF = 8.0    # A vehicle spawn farther than this from the roads needs a road to them, if something stands in between
+SPAWN_STEP = 0.5   # (a step in the ground of the census higher than this, or this much of the way without ground)
+SPAWN_UNKNOWN = 0.3  # and the vehicle doesn't get over it.
 TRACE_MAX = 150.0  # A vehicle spawn without a road nearby, two roads without one between them: a way planned with the
                    # rays of the game (record.py) up to this far.
 DETOUR = 4.0       # Rather than a route over the roads this many times as long as the gap (and 50 m).
@@ -73,6 +77,43 @@ def is_land(path) -> bool:
     return "land" in [str(vehicle).lower() for vehicle in path.vehicles]
 
 
+class Ground:
+    """The ground the census measured: is there something between two places?"""
+
+    def __init__(self, data: dict):
+        self.areas = [area for area in data.get("areas") or [] if area.get("cells")]
+        self.merged, self.cells = None, {}
+
+    def height(self, x: float, z: float, y: float) -> float | None:
+        if self.merged is None:
+            self.merged = mesh_builder._Merged(self.areas)
+            for key, surface in self.merged.surfaces.items():
+                self.cells.setdefault(key[:2], []).append(surface[0])
+        heights = [height for height in self.cells.get(self.merged.cell_of(x, z), ()) if abs(height - y) < 3.0]
+        return min(heights, key=lambda height: abs(height - y)) if heights else None
+
+    def blocked(self, start, goal, clear: float = 2.5, side: float = 1.3) -> bool:
+        """Something on the straight way, as wide as a vehicle. clear: metres at the start that are the vehicle itself."""
+        length = flat(start, goal)
+        if not self.areas or length < 1.0:
+            return False
+        dx, dz = (goal[0] - start[0]) / length, (goal[2] - start[2]) / length
+        unknown = steps = 0
+        for offset in (-side, 0.0, side):
+            y, last = start[1], None
+            for step in range(int(length * 2) + 1):
+                along = step / 2
+                height = self.height(start[0] + dx * along - dz * offset, start[2] + dz * along + dx * offset, y)
+                steps += 1
+                if height is None:
+                    unknown, last = unknown + 1, None
+                    continue
+                if last is not None and along > clear and abs(height - last) > SPAWN_STEP:
+                    return True
+                last = y = height
+        return unknown > SPAWN_UNKNOWN * steps
+
+
 class Layout:
     """What a layout has: its vehicle spawns, objectives and vehicle paths; the roads of the other layouts."""
 
@@ -81,7 +122,9 @@ class Layout:
         self.level, _, self.mode = name.rpartition("_")
         self.data = MapData.load(mapfiles / f"{name}.map")
         file = census / f"{name}.json.gz"
-        entities = json.load(gzip.open(file)).get("entities") or {} if file.is_file() else {}
+        census_data = json.load(gzip.open(file)) if file.is_file() else {}
+        entities = census_data.get("entities") or {}
+        self.ground = Ground(census_data)
         seen, self.spawns = set(), []
         for spawn in entities.get("vehicleSpawns") or []:
             kind = str(spawn.get("blueprint") or "").rsplit("/", 1)[-1]
@@ -119,11 +162,12 @@ class Layout:
         kinds = {spawn["kind"] for spawn in self.spawns}
         return [kind for kind in (next((kind for kind in group if kind in kinds), None) for group in (HEAVY, LIGHT)) if kind]
 
-    def add(self, points: list[list[float]], objectives: list[str]) -> tuple[int, list]:
-        """The driven way as a new vehicle path, linked at its ends: (path, links)."""
+    def add(self, points: list[list[float]], objectives: list[str], from_spawn: bool = False) -> tuple[int, list]:
+        """The driven way as a new vehicle path, linked at its ends: (path, links). from_spawn: only at the last one. The
+        road can be a few metres from the first, behind what the way leads around (MP_003 Rush: a tank slid down there)."""
         index = roads.add_vehicle_path(self.data, points, objectives)
         nodes, links = self.data.paths[index].nodes, []
-        for node in (nodes[0], nodes[-1]):
+        for node in (nodes[-1],) if from_spawn else (nodes[0], nodes[-1]):
             others = [(math.dist(node.pos, other.pos), other) for path in self.data.paths.values()
                       if path.index != index and is_land(path) for other in path.nodes
                       if flat(node.pos, other.pos) <= LINK_RANGE and abs(node.pos[1] - other.pos[1]) <= LINK_HEIGHT]
@@ -236,6 +280,7 @@ def plan(layout: Layout, skip: set[str] | frozenset = frozenset()) -> tuple[list
             notes.append(f"{spawn['kind']} at {[round(v) for v in spawn['pos']]}: {math.dist(goal, start):.0f} m to the roads")
             continue
         add(start, goal, [], spawn["team"] or 1, f"feeder {spawn['kind']} {[round(v) for v in spawn['pos']]}")
+    legs += [leg for leg in spawn_legs(layout) if leg["what"] not in skip]
     if rush:
         for join in _joins(layout):
             if join["what"] not in skip and join["metres"] <= JOIN_MAX:
@@ -244,6 +289,23 @@ def plan(layout: Layout, skip: set[str] | frozenset = frozenset()) -> tuple[list
                 notes.append(f"{join['what']}: {join['metres']} m apart")
     legs += [leg for leg in link_legs(layout) if leg["what"] not in skip]
     return legs, notes
+
+
+def spawn_legs(layout: Layout) -> list[dict]:
+    """The vehicle spawns beside a road with something in between: the driver heads straight for the road."""
+    legs, places = [], []
+    for spawn in layout.spawns:
+        pos = spawn["pos"]
+        beside = [node for node in layout.own if near(node, pos)]
+        if not beside or any(math.dist(pos, place) < SPAWN_OFF for place in places):
+            continue
+        goal = min(beside, key=lambda node: math.dist(node, pos))
+        if flat(goal, pos) > SPAWN_OFF and layout.ground.blocked(pos, goal):
+            places.append(pos)
+            legs.append({"from": list(pos), "to": list(goal), "objectives": [], "team": spawn["team"] or 1,
+                         "metres": round(math.dist(goal, pos)), "trace": True, "kinds": [spawn["kind"]],
+                         "what": f"spawn {spawn['kind']} {[round(v) for v in pos]}"})
+    return legs
 
 
 def link_legs(layout: Layout) -> list[dict]:
@@ -648,12 +710,14 @@ def _drives(server, points, vehicle, team, log) -> bool:
 
 def drive(server, layout: Layout, pick, log=print, save=None) -> list[dict]:
     """Drives the missing legs one after the other, each one planned with the ones before (a feeder ends at a road that
-    is there now), and adds the ones that work to layout.data. Returns the legs with "path" (None: failed). save: called after
-    every road that was added (a game-server that crashes doesn't take them along)."""
+    is there now), and adds the ones that work to layout.data. Returns the legs with "path" (None: failed, or "needless":
+    the vehicle gets to the road without one). save: called after every road that was added (a game-server that crashes
+    doesn't take them along)."""
     done: list[dict] = []
     kinds = layout.test_vehicles()
     # In the drive layout there may be others: any of the same weight.
-    groups = {kind: [kind] + [other for other in (HEAVY if kind in HEAVY else LIGHT) if other != kind] for kind in kinds}
+    groups = {kind: [kind] + [other for other in (HEAVY if kind in HEAVY else LIGHT) if other != kind]
+              for kind in dict.fromkeys(kinds + [spawn["kind"] for spawn in layout.spawns])}
 
     def pick_kind(kind, near):
         return next((vehicle for name in groups[kind] if (vehicle := pick(name, near)) is not None), None)
@@ -664,7 +728,13 @@ def drive(server, layout: Layout, pick, log=print, save=None) -> list[dict]:
             return done
         leg = legs[0]
         done.append({**leg, "path": None})
-        points, partial = None, []
+        points, partial, tested = None, [], leg.get("kinds") or kinds
+        if leg.get("kinds"):  # Beside a road: is there anything to do?
+            straight = record.resample([leg["from"], leg["to"]], record.VEHICLE.spacing)
+            if any(_drives(server, straight, pick_kind(tested[0], leg["from"]), team, log) for team in (leg["team"], 3 - leg["team"])):
+                log(f"{leg['what']}: gets straight to the road")
+                done[-1]["needless"] = True
+                continue
         # The combat-area differs by team around the bases.
         for team in (leg["team"], 3 - leg["team"]):
             log(f"{leg['what']}: {leg['metres']} m, team {team}")
@@ -685,13 +755,13 @@ def drive(server, layout: Layout, pick, log=print, save=None) -> list[dict]:
             if points:
                 break
         if not points:
-            points = _meshed(server, layout, leg, kinds, pick_kind, log)
+            points = _meshed(server, layout, leg, tested, pick_kind, log)
         if not points and (leg.get("trace") or leg.get("exact")) and leg["metres"] <= TRACE_MAX:
-            points = _traced(server, leg, kinds, pick_kind, log)
+            points = _traced(server, leg, tested, pick_kind, log)
         if not points and leg["objectives"]:
             points = _shortened(server, layout, leg, partial, kinds, pick_kind, log)
         if points:
-            done[-1]["path"], links = layout.add(points, leg["objectives"])
+            done[-1]["path"], links = layout.add(points, leg["objectives"], bool(leg.get("kinds")))
             if leg.get("link"):
                 remove_link(layout.data, *leg["link"])
             if "Rush" in layout.mode:

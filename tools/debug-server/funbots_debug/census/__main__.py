@@ -1236,6 +1236,7 @@ def command_autoroads(options) -> int:
                                      save=(lambda: layout.data.save(options.mapfiles / f"{name}.map")) if options.write else None)
         finally:
             restore_bots(server, settings)
+        driven = [leg for leg in driven if not leg.get("needless")]
         paths = [leg["path"] for leg in driven if leg["path"] is not None]
         failed += len(driven) - len(paths)
         print(f"{name}: {len(paths)}/{len(driven)} roads driven"

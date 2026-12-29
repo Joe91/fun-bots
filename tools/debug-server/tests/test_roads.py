@@ -69,7 +69,7 @@ class AutoroadsTest(unittest.TestCase):
         """Rush on the roads of _layout: MCOMs at the ends of road 1 and road 2, a tank at the start of road 1."""
         layout = autoroads.Layout.__new__(autoroads.Layout)
         layout.name, layout.level, layout.mode, layout.refs = "L_RushLarge0", "L", "RushLarge0", []
-        layout.meshes = []
+        layout.meshes, layout.ground = [], autoroads.Ground({})
         layout.data = own or MapData({})
         layout.own = [list(node.pos) for path in layout.data.paths.values() for node in path.nodes]
         layout.spawns = [{"kind": "T90", "pos": [0.0, 0.0, 5.0], "team": 1}]
@@ -77,6 +77,24 @@ class AutoroadsTest(unittest.TestCase):
                         "mcom 3": [55.0, 0.0, 97.0], "mcom 4": [45.0, 0.0, 97.0], "base us": [0.0, 0.0, 0.0]}
         layout.network = roads.Roads([_layout()])
         return layout
+
+    def test_spawn_behind_something(self):
+        layout = self._rush(_layout())
+        layout.spawns = [{"kind": "T90", "pos": [50.0, 0.0, -20.0], "team": 1}, {"kind": "BMP2", "pos": [52.0, 0.0, -20.0], "team": 2},
+                         {"kind": "BMP2", "pos": [20.0, 0.0, 5.0], "team": 2}]
+        heights = {}
+        layout.ground.areas = [True]
+        layout.ground.height = lambda x, z, y: heights.get((round(x), round(z)), 0.0)
+        self.assertEqual(autoroads.spawn_legs(layout), [])
+        heights.update({(x, -10): 1.2 for x in range(40, 60)})  # A wall between the first two and the road
+        legs = autoroads.spawn_legs(layout)
+        self.assertEqual([(leg["kinds"], leg["to"][2]) for leg in legs], [(["T90"], 0.0)])
+        self.assertIn(legs[0]["what"], [leg["what"] for leg in autoroads.plan(layout)[0]])
+        layout.ground.height = lambda x, z, y: None  # Never measured
+        self.assertEqual(len(autoroads.spawn_legs(layout)), 1)
+        # Round the wall: not linked across it, where it starts 12 m from the road.
+        _, links = layout.add([[50.0, 0.0, -12.0], [70.0, 0.0, -12.0], [70.0, 0.0, 0.0]], [], True)
+        self.assertEqual(links, [(3, (1, 15))])
 
     def test_rush_stage_by_stage(self):
         legs, notes = autoroads.plan(self._rush())
