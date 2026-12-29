@@ -376,6 +376,9 @@ local FREE_DRIVE_TANK_CLIMB = 0.33
 ---all follow the roads nor all the same way over the mesh.
 ---@return boolean
 function Bot:_DrivesFree()
+	if self.m_ActiveVehicle ~= nil and g_GameDirector:DrivesMeshOnly() then
+		return self.m_ActiveVehicle.Terrain == VehicleTerrains.Land or self.m_ActiveVehicle.Terrain == VehicleTerrains.Amphibious
+	end
 	if self.m_ActiveVehicle == nil or self.m_ActiveVehicle.Terrain ~= VehicleTerrains.Land
 		or SharedUtils:GetTime() < (self._FreeDrivePause or 0.0) then
 		return false
@@ -391,7 +394,9 @@ end
 ---@param p_Point integer of the vehicle-mesh
 ---@return NavZone|nil
 function Bot:_FreeDriveZone(p_Point)
-	local s_Zone = self._Objective ~= '' and m_NavZones:GetZone(self._Objective) or nil
+	-- A flag: over the mesh from its base, wherever it is.
+	local s_Flag = g_GameDirector:GetFlag(self._Objective)
+	local s_Zone = self._Objective ~= '' and m_NavZones:GetZone(s_Flag ~= nil and s_Flag.Base or self._Objective) or nil
 	local s_Vehicle = s_Zone ~= nil and s_Zone.Vehicle or nil
 	if s_Vehicle ~= nil and #s_Vehicle.Inside > 0 and s_Vehicle.Part[s_Vehicle.Inside[1]] == s_Vehicle.Part[p_Point] then
 		return s_Vehicle
@@ -438,10 +443,19 @@ function Bot:_ZoneDriveTo()
 		return false
 	end
 	s_State.Zone = s_Zone
-	local s_Goal = m_NavZones:RandomPoint(s_Zone, s_State.Point, false, self:_ZoneVehicleGoalScore(s_State))
+	local s_Goal = nil
+	if g_GameDirector:GetFlag(self._Objective) ~= nil then
+		-- There the crew gets out (GameDirector:_CheckVehicleProgress).
+		s_Goal = m_NavZones:Closest(s_Zone, g_GameDirector:_GetObjectivePosition(self._Objective))
+		if s_Goal ~= nil and s_Zone.Part[s_Goal] ~= s_Zone.Part[s_State.Point] then
+			return false
+		end
+	else
+		s_Goal = m_NavZones:RandomPoint(s_Zone, s_State.Point, false, self:_ZoneVehicleGoalScore(s_State))
+	end
 	local s_Route = s_Goal ~= nil and m_NavZones:Route(s_Zone, s_State.Point, s_Goal, self.m_RouteSeed) or nil
-	-- Not where it slid off the road (_StartFreeDrive): there is no other way.
-	if s_Route == nil or (self._FreeDriveRoll > 0 and m_Vehicles:IsVehicleType(self.m_ActiveVehicle, VehicleTypes.Tank)
+	-- Not where it slid off the road (_StartFreeDrive), nor in capture the flag: there is no other way.
+	if s_Route == nil or (not g_GameDirector:DrivesMeshOnly() and self._FreeDriveRoll > 0 and m_Vehicles:IsVehicleType(self.m_ActiveVehicle, VehicleTypes.Tank)
 		and m_NavZones:SteepestClimb(s_Zone, s_Route) > FREE_DRIVE_TANK_CLIMB) then
 		return false
 	end
@@ -980,6 +994,11 @@ function Bot:_ZoneNewGoal()
 			return
 		end
 		self:_ZoneRouteTo(nil)
+		return
+	end
+	-- The flag was taken somewhere else meanwhile.
+	if s_State.Vehicle and g_GameDirector:GetFlag(self._Objective) ~= nil and self:_ZoneDriveTo() then
+		s_State.Wait = ZONE_WAIT_VEHICLE[1]
 		return
 	end
 	local s_Defend = self:_ZoneDefends(s_State)

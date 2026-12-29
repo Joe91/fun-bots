@@ -2,10 +2,12 @@
 
 What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.md](REVIEW_FINDINGS.md).
 
-## Where we are (2026-12-28)
+## Where we are (2026-12-29)
 
 - All 29 maps have one mesh for all their modes (`navzones/shared`), built by the tools alone, nothing set by hand. `dev` is
-  at `v3.7.0-dev4`.
+  at `v3.7.0-dev5`.
+- In dev5: the vehicles (free driving over the mesh, roads driven by bots, places they got stuck at learned from rounds),
+  driving in Capture the Flag, and the fix for disappearing weapons (#390).
 - Played against the meshes from before (15 map and mode combinations, one to five rounds of 8 minutes each, sum of the averages):
   stuck 673 against 671 times per 10 minutes, 16.5 against 18.4 MCOMs, 60 against 60 captures. About as good, not better.
 - Metro Rush: stuck 41 and 34 times against 33 and 10, MCOMs 3 and 2 against 3 and 3. Its old mesh probably had corrections
@@ -195,10 +197,8 @@ Other:
   is on the branch `nav-narrow`.
 - Danger of a death reaches 20 m instead of 6 m on open ground: no better on XP3_Valley and XP5_003 Rush.
 - Capture the Flag: soldiers on lanes to the side of the direct way: no pickup on XP5_002 and XP5_004. Vehicles over new
-  roads: 9 of 152 trips reached the flag, XP5_001 fell from 14-18 flag events a round to none. Vehicles over a mesh of their
-  own (branch `ctf-vehicles`): they drive well, three of four drives go over 100 m and hardly any gets stuck, but 5.1 flags are picked
-  up a round instead of 7.0 (12 rounds against 8, may be chance). Most of the riders of dirt bikes die on the way, without
-  the bikes it was no better.
+  roads: 9 of 152 trips reached the flag, XP5_001 fell from 14-18 flag events a round to none. Over a mesh of their own it
+  works, see Done.
 
 ## Later
 
@@ -207,6 +207,8 @@ Other:
 
 ## Done
 
+- [x] Vehicles in Capture the Flag (2026-12-29): they drive over the mesh up to the flag, one of the crew gets out 10 m from it and
+      takes it, the driver covers. 6.9 flags picked up a round (11 rounds), on foot 7.0 (8 rounds); without getting out 4.9
 - [x] One mesh per map for all 29 maps (2026-12-26): `mod.db` 73 instead of 90 MB. What made the first builds worse, now rules
       of the tools: the ground measured once for all modes, gaps in walls only one ray saw, dead ends inside MCOM zones,
       winding connections judged in the wrong place, and ways that were gone in one mode (B to C on XP2_Factory: half

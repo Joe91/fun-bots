@@ -37,8 +37,21 @@ SPOT_HEIGHT = 4.0
 SPOT_LOOSE = 4         # At most this many points may lose their connection to the rest by it.
 
 
+CTF = "_CaptureTheFlag0"
+ROADS = "_ConquestLarge0"     # The layout the roads are taken from if there are none.
+
+
 def scan_file(census: Path, name: str) -> Path:
-    return census / FOLDER / f"{name}.json.gz"
+    file = census / FOLDER / f"{name}.json.gz"
+    return census / file.name if name.endswith(CTF) and not file.is_file() else file
+
+
+def road_nodes(mapfiles: Path, name: str) -> tuple[dict, bool]:
+    """The waypoints the mesh starts from, and whether they are the ones of the layout itself."""
+    nodes = navpaths.attach_nodes(MapData.load(mapfiles / f"{name}.map"))
+    if name.endswith(CTF) and not any("land" in (path["vehicles"] or []) for path in nodes.values()):
+        return navpaths.attach_nodes(MapData.load(mapfiles / f"{name.removesuffix(CTF)}{ROADS}.map")), False
+    return nodes, True
 
 
 def network(scan: dict, attach: dict, obstacles: list | None = None) -> dict:
@@ -235,8 +248,10 @@ def widen(level: str, names: list[str], navzones: Path, mapfiles: Path, census: 
         if not meshes[name].get("vehicle") and name not in names:
             continue
         if name in names:
-            data = MapData.load(mapfiles / f"{name}.map")
-            found = network(load(scan_file(census, name)), navpaths.attach_nodes(data), check.obstacles(level))
+            nodes, own = road_nodes(mapfiles, name)
+            found = network(load(scan_file(census, name)), nodes, check.obstacles(level))
+            if not own:
+                found = dict(found, attach=[])
         else:
             found = meshes[name]["vehicle"]
         found, count = leave_out(found, spots, lambda message: log(f"{name}:{message}"))

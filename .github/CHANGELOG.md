@@ -35,7 +35,8 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * Bots no longer use the stationary launchers (TOW, Kornet)
 
 **Game modes**
-* Capture the Flag on XP5_001 - XP5_004: bots take the flag, carry it home, guard their own and get it back
+* Capture the Flag on XP5_001 - XP5_004: bots take the flag, carry it home, guard their own and get it back. They drive
+  up to the flag, one gets out and takes it, the driver covers
 * BFLAG (with the BFLAG mod) is supported again
 
 **Tools**

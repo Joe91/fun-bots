@@ -1758,6 +1758,95 @@ local STUCK_VEHICLE_EMPTY_TIME = 15.0
 local STUCK_VEHICLE_BURNS_FROM = 0.25
 local STUCK_VEHICLE_PLAYER_RANGE = 60.0
 
+-- Capture the flag, a land vehicle within OBJECTIVE_PROGRESS_NEAR of the flag (_StaysAtFlag). The whole crew got out there at
+-- once before: 96 of 100 were shot, half of them within 4 seconds, 21 got to the flag.
+local FLAG_OUT_RANGE = 10.0     -- It drives this close to the flag (the mesh ends 5 to 7 m from it), then a soldier gets out ...
+local FLAG_OUT_CLOSER = 3.0     -- ... or where it didn't get closer for this many seconds.
+local FLAG_CLEAR_TIME = 20.0    -- Not while one of the crew shoots at somebody, for at most this many seconds.
+local FLAG_COVER_TIME = 5.0     -- The driver stays and covers them. Nobody on the way to the flag for this long: it goes itself.
+local FLAG_COVER_RANGE = 40.0   -- On the way: on foot, this close to the flag.
+
+---Whether a soldier in a land vehicle close to a flag stays in it for now.
+---@param p_Bot Bot
+---@param p_Flag CtfFlag
+---@param p_Position Vec3
+---@param p_Driver boolean
+---@return boolean
+function GameDirector:_StaysAtFlag(p_Bot, p_Flag, p_Position, p_Driver)
+	local s_Now = SharedUtils:GetTime()
+	local s_Distance = p_Flag.Position:Distance(p_Position)
+	local s_State = p_Bot._FlagDrive
+	-- Again there after a while: from the start.
+	if s_State == nil or s_State.Flag ~= p_Flag.Name or s_Now - s_State.Seen > FLAG_CLEAR_TIME then
+		s_State = { Flag = p_Flag.Name, Since = s_Now, Best = s_Distance, Closer = s_Now, Cover = s_Now }
+		p_Bot._FlagDrive = s_State
+	end
+	s_State.Seen = s_Now
+	if s_Distance < s_State.Best - 0.5 then
+		s_State.Best = s_Distance
+		s_State.Closer = s_Now
+	end
+
+	local s_Vehicle = p_Bot.m_Player.controlledControllable or p_Bot.m_Player.attachedControllable
+	local s_Fights, s_Crew, s_OnTheWay = false, false, false
+	local s_Bots = g_BotManager:GetBots(p_Bot.m_Player.teamId)
+	for l_Index = 1, #s_Bots do
+		local l_Bot = s_Bots[l_Index]
+		local s_Soldier = l_Bot.m_Player ~= nil and l_Bot.m_Player.soldier or nil
+		if s_Soldier ~= nil then
+			local s_Other = l_Bot.m_Player.controlledControllable or l_Bot.m_Player.attachedControllable
+			if s_Other ~= nil then
+				if s_Vehicle ~= nil and s_Other.instanceId == s_Vehicle.instanceId then
+					s_Fights = s_Fights or l_Bot._ShootPlayer ~= nil
+					s_Crew = s_Crew or l_Bot ~= p_Bot
+				end
+			elseif l_Bot:GetObjective() == p_Flag.Name
+				and s_Soldier.worldTransform.trans:Distance(p_Flag.Position) < FLAG_COVER_RANGE then
+				s_OnTheWay = true
+			end
+		end
+	end
+	if s_Fights and s_Now - s_State.Since < FLAG_CLEAR_TIME then
+		s_State.Closer = s_Now
+		s_State.Cover = s_Now
+		return true
+	end
+	if s_Distance > FLAG_OUT_RANGE and s_Now - s_State.Closer < FLAG_OUT_CLOSER then
+		s_State.Cover = s_Now
+		return true
+	end
+	if not p_Driver then
+		return false
+	end
+	if s_Crew or s_OnTheWay then
+		s_State.Cover = s_Now
+	end
+	return s_Now - s_State.Cover < FLAG_COVER_TIME
+end
+
+---A soldier in a land vehicle close to its objective: at a flag it gets out once it is time (_StaysAtFlag).
+---@param p_Bot Bot
+---@param p_Objective string|nil
+---@param p_Position Vec3
+---@param p_Driver boolean
+---@return boolean false if the objective is no flag
+function GameDirector:_CheckAtFlag(p_Bot, p_Objective, p_Position, p_Driver)
+	local s_Flag, s_Stand = self:GetFlag(p_Objective)
+	if s_Flag == nil then
+		return false
+	end
+	-- Somebody carries it: nothing to pick up, the vehicle stays with it or after it.
+	if not s_Stand and (s_Flag.State == 'carried' or self:_StaysAtFlag(p_Bot, s_Flag, p_Position, p_Driver)) then
+		return true
+	end
+	p_Bot:ExitVehicle()
+	if m_DebugBridge.m_Enabled then
+		m_DebugBridge:Event('flag_out', { bot = p_Bot.m_Player.name, driver = p_Driver,
+			distance = s_Flag.Position:Distance(p_Position) })
+	end
+	return true
+end
+
 ---A ground vehicle whose driver doesn't get VEHICLE_PROGRESS_MIN metres away from where it was for
 ---VEHICLE_PROGRESS_TIME seconds is stuck (in terrain, on a rock, flipped, against a wall the obstacle handling doesn't
 ---get past): all bots in it get out and go on foot. Not while the driver waits for passengers, nor close to its
@@ -1791,6 +1880,14 @@ function GameDirector:_CheckVehicleProgress(p_Bot)
 		and (not m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle) or (s_Vehicle ~= nil and _OnTheGround(s_Vehicle)))
 		and not m_Vehicles:IsVehicleType(p_Bot.m_ActiveVehicle, VehicleTypes.StationaryAA)
 		and not m_Vehicles:IsVehicleType(p_Bot.m_ActiveVehicle, VehicleTypes.Gadgets)
+	-- Capture the flag: on the other seats inside (the gunner) as well, they are nobody's business below.
+	if not s_Passenger and s_Vehicle ~= nil and p_Bot.m_Player.soldier ~= nil and p_Bot.m_Player.controlledEntryId ~= 0
+		and p_Bot.m_ActiveVehicle ~= nil and not m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle)
+		and next(self.m_Flags) ~= nil and self:_GetDistanceFromObjective(p_Bot:GetObjective(), s_Vehicle.transform.trans)
+		< s_Registry.OBJECTIVE_PROGRESS_NEAR then
+		self:_CheckAtFlag(p_Bot, p_Bot:GetObjective(), s_Vehicle.transform.trans, false)
+		return
+	end
 	if p_Bot.m_Player.soldier == nil or not (s_Passenger or (s_Driver and s_Vehicle ~= nil)) or p_Bot._RemoteWalk ~= nil
 		or (s_Driver and p_Bot._VehicleWaitTimer > 0.0) or (s_Passenger and p_Bot._ShootPlayer ~= nil) then
 		p_Bot._VehicleAnchor = nil
@@ -1811,9 +1908,9 @@ function GameDirector:_CheckVehicleProgress(p_Bot)
 		and self:_GetDistanceFromObjective(s_Objective, s_Position) < s_Registry.OBJECTIVE_PROGRESS_NEAR then
 		-- Capture the flag: only a soldier on foot picks a flag up or scores at the stand. In the vehicle it stood next
 		-- to the flag (XP5_004: drivers within 30 m of the flag, never a flag taken).
-		if self:GetFlag(s_Objective) ~= nil then
+		if self:_CheckAtFlag(p_Bot, s_Objective, s_Position, s_Driver and s_Vehicle ~= nil) then
 			p_Bot._VehicleAnchor = nil
-			p_Bot:ExitVehicle()
+			p_Bot._VehicleGoal = nil
 			return
 		end
 		local s_Target = self:_GetObjectiveObject(s_Objective)
@@ -3125,6 +3222,12 @@ local function _Landings(p_Paths)
 	return s_Landings
 end
 
+---Capture the flag has no roads: the drivers of land vehicles go over the vehicle-mesh to the flags all the time.
+---@return boolean
+function GameDirector:DrivesMeshOnly()
+	return next(self.m_Flags) ~= nil and m_NavZones:HasVehicleMesh()
+end
+
 ---Whether a driver has anything to drive the vehicle on: a vehicle-path of its terrain (as Bot:FindVehiclePath looks for
 ---one). Without (MP_007 rush has no vehicle-path at all) the bots sat in the tanks at their spawn until
 ---_CheckVehicleProgress got them out, the next ones got in, again and again. Aircraft fly without, the stationary
@@ -3164,7 +3267,10 @@ function GameDirector:HasVehicleWay(p_VehicleData, p_Entity)
 			end
 		end
 	end
-	return s_Has
+	-- Capture the flag: not on dirt bikes and other unarmed ones, most of the riders got shot half way to the flag, and were
+	-- missing on foot.
+	return s_Has or (s_Terrain ~= VehicleTerrains.Water and self:DrivesMeshOnly()
+		and not m_Vehicles:IsVehicleType(p_VehicleData, VehicleTypes.NoArmorVehicle))
 end
 
 function GameDirector:GetPlayerBeacon(p_PlayerName)

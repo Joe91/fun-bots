@@ -261,6 +261,8 @@ function Bot:__init(p_Player)
 	self._ChopperWedgedTime = 0.0
 	self._ChopperBackOffTime = 0.0
 	self._PassengerExitTime = nil
+	-- Capture the flag, in a vehicle close to the flag (GameDirector:_StaysAtFlag).
+	self._FlagDrive = nil
 	-- The point of the mesh the bot was put onto last, and when (Bot:OnDiedAfterPut).
 	self._PutOnto = nil
 	-- The last answer of _ZoneRejoinPoint: { Point, Objective, Time, Result }.

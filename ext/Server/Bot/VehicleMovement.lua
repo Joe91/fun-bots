@@ -1230,11 +1230,15 @@ function VehicleMovement:_UpdateZoneMovementVehicle(p_DeltaTime, p_Bot)
 			s_State.Objective = ''
 		elseif not p_Bot:_ZoneDriveTo() then
 			local s_Exit = p_Bot:_ZoneBestExit(p_Bot._Objective)
-			if s_Exit == nil then
+			if s_Exit ~= nil then
+				p_Bot:_ZoneRouteToExit(s_Exit)
+			elseif g_GameDirector:DrivesMeshOnly() then
+				-- No road to leave to: it stays until it gets an objective the mesh leads to.
+				s_State.Objective = p_Bot._Objective
+			else
 				p_Bot:_LeaveZone(nil)
 				return false
 			end
-			p_Bot:_ZoneRouteToExit(s_Exit)
 		end
 	end
 

@@ -1024,6 +1024,11 @@ function NavZones:GetJunctionIn(p_Zone, p_Waypoint)
 	return p_Zone.ByWaypoint[p_Waypoint.ID]
 end
 
+---@return boolean
+function NavZones:HasVehicleMesh()
+	return self._VehicleMesh ~= nil
+end
+
 ---The vehicle-network of the zone a land vehicle stands in (a capture point, a base: where vehicles spawn), and its
 ---point closest to p_Position up to p_Range (horizontal metres) away. The zone of p_Objective first. nil if none.
 ---@param p_Position Vec3

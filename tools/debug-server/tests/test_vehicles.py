@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from funbots_debug.census import autoroads, boats, navzones, shared, vehicles  # noqa: E402
 from funbots_debug.paths.mapfile import MapData, Node, PathData  # noqa: E402
+from test_paths import make_map, straight  # noqa: E402
 
 FLOOR = [0.0, 1.0, 0, -1]
 
@@ -152,6 +153,34 @@ class LongLinks(unittest.TestCase):
         autoroads.remove_link(data, *needless[0])
         self.assertEqual((data.paths[1].nodes[1].links, data.paths[2].nodes[2].links), ([(2, 1)], []))
         self.assertEqual(autoroads.long_links(data), ([], needed))
+
+
+class RoadNodes(unittest.TestCase):
+    """Capture the flag has no roads: the ones of the Conquest layout are where its mesh starts."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        make_map({1: straight(0, 6), 2: straight(100, 120)}, {2: {"Vehicles": ["land"]}}).save(
+            self.folder / "L_ConquestLarge0.map")
+
+    def test_capture_the_flag_without_roads(self):
+        make_map({1: straight(0, 6)}, {}).save(self.folder / "L_CaptureTheFlag0.map")
+        nodes, own = vehicles.road_nodes(self.folder, "L_CaptureTheFlag0")
+        self.assertFalse(own)
+        self.assertEqual([index for index, path in nodes.items() if path["vehicles"] == ["land"]], [2])
+
+    def test_own_roads(self):
+        make_map({5: straight(0, 6)}, {5: {"Vehicles": ["land"]}}).save(self.folder / "L_CaptureTheFlag0.map")
+        self.assertEqual((list(vehicles.road_nodes(self.folder, "L_CaptureTheFlag0")[0]),
+                          vehicles.road_nodes(self.folder, "L_CaptureTheFlag0")[1]), ([5], True))
+        self.assertTrue(vehicles.road_nodes(self.folder, "L_ConquestLarge0")[1])
+
+    def test_scan_of_capture_the_flag_is_its_census(self):
+        self.assertEqual(vehicles.scan_file(self.folder, "L_CaptureTheFlag0"), self.folder / "L_CaptureTheFlag0.json.gz")
+        self.assertEqual(vehicles.scan_file(self.folder, "L_ConquestLarge0"),
+                         self.folder / "vehicles" / "L_ConquestLarge0.json.gz")
 
 
 if __name__ == "__main__":
