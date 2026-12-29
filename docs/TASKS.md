@@ -44,8 +44,10 @@ Next, in this order:
      the 48 of 2 million valid ones that got lost
    - [ ] Stairs of XP1_001 Squad Deathmatch at (-194, 162, 60): bots get stuck, the floor above is left out
    - [ ] Squad Rush: attackers get stuck at the way out of their base on XP5_004 (-946, 141, -828) and MP_001
-   - [ ] A check for objectives that are cut off as part of `census lint` (so far `walk/reach.py`), and the way into closed rooms
-     found by the tools (so far `walk/spot.py`, `spotway.py`; MP_011 MCOM 1 and 6 were entered that way)
+   - [x] `census lint` finds MCOMs the ways end too far from (`mcom-far`). Two stood in rooms with a glass front: XP1_001 Rush
+     MCOM 2 (attackers alone: armed after 47 s, was 229 s) and XP1_002 Rush MCOM 6 (they got in there before as well)
+   - [ ] The way into closed rooms found by the tools (so far `spot.py`, `wallmat.py`, only on this computer, and lines by hand in
+     `census/walked`)
    - [ ] Lines: straight across the map at equal distances, for ground, ways and breakable things the mesh misses (walking its
      connections never meets them). First rays, then bots only where the rays found something
    - [ ] Crowds: groups of 4 to 8 that meet on stairs, in doors and on narrow ways

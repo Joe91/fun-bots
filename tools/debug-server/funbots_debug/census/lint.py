@@ -3,6 +3,8 @@ navzones/<map>.json, the walkable paths of mapfiles/<map>.map (foot paths, and l
 links and the junctions between both. No game needed: `python -m funbots_debug.census lint` (all levels with a mesh).
 
 - unreachable (error): an objective (capture point, MCOM) the bots can't walk to from another one.
+- mcom-far (warning): the closest place to an MCOM the bots can walk to from the other objectives (one-way connections
+  only in their direction) is more than MCOM_FAR away: it stands in a room the mesh has no way into.
 - spawn-cut-off (warning): a spawn area (base) from which no objective can be walked to. The carriers and ships of
   some levels are like that by design (boats, AMTRACs or helicopters are their way): list them in lint_known.json.
 - dead-end (warning): a foot path with fewer than two ways out (junctions onto the mesh, links to other paths).
@@ -45,6 +47,10 @@ LOOP_GAP = 30.0
 JUNCTION_FAR = 25.0
 # As check.MATCH: a blocked junction of the checks is at this point and waypoint.
 CHECK_MATCH = 0.3
+# The network ends 2.5 m before most MCOMs, the bots walk straight to them from there (5.4 m over open ground works).
+MCOM_FAR = 6.0
+# Points this much higher or lower than the MCOM are on another floor.
+MCOM_FLOOR = 2.5
 OBJECTIVE_KINDS = ("capturepoint", "mcom")
 SPAWN_KINDS = ("base",)
 KNOWN = Path(__file__).with_name("lint_known.json")
@@ -112,6 +118,41 @@ def _field(graph: dict, sources, limit: float = math.inf) -> dict:
     return cost
 
 
+def _walked_from(networks: dict, graph: dict, sources: set) -> set:
+    """The nodes of build_graph that can be walked to from the sources, one-way connections only in their direction."""
+    against = set()
+    for edge in networks.get("edges") or []:
+        way = edge[6] if len(edge) > 6 else 0
+        if way:
+            against.add((edge[1], edge[0]) if way > 0 else (edge[0], edge[1]))
+    seen, stack = set(sources), list(sources)
+    while stack:
+        node = stack.pop()
+        for other, _ in graph[node]:
+            if other not in seen and not (node[0] == other[0] == "m" and (node[1], other[1]) in against):
+                seen.add(other)
+                stack.append(other)
+    return seen
+
+
+def _far_mcoms(networks: dict, data: MapData, graph: dict, objectives: list[dict]) -> list[tuple[dict, float]]:
+    """The MCOMs the network ends too far from, with the metres (inf: nothing on their floor)."""
+    result = []
+    for zone in objectives:
+        own = set(zone["inside"])
+        sources = {("m", point) for other in objectives if other is not zone for point in other["inside"] if point not in own}
+        if zone.get("kind") != "mcom" or not sources:
+            continue
+        near = math.inf
+        for node in _walked_from(networks, graph, sources):
+            place = networks["points"][node[1]] if node[0] == "m" else data.node(node[1], node[2]).pos
+            if abs(place[1] - zone["center"][1]) < MCOM_FLOOR:
+                near = min(near, math.dist(place[:3], zone["center"]))
+        if near > MCOM_FAR:
+            result.append((zone, near))
+    return result
+
+
 def lint_map(name: str, networks: dict, data: MapData, checks: dict | None = None) -> list[Finding]:
     findings: list[Finding] = []
     graph = build_graph(networks, data)
@@ -131,6 +172,10 @@ def lint_map(name: str, networks: dict, data: MapData, checks: dict | None = Non
             if zone is not objective and zone["name"] < objective["name"] and not reaches(zone, objective):
                 findings.append(Finding(name, "unreachable", "error",
                                         f"{objective['name']} can't be walked to from {zone['name']}"))
+    for zone, near in _far_mcoms(networks, data, graph, objectives):
+        findings.append(Finding(name, "mcom-far", "warning",
+                                f"{zone['name']} at ({', '.join(f'{value:.0f}' for value in zone['center'])}): the ways end "
+                                f"{f'{near:.0f} m before it' if near < math.inf else 'on another floor'}"))
     for zone in zones:
         if zone.get("kind") in SPAWN_KINDS and objectives and not any(reaches(zone, o) for o in objectives):
             findings.append(Finding(name, "spawn-cut-off", "warning",

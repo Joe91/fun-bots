@@ -44,6 +44,24 @@ class LintTest(unittest.TestCase):
         self.assertIn(("unreachable", "error"), [(f.kind, f.severity) for f in findings])
         self.assertIn(("dead-end", "warning"), [(f.kind, f.severity) for f in findings])
 
+    def test_mcom_in_a_closed_room(self):
+        networks = _networks()
+        # Path 1 joins both, the MCOM b stands 3 m (then 8 m) behind the end of its mesh at x 110.
+        networks["attach"] = [[1, 1, 5, 0.0], [1, 46, 6, 0.0]]
+        data = MapData({1: _path(1, 10, 100)})
+        zone = networks["zones"][1]
+        found = []
+        for x, height in ((113.0, 0.0), (118.0, 0.0), (113.0, 4.0)):
+            zone.update(kind="mcom", center=[x, height, 0.0])
+            found.append([f.message for f in lint.lint_map("X", networks, data) if f.kind == "mcom-far"])
+        self.assertEqual(found, [[], ["b at (118, 0, 0): the ways end 8 m before it"],
+                                 ["b at (113, 4, 0): the ways end on another floor"]])
+        # Its last connection leads away from it only: 5 m away without, 3 m with it.
+        zone["center"] = [115.0, 0.0, 0.0]
+        networks["edges"][-6] = [*networks["edges"][-6][:4], 0, [], -1]
+        self.assertEqual([networks["edges"][-6][:2]], [[10, 11]])
+        self.assertIn("mcom-far", [f.kind for f in lint.lint_map("X", networks, data)])
+
     def test_far_junction(self):
         networks = _networks()
         # Point 5 of the mesh is at x 10, point 6 at x 100; path 1 has 46 waypoints.
