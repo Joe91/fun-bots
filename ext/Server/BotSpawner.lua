@@ -49,6 +49,12 @@ function BotSpawner:RegisterVars()
 	self._ResourceDataContainer = {}
 	-- "No paths found" was logged in this level (SpawnWayBots).
 	self._NoPathsWarned = false
+	-- All colors in random order, new for each level.
+	---@type BotColors[]
+	self._ShuffledColors = {}
+	for l_Color = 1, BotColors.Count - 1 do
+		table.insert(self._ShuffledColors, MathUtils:GetRandomInt(1, l_Color), l_Color)
+	end
 end
 
 function BotSpawner:GetResourceDataContainer(p_ResourceName)
@@ -1036,7 +1042,7 @@ end
 function BotSpawner:_SelectLoadout(p_Bot)
 	local s_WriteNewKit = self:_NeedsNewWeapons(p_Bot)
 
-	local s_BotColor = p_Bot.m_Color
+	local s_BotColor = self:_GetColor(p_Bot)
 	local s_BotKit = p_Bot.m_Kit
 
 	p_Bot:ResetSpawnVars()
@@ -1762,7 +1768,7 @@ end
 function BotSpawner:_SpawnBot(p_Bot, p_Transform, p_SetKit)
 	local s_WriteNewKit = self:_NeedsNewWeapons(p_Bot)
 
-	local s_BotColor = p_Bot.m_Color
+	local s_BotColor = self:_GetColor(p_Bot)
 	local s_BotKit = p_Bot.m_Kit
 
 	local s_Team = "US"
@@ -2170,6 +2176,19 @@ function BotSpawner:_GetUnlocks(p_Bot, p_TeamId, p_SquadId)
 	end
 
 	return s_Unlocks
+end
+
+---With RANDOM_COLOR the bots share a few colors, see Registry.BOT.MAX_CAMOUFLAGES.
+---@param p_Bot Bot
+---@return BotColors|integer
+function BotSpawner:_GetColor(p_Bot)
+	if Config.BotColor ~= BotColors.RANDOM_COLOR then
+		return Config.BotColor
+	end
+
+	-- A color is one camouflage for each of the two armies.
+	local s_ColorCount = math.max(math.floor((Registry.BOT.MAX_CAMOUFLAGES - m_BotManager:GetPlayerCount()) / 2), 1)
+	return self._ShuffledColors[p_Bot.m_Color % s_ColorCount + 1]
 end
 
 ---@param p_Bot Bot
