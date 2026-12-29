@@ -101,6 +101,9 @@ local PIVOT_END = 0.4
 local PIVOT_STEP = 0.1
 local PIVOT_TIME = 1.5
 local PIVOT_PAUSE = 6.0
+-- Only on level ground (the up-vector of the vehicle, 10 degrees): held on a slope by its brake it turned the wrong way and
+-- slid down sideways (XP3_Alborz).
+local PIVOT_LEVEL = 0.985
 
 function VehicleMovement:__init()
 	-- Nothing to do.
@@ -416,7 +419,8 @@ function VehicleMovement:_TurnsOnTheSpot(p_Bot)
 	local s_Pivot = p_Bot._Pivot
 	local s_Off = p_Bot._DrivingTurn
 	if p_Bot.m_ActiveVehicle == nil or not p_Bot.m_ActiveVehicle.Tracked or p_Bot._ObstacleSequenceTimer ~= 0
-		or s_Off < (s_Pivot ~= nil and s_Pivot.Until == nil and PIVOT_END or PIVOT_START) then
+		or s_Off < (s_Pivot ~= nil and s_Pivot.Until == nil and PIVOT_END or PIVOT_START)
+		or p_Bot.m_Player.controlledControllable.transform.up.y < PIVOT_LEVEL then
 		if s_Pivot ~= nil and s_Pivot.Until == nil then
 			p_Bot._Pivot = nil
 		end

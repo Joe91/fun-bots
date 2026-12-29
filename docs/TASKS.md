@@ -177,7 +177,9 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
       metres count five times now: 1 tank stuck in 217 minutes, before 10 in 105
 - [x] Short connections between the roads, found and driven by the tools (`census autoroads --shortcuts`): 42 new roads of 10 to
       45 m that save 100 m or more. Used in few drives, no change in the average
-- [ ] XP3_Alborz Tank Superiority: all three roads were recorded downhill, tanks get stuck on road 2 at (-2, 555, 135)
+- [x] Tanks turned the wrong way on slopes when they turned on the spot and slid down sideways (XP3_Alborz, MP_012). Only on
+      level ground now: 59 of 59 pass the place on XP3_Alborz in 4 to 11 s, before up to 47 s
+- [ ] XP3_Alborz Tank Superiority: tanks get stuck at (310, 468, 233), 4 times in 3 rounds
 - [ ] Places where vehicles still get stuck (`spots.py`, how they pass there: `gate.py`, `cleanline.py`, only on this computer):
       XP3_Alborz (635, 428, 339), (511, 438, 243), (660, 522, 5), XP5_002 (-2053, 49, -75), (-1886, 50, 172)
 - [x] Fire extinguisher for the tank destroyers (half of the crews, they had no smoke): 25 % of the health back, 18 of 31 saved
