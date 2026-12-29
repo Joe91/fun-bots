@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import importlib.util
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -95,6 +97,38 @@ class AutoroadsTest(unittest.TestCase):
         # Round the wall: not linked across it, where it starts 12 m from the road.
         _, links = layout.add([[50.0, 0.0, -12.0], [70.0, 0.0, -12.0], [70.0, 0.0, 0.0]], [], True)
         self.assertEqual(links, [(3, (1, 15))])
+
+    @unittest.skipIf(importlib.util.find_spec("numpy") is None, "needs numpy")
+    def test_shortcuts(self):
+        from funbots_debug.census import shortcuts
+        # Two roads 20 m apart, joined only at their far end 200 m away: from the spawn on one to the flag on the other.
+        data = MapData({})
+        roads.add_vehicle_path(data, [[4.0 * i, 0.0, 0.0, 3] for i in range(51)], [])
+        roads.add_vehicle_path(data, [[4.0 * i, 0.0, 20.0, 3] for i in range(51)], [])
+        data.paths[1].nodes[50].set_links([(2, 51)])
+        data.paths[2].nodes[50].set_links([(1, 51)])
+        layout = self._rush(data)
+        layout.spawns = [{"kind": "T90", "pos": [40.0, 0.0, 0.0], "team": 1}]
+        layout.zones = {"a": [0.0, 0.0, 60.0]}
+        found = shortcuts.find(layout)
+        self.assertEqual({found[0]["a"][0], found[0]["b"][0]}, {1, 2})
+        self.assertGreater(found[0]["saves"], 200)
+
+        driven = []
+
+        def walk(server, points, **options):
+            driven.append(points)
+            return {"status": "dead" if len(driven) == 1 else "done"}
+        with mock.patch.object(shortcuts.record, "walk", walk):
+            paths = shortcuts.drive(None, layout, found[:1] * 2, lambda kind, near: {"id": 1}, log=lambda message: None)
+        # Two kinds both ways, once more for the bot that died, and not the same one again.
+        self.assertEqual(len(driven), 5)
+        self.assertEqual(len(data.paths[paths[0]].nodes[0].links), 1)
+        self.assertEqual(shortcuts.find(layout), [])
+        # Something in between: none.
+        layout = self._rush(_layout())
+        layout.ground.blocked = lambda *options: True
+        self.assertEqual(shortcuts.find(layout), [])
 
     def test_parked_vehicle_is_no_obstacle(self):
         class Server:

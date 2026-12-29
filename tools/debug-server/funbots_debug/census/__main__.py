@@ -1212,6 +1212,8 @@ def command_autoroads(options) -> int:
         # Capture the flag and the modes without vehicles have nothing to link.
         names = [name for name in names if "CaptureTheFlag" not in name]
     server = None if options.plan or options.links else Server(options.server)
+    if options.shortcuts:
+        return _shortcuts(options, names, server)
     failed = 0
     for name in names:
         layout = autoroads.Layout(name, options.mapfiles, options.census, options.navzones)
@@ -1266,6 +1268,31 @@ def command_autoroads(options) -> int:
         if paths and options.write:
             print(f"  vehicle paths {paths} written; next: census navpaths {name} --write --db ../../mod.db", flush=True)
     return 1 if failed else 0
+
+
+def _shortcuts(options, names: list[str], server: Server | None) -> int:
+    """Short connections between the roads that save a long way round (shortcuts.py)."""
+    from . import shortcuts  # Needs numpy, nothing else here does.
+
+    for name in names:
+        layout = autoroads.Layout(name, options.mapfiles, options.census, options.navzones)
+        found = shortcuts.find(layout)
+        print(f"{name}: {len(found)} short connections worth a road", flush=True)
+        if server is None or not found:
+            for shortcut in found:
+                print(f"  {shortcuts.describe(shortcut)}")
+            continue
+        switch_level(server, layout.level, layout.drive_mode())
+        settings = quiet_bots(server)
+        try:
+            _ensure_bot(server)
+            paths = shortcuts.drive(server, layout, found, lambda n, p: _pick_vehicle(server, n, p),
+                                    log=lambda message: print(f"  {message}", flush=True),
+                                    save=(lambda: layout.data.save(options.mapfiles / f"{name}.map")) if options.write else None)
+        finally:
+            restore_bots(server, settings)
+        print(f"{name}: {len(paths)} of them driven" + (", written" if paths and options.write else ""), flush=True)
+    return 0
 
 
 def _position(text: str) -> list[float]:
@@ -1570,6 +1597,7 @@ def main() -> int:
     autos.add_argument("--plan", action="store_true", help="only list what is missing (no game needed)")
     autos.add_argument("--links", action="store_true", help="only the links where roads cross (rush: of following stages) and the exits of the boats "
                        "(no game needed)")
+    autos.add_argument("--shortcuts", action="store_true", help="short connections between the roads that save a long way round (needs numpy)")
     autos.add_argument("--write", action="store_true", help="add the driven roads to the waypoint-files")
     autos.add_argument("--server", default="http://127.0.0.1:8765", help="address of the debug-server")
     autos.add_argument("--mapfiles", type=Path, default=MAPFILES)

@@ -787,7 +787,12 @@ over the vehicle-mesh of the level, then it is planned with the rays of the game
 python -m funbots_debug.census autoroads --plan                      # all layouts, what is missing (no game needed)
 python -m funbots_debug.census autoroads MP_007_RushLarge0 --write
 python -m funbots_debug.census autoroads --links --write             # only links where roads cross (no game needed)
+python -m funbots_debug.census autoroads MP_017_ConquestLarge0 --shortcuts --write
 ```
+`--shortcuts` (`census/shortcuts.py`, needs numpy) looks for straight connections of 10 to 45 m between the roads that save the
+vehicles at least 100 m on the way to an objective, and adds the ones a tank and a light vehicle get through in both directions.
+With `--plan` it only lists them.
+
 The drivers take the shortest way over these links to their objective (`NodeCollection:VehicleStep`; the roads next to it
 are the goal, the names on the path only count for boats and aircraft). A road without a link to the others is a trap: its
 vehicles never leave it. `--links` connects the crossings, Rush: only from stage to stage, and lets the crew of a boat get
