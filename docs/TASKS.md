@@ -68,7 +68,10 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
 - [ ] Jets: no target 63 % of the time, few kills
 - [x] Helicopters: rockets 4 m beside the target, 13 to 18 m before. More damage not shown (6 rounds)
 - [ ] Helicopters: one Stinger takes 72 % of the health, then they burn down; scout helicopters without a target 50 %
-- [ ] Tank Superiority: tanks drive back and forth at the flag (XP3_Valley, XP3_Alborz, XP3_Shield), wait at the base (XP3_Shield)
+- [x] Tank Superiority: tanks drove back and forth at the flag. They went to another point every 3 to 8 seconds, now every 12 to 30 at
+      an own flag, rather to one in front. And nothing held a standing vehicle, it backed off and rolled down the hill: held by
+      throttle and brake now. Turns 2.6 to 4.4 a minute, before 5.5 to 8.6 (three rounds each)
+- [ ] Tank Superiority: tanks wait at the base (XP3_Shield)
 - [x] Boats on the shore of MP_017: a short water path to the beach west, nobody gets back into a boat at its landing
 - [x] Vehicles left the road in bends and when they turned round, and got stuck beside it: corners no longer cut, brakes before
       bends, paths moved off edges (width measured with rays on all levels), three blocked links out. 15 rounds of 7 minutes:
@@ -86,6 +89,9 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
 - [x] What the drivers did before they got stuck (162 times): half pushed on straight to a point far away, a quarter were tanks
       standing in a fight. Now back onto the mesh or off the road over it, the time in a fight counts a quarter. Eight Conquest
       rounds: stuck 3.3 instead of 6.5 times per 100 minutes, 36 instead of 34 trips per 100 minutes reach the objective
+- [x] Slopes: with the nose up by 17 degrees or more tanks hardly move, two thirds of the time slower than 1 m/s. Up there a
+      connection counts longer now. And a driver that gave up on the mesh went to the start of a road up to 390 m away instead
+      of the road beside it
 - [x] MP_017 Rush: boats stuck at the landings, 14 times in one round. The paths ended there without an "exit", the driver sat in
       the boat until it counted as stuck. 13 ends on five layouts have one now, all crews get out at once (`boat-end` in
       `census lint`)

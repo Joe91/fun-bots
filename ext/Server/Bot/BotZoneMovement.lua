@@ -61,6 +61,7 @@ local ZONE_MATE_RANGE = 3.0      -- (horizontal, ZONE_MATE_HEIGHT up or down) of
 local ZONE_MATE_HEIGHT = 2.0     -- narrow places (ZONE_NARROW): who waits there is in the way of the others.
 local ZONE_SUBOBJECTIVE_CYCLE = 1.0 -- Seconds between two checks whether the bot shall arm / disarm the MCOM.
 local ZONE_WAIT_VEHICLE = { 3.0, 8.0 } -- Seconds a vehicle stands at each point.
+local ZONE_WAIT_VEHICLE_HOLD = { 12.0, 30.0 } -- The same at a flag of its own team: tanks turned round there 6 to 8 times a minute.
 local ZONE_GOAL_TRIES = 4        -- Random goals tried in a zone...
 local ZONE_DETOUR_FACTOR = 2.0   -- ...one whose way is at most this many times the straight distance...
 local ZONE_DETOUR_MIN = 40.0     -- ...or this many metres. None of them: the bot waits where it is...
@@ -916,6 +917,7 @@ local ZONE_VEHICLE_TAKEN_RANGE = 12.0
 function Bot:_ZoneVehicleGoalScore(p_State)
 	local s_Taken = {}
 	local s_Vehicles = {}
+	local s_Own = self.m_Player.controlledControllable ~= nil and self.m_Player.controlledControllable.transform or nil
 	local s_Bots = g_BotManager:GetBots() or {}
 	for l_Index = 1, #s_Bots do
 		local l_Bot = s_Bots[l_Index]
@@ -937,6 +939,14 @@ function Bot:_ZoneVehicleGoalScore(p_State)
 			local l_Position = s_Vehicles[l_Index]
 			if (l_Position.x - s_Position.x) ^ 2 + (l_Position.z - s_Position.z) ^ 2 < ZONE_VEHICLE_TAKEN_RANGE ^ 2 then
 				s_Count = s_Count + 1
+			end
+		end
+		-- Of the free ones rather one in front of the vehicle, 0 to 0.9 for the angle to it.
+		if s_Own ~= nil then
+			local s_X, s_Z = s_Position.x - s_Own.trans.x, s_Position.z - s_Own.trans.z
+			local s_Length = math.sqrt(s_X * s_X + s_Z * s_Z)
+			if s_Length > 0.1 then
+				s_Count = s_Count + 0.45 * (1.0 - (s_X * s_Own.forward.x + s_Z * s_Own.forward.z) / s_Length)
 			end
 		end
 		return -s_Count
@@ -999,7 +1009,7 @@ function Bot:_ZoneNewGoal()
 		end
 	end
 	self:_ZoneRouteTo(s_Goal, s_Route)
-	local s_Wait = s_State.Vehicle and ZONE_WAIT_VEHICLE or (s_Defend and ZONE_WAIT_DEFEND or ZONE_WAIT_ATTACK)
+	local s_Wait = s_State.Vehicle and (s_Defend and ZONE_WAIT_VEHICLE_HOLD or ZONE_WAIT_VEHICLE) or (s_Defend and ZONE_WAIT_DEFEND or ZONE_WAIT_ATTACK)
 	s_State.Wait = MathUtils:GetRandom(s_Wait[1], s_Wait[2])
 end
 
@@ -1282,7 +1292,9 @@ function Bot:_LeaveZone(p_Junction)
 	end
 	self.m_LeftMeshTime = SharedUtils:GetTime()
 	if s_Waypoint == nil and s_State ~= nil and s_State.Vehicle and self.m_Player.controlledControllable ~= nil then
-		s_Waypoint = g_GameDirector:FindClosestPath(self.m_Player.controlledControllable.transform.trans, true, false,
+		-- The closest point of all: of the first ones only, the road 20 m beside it wasn't found and it drove straight to the
+		-- start of another one 390 m away (MP_012).
+		s_Waypoint = g_GameDirector:FindClosestPath(self.m_Player.controlledControllable.transform.trans, true, true,
 			VehicleTerrains.Land)
 	elseif s_Waypoint == nil and self.m_Player.soldier ~= nil then
 		s_Waypoint = g_GameDirector:FindClosestPath(self.m_Player.soldier.worldTransform.trans, false, true, nil)

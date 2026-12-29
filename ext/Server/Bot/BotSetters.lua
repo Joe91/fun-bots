@@ -233,7 +233,6 @@ function Bot:ResetSpawnVars()
 	self._MeleeCooldownTimer = 0.0
 	self._ShootTraceTimer = 0.0
 	self._ActionTimer = 0.0
-	self._BrakeTimer = 0.0
 	self._DefendTimer = 0.0
 	self._SidewardsTimer = 0.0
 	self._KillYourselfTimer = 0.0

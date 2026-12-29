@@ -74,6 +74,9 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
   and XP5_001 - XP5_004
 * **Vehicles get stuck half as often**: a driver that doesn't get on goes around over the mesh instead of pushing on forwards
   and back, and the crew of a tank that stands still in a fight no longer gets out because it "got stuck"
+* Tanks that hold a flag stand and watch instead of turning round all the time, and a standing vehicle holds its place: before, it
+  backed off at every stop and rolled down slopes, also while it shot
+* Vehicles avoid slopes they can hardly climb
 * A vehicle the bots gave up burns down after 15 seconds (not next to a real player), instead of blocking the road for minutes.
   A new one spawns at the base
 * Half of the crews of tank destroyers have a fire extinguisher and use it when the vehicle burns (a quarter of the

@@ -360,12 +360,34 @@ end
 -- A point the vehicle drives away from counts as passed only this close (horizontal metres) and at this speed (m/s).
 local VEHICLE_PASSED_RANGE = 12.0
 local VEHICLE_PASSED_SPEED = 1.0
+-- A standing vehicle that rolls faster than this (m/s) is held: throttle or brake, the more the faster it rolls.
+local VEHICLE_HOLD_SPEED = 0.15
+local VEHICLE_HOLD_MIN = 0.2
+local VEHICLE_HOLD_FACTOR = 0.5
 
 ---@param p_Vehicle ControllableEntity
 ---@return number metres per second, horizontal
 function VehicleMovement:_HorizontalSpeed(p_Vehicle)
 	local s_Velocity = PhysicsEntity(p_Vehicle).velocity
 	return math.sqrt(s_Velocity.x * s_Velocity.x + s_Velocity.z * s_Velocity.z)
+end
+
+---Keeps a vehicle that shall stand where it is. The brake is the reverse gear as well and nothing holds a vehicle on a
+---slope: with the brake for a moment and nothing then, the tanks backed off every time they stopped, and rolled down the hill
+---of the flag while they waited or shot (XP3_Valley tank superiority, up to 6 m/s).
+---@param p_Bot Bot
+function VehicleMovement:_HoldVehicle(p_Bot)
+	local s_Vehicle = p_Bot.m_Player.controlledControllable
+	if s_Vehicle == nil then
+		return
+	end
+	local s_Velocity = PhysicsEntity(s_Vehicle).velocity
+	local s_Forward = s_Vehicle.transform.forward
+	local s_Speed = s_Velocity.x * s_Forward.x + s_Velocity.y * s_Forward.y + s_Velocity.z * s_Forward.z
+	if math.abs(s_Speed) > VEHICLE_HOLD_SPEED then
+		p_Bot:_SetInput(s_Speed > 0.0 and EntryInputActionEnum.EIABrake or EntryInputActionEnum.EIAThrottle,
+			math.min(1.0, VEHICLE_HOLD_MIN + math.abs(s_Speed) * VEHICLE_HOLD_FACTOR))
+	end
 end
 
 ---Detects a standing ground vehicle. A short standstill (starting, turning on the spot) is no obstacle.
@@ -918,7 +940,8 @@ end
 -- nothing is in between (_StraightenDrive): looked for every DRIVE_CLEAR_INTERVAL seconds, at most DRIVE_CLEAR_RANGE m
 -- away. The ground every DRIVE_CLEAR_STEP m under the middle and DRIVE_CLEAR_SIDE m to both sides, steps up to
 -- DRIVE_CLEAR_RISE m, nothing DRIVE_CLEAR_HEIGHT m above it, from DRIVE_CLEAR_START m in front (the vehicle itself), there
--- at most DRIVE_CLEAR_START_RISE m higher or lower. Stuck on the way: from point to point for DRIVE_CLEAR_PAUSE seconds.
+-- at most DRIVE_CLEAR_START_RISE m higher or lower, nowhere up more than DRIVE_CLEAR_CLIMB m over two steps (steeper than
+-- tanks can climb). Stuck on the way: from point to point for DRIVE_CLEAR_PAUSE seconds.
 local DRIVE_CLEAR_INTERVAL = 1.0
 local DRIVE_CLEAR_RANGE = 45.0
 local DRIVE_CLEAR_STEP = 1.5
@@ -927,6 +950,7 @@ local DRIVE_CLEAR_RISE = 0.6
 local DRIVE_CLEAR_HEIGHT = 0.9
 local DRIVE_CLEAR_START = 5.0
 local DRIVE_CLEAR_START_RISE = 1.5
+local DRIVE_CLEAR_CLIMB = 0.9
 local DRIVE_CLEAR_PAUSE = 20.0
 
 ---@param p_X number
@@ -958,11 +982,15 @@ local function _IsDriveClear(p_From, p_To)
 	for l_Side = 0, 2 do
 		local s_Aside = l_Side == 0 and 0.0 or (l_Side == 1 and DRIVE_CLEAR_SIDE or -DRIVE_CLEAR_SIDE)
 		local s_Last, s_LastX, s_LastZ = nil, 0.0, 0.0
+		local s_Before = nil
 		for l_Index = 0, s_Count do
 			local s_Way = math.min(s_Length, DRIVE_CLEAR_START + l_Index * DRIVE_CLEAR_STEP)
 			local s_PointX, s_PointZ = p_From.x + s_X * s_Way - s_Z * s_Aside, p_From.z + s_Z * s_Way + s_X * s_Aside
 			local s_Ground = _GroundAt(s_PointX, s_Last or (p_From.y + (p_To.y - p_From.y) * s_Way / s_Length), s_PointZ, s_NoWater)
 			if s_Ground == nil or math.abs(s_Ground - (s_Last or p_From.y)) > (s_Last ~= nil and DRIVE_CLEAR_RISE or DRIVE_CLEAR_START_RISE) then
+				return false
+			end
+			if s_Before ~= nil and s_Ground - s_Before > DRIVE_CLEAR_CLIMB then
 				return false
 			end
 			-- Water over the ground.
@@ -973,6 +1001,7 @@ local function _IsDriveClear(p_From, p_To)
 				Vec3(s_PointX, s_Ground + DRIVE_CLEAR_HEIGHT, s_PointZ), 1, 0, s_NoWater)[1] ~= nil then
 				return false
 			end
+			s_Before = s_Last
 			s_Last, s_LastX, s_LastZ = s_Ground, s_PointX, s_PointZ
 		end
 		if s_Last ~= nil and math.abs(s_Last - p_To.y) > 1.5 then
@@ -1198,7 +1227,6 @@ function VehicleMovement:UpdateSpeedOfMovementVehicle(p_DeltaTime, p_Bot, p_Atta
 		if p_Bot.m_ActiveSpeedValue == BotMoveSpeeds.Backwards then
 			p_Bot:_SetInput(EntryInputActionEnum.EIABrake, -s_SpeedVal)
 		elseif p_Bot.m_ActiveSpeedValue ~= BotMoveSpeeds.NoMovement then
-			p_Bot._BrakeTimer = 0.7
 			-- Too fast for a bend: off the throttle, or on the brake.
 			local s_Vehicle = p_Bot._BendLimit ~= nil and p_Bot.m_Player.controlledControllable or nil
 			local s_TooFast = s_Vehicle ~= nil and self:_HorizontalSpeed(s_Vehicle) - p_Bot._BendLimit or 0.0
@@ -1208,11 +1236,7 @@ function VehicleMovement:UpdateSpeedOfMovementVehicle(p_DeltaTime, p_Bot, p_Atta
 				p_Bot:_SetInput(EntryInputActionEnum.EIAThrottle, s_SpeedVal)
 			end
 		else
-			if p_Bot._BrakeTimer > 0.0 then
-				p_Bot:_SetInput(EntryInputActionEnum.EIABrake, 1)
-			end
-
-			p_Bot._BrakeTimer = p_Bot._BrakeTimer - p_DeltaTime
+			self:_HoldVehicle(p_Bot)
 		end
 	end
 end

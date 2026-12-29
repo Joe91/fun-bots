@@ -394,7 +394,6 @@ function Bot:_EnterVehicleEntity(p_Entity, p_PlayerIsDriver)
 				else
 					self._VehicleWaitTimer = Config.VehicleWaitForPassengersTime
 					self._VehicleWaited = 0.0
-					self._BrakeTimer = 0.0
 				end
 			else
 				self._VehicleWaitTimer = 0.0

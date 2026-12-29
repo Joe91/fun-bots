@@ -47,6 +47,11 @@ local FLOOR_HEIGHT = 1.5
 -- Metres a connection of the mesh counts longer with one, two, three and more corners (Registry.BOT.NAV_CORNERS). In 22
 -- rounds of Conquest the bots got stuck on 0.15 of 100 straight ones they walked, on 0.7, 1.1 and 4.6 of those.
 local CORNER_COSTS = { 2.0, 5.0, 20.0 }
+-- Vehicles hardly get up a slope steeper than CLIMB_SLOPE (metres up per metre): with the nose up by 17 degrees or more tanks
+-- drove slower than 1 m/s two thirds of the time. Up there a connection of the vehicle-mesh counts as this many times
+-- longer per 0.1 more: only where there is no other way. Down it is no matter.
+local CLIMB_SLOPE = 0.25
+local CLIMB_FACTOR = 4.0
 -- Extra cost of a connection a bot got stuck on, per time (all bots avoid it then, until the level ends).
 local BLOCKED_PENALTY = 50.0
 -- Given up this many times, a connection is removed (until the level ends).
@@ -804,6 +809,29 @@ local function _TrimMcomZone(p_Zone)
 	return s_Dropped
 end
 
+---The steep slopes of the vehicle-mesh cost more upwards (CLIMB_SLOPE).
+---@param p_Mesh NavZone
+local function _AddClimbs(p_Mesh)
+	for l_Point = 1, #p_Mesh.Points do
+		local s_From = p_Mesh.Points[l_Point].Position
+		local s_Neighbours = p_Mesh.Neighbours[l_Point]
+		for l_Index = 1, #s_Neighbours do
+			local l_Edge = s_Neighbours[l_Index]
+			local s_Steepest = 0.0
+			local s_Last = s_From
+			for l_Corner = 1, #l_Edge.Corners + 1 do
+				local s_Next = l_Edge.Corners[l_Corner] or p_Mesh.Points[l_Edge.To].Position
+				local s_Length = math.sqrt((s_Next.x - s_Last.x) ^ 2 + (s_Next.z - s_Last.z) ^ 2)
+				s_Steepest = math.max(s_Steepest, (s_Next.y - s_Last.y) / math.max(s_Length, 1.0))
+				s_Last = s_Next
+			end
+			if s_Steepest > CLIMB_SLOPE then
+				l_Edge.Cost = l_Edge.Cost * (1.0 + CLIMB_FACTOR * (s_Steepest - CLIMB_SLOPE) / 0.1)
+			end
+		end
+	end
+end
+
 ---@param p_Data table the mesh as in the table (version 2)
 function NavZones:_Build(p_Data)
 	self._Mesh = _ParseMesh(p_Data)
@@ -811,6 +839,7 @@ function NavZones:_Build(p_Data)
 	if type(p_Data.vehicle) == 'table' then
 		local s_Vehicle = _ParseMesh(p_Data.vehicle)
 		if #s_Vehicle.Points > 0 then
+			_AddClimbs(s_Vehicle)
 			self._VehicleMesh = s_Vehicle
 		end
 	end
