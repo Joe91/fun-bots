@@ -10,6 +10,8 @@ local m_Vehicles = require("Vehicles")
 local m_BotCreator = require('BotCreator')
 ---@type ServerRaycasts
 local m_ServerRaycasts = require('ServerRaycasts')
+---@type DebugBridge
+local m_DebugBridge = require('Debug/DebugBridge')
 ---@type Logger
 local m_Logger = Logger("BotManager", Debug.Server.BOT)
 
@@ -622,6 +624,11 @@ function BotManager:CheckForFlareOrSmoke(p_MissileEntity, p_MissileSpeed, p_Time
 		local s_TimeToTravel = p_TimeDelay + s_DistanceToPlayer / p_MissileSpeed
 		local s_DelayToFire = s_TimeToTravel * (0.5 + MathUtils:GetRandom(-0.1, 0.3)) -- 40-80 % of calc time
 		s_TargetBot:FireFlareSmoke(s_DelayToFire)
+		if m_DebugBridge.m_Enabled then
+			m_DebugBridge:Event('missile', { bot = s_TargetBot.m_Id, vehicle = s_TargetBot.m_ActiveVehicle and s_TargetBot.m_ActiveVehicle.Name,
+				distance = math.floor(s_DistanceToPlayer), angle = DebugBridge.Round(s_SmallestAngle, 2), delay = DebugBridge.Round(s_DelayToFire, 2),
+				speed = p_MissileSpeed, start = p_TimeDelay })
+		end
 	end
 end
 

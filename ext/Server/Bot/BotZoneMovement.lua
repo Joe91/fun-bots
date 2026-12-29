@@ -368,19 +368,16 @@ end
 local FREE_DRIVE_STEP = 5
 local FREE_DRIVE_RANGE = 12.0
 local FREE_DRIVE_PAUSE = 60.0
--- Tanks keep to the road where the best way over the mesh climbs steeper than this (metres up per metre): a third of them
--- didn't get up there within 15 seconds (XP3_Valley: 5 of 5 went back and forth below a crest), light vehicles hardly ever.
-local FREE_DRIVE_TANK_CLIMB = 0.33
 
 ---Whether this driver leaves the roads on its way to the objective: decided once per objective, so the vehicles neither
 ---all follow the roads nor all the same way over the mesh.
 ---@return boolean
 function Bot:_DrivesFree()
-	if self.m_ActiveVehicle ~= nil and g_GameDirector:DrivesMeshOnly() then
-		return self.m_ActiveVehicle.Terrain == VehicleTerrains.Land or self.m_ActiveVehicle.Terrain == VehicleTerrains.Amphibious
-	end
-	if self.m_ActiveVehicle == nil or self.m_ActiveVehicle.Terrain ~= VehicleTerrains.Land
-		or SharedUtils:GetTime() < (self._FreeDrivePause or 0.0) then
+	if not m_Vehicles:IsLandVehicle(self.m_ActiveVehicle) then
+		return false
+	elseif g_GameDirector:DrivesMeshOnly() then
+		return true
+	elseif SharedUtils:GetTime() < (self._FreeDrivePause or 0.0) then
 		return false
 	end
 	if self._FreeDriveObjective ~= self._Objective then
@@ -454,9 +451,11 @@ function Bot:_ZoneDriveTo()
 		s_Goal = m_NavZones:RandomPoint(s_Zone, s_State.Point, false, self:_ZoneVehicleGoalScore(s_State))
 	end
 	local s_Route = s_Goal ~= nil and m_NavZones:Route(s_Zone, s_State.Point, s_Goal, self.m_RouteSeed) or nil
-	-- Not where it slid off the road (_StartFreeDrive), nor in capture the flag: there is no other way.
-	if s_Route == nil or (not g_GameDirector:DrivesMeshOnly() and self._FreeDriveRoll > 0 and m_Vehicles:IsVehicleType(self.m_ActiveVehicle, VehicleTypes.Tank)
-		and m_NavZones:SteepestClimb(s_Zone, s_Route) > FREE_DRIVE_TANK_CLIMB) then
+	-- On the road if it doesn't get up there. Not where it slid off the road (_StartFreeDrive), nor in capture the flag: there
+	-- is no other way.
+	local s_Climb = self.m_ActiveVehicle and self.m_ActiveVehicle.Climb
+	if s_Route == nil or (s_Climb ~= nil and not g_GameDirector:DrivesMeshOnly() and self._FreeDriveRoll > 0
+		and m_NavZones:SteepestClimb(s_Zone, s_Route) > s_Climb) then
 		return false
 	end
 	s_State.Objective = self._Objective
@@ -496,9 +495,7 @@ end
 ---@return boolean true if the vehicle is in the zone now
 function Bot:_CheckForVehicleZoneEntry(p_Point)
 	if not Registry.BOT.USE_VEHICLE_ZONE_NETWORKS or self._Objective == ''
-		or self.m_Zone ~= nil or self.m_ActiveVehicle == nil
-		-- Amphibious ones as well (the GAZ-3937 Vodnik drives on land too).
-		or (self.m_ActiveVehicle.Terrain ~= VehicleTerrains.Land and self.m_ActiveVehicle.Terrain ~= VehicleTerrains.Amphibious) then
+		or self.m_Zone ~= nil or not m_Vehicles:IsLandVehicle(self.m_ActiveVehicle) then
 		return false
 	end
 

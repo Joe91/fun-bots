@@ -67,9 +67,12 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
 
 - [x] Jets: rocket pods at ground vehicles, 5 m beside the target (they scatter by 0.7 degrees). 240 health per minute of
       attacks, a tank has 1000: little effect. The gun of the fighters doesn't scratch armor, the heat seekers were no gain
-- [ ] Jets: no target 63 % of the time, few kills
+- [x] Jets: no target 63 % of the time. Three quarters of that is the way out after an attack to line up for the next one,
+      hardly ever is there nothing to attack. Stays that way
 - [x] Helicopters: rockets 4 m beside the target, 13 to 18 m before. More damage not shown (6 rounds)
-- [ ] Helicopters: one Stinger takes 72 % of the health, then they burn down; scout helicopters without a target 50 %
+- [ ] Helicopters: one Stinger takes 72 % of the health, then they burn down. Their flares work: 5 of 6 hits
+      came within 10 seconds of another missile, while they reload (one round of XP5_002, event `missile`)
+- [x] Helicopters without a target 42 to 56 % of the time: no enemy vehicle within 350 m nearly always (they shoot up to 375 m)
 - [x] Tank Superiority: tanks drove back and forth at the flag. They went to another point every 3 to 8 seconds, now every 12 to 30 at
       an own flag, rather to one in front. And nothing held a standing vehicle, it backed off and rolled down the hill: held by
       throttle and brake now. Turns 2.6 to 4.4 a minute, before 5.5 to 8.6 (three rounds each)
@@ -155,10 +158,17 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
       their route they can get to without one, or back up first. XP5_002: 1 to 2 in 100 starts, before 9
 - [x] Drivers lost their objective on the way (34 times per 100 minutes, now 1): a bot without one took their place. Bots on foot
       still do. Holding them as well: fewer captures on XP3_Valley (11.5 a round instead of 15)
-- [ ] XP3_Valley: circles at the start remain (5 %), the roads of the RU base lead back past the spawn (-504, 115, -832), the quad
-      bike at (-310, 134, 208) turns round on road 43
-- [ ] Places where vehicles still get stuck in most rounds (`spots.py`, how they pass there: `gate.py`, `cleanline.py`, only on this
-      computer): XP5_002 (-1763, 56, 152), XP3_Alborz (635, 428, 339)
+- [x] XP3_Valley: circles at the start (5 %), the roads of the RU base lead back past the spawn. The route search counts metres
+      (before: waypoints) and turns now, and knows which way the vehicle is heading: 1 in 133 starts, before 18 in 321. XP5_001:
+      1.4 instead of 1.6 m driven per metre closer to the objective, four other maps as before
+- [x] Drivers picked niches at a flag as their goal and didn't get out again (XP5_002 at D and F, in most rounds): a quarter of the
+      points in the zones of all maps are such dead ends (1,096 of 3,911). They choose the others now
+- [x] M1128, T-90A, LAV-AD, BMP-2M and Tunguska roll back down on slopes of 0.25 to 0.35 (10 to 35 % don't get up in 15 seconds, 476
+      rounds, `climb2.py`): they keep to the road there, as the M1 Abrams above 0.33 (`Climb` in VehicleData.lua)
+- [x] BMP-2M, LAV-25, AAV and Vodnik never turned round at their objective but drove on to the end of the road, and never left the
+      road: left out as amphibious vehicles
+- [ ] Places where vehicles still get stuck (`spots.py`, how they pass there: `gate.py`, `cleanline.py`, only on this computer):
+      XP3_Alborz (635, 428, 339), (511, 438, 243), (660, 522, 5), XP5_002 (-2053, 49, -75), (-1886, 50, 172)
 - [x] Fire extinguisher for the tank destroyers (half of the crews, they had no smoke): 25 % of the health back, 18 of 31 saved
       against 12 of 23. No effect in main battle tanks, AA and attack helicopters; the scouts keep their flares
 

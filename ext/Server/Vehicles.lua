@@ -313,6 +313,13 @@ function Vehicles:IsPassengerSeat(p_VehicleData, p_Index)
 	return p_Index > 0;
 end
 
+---Drives on land: the ones that swim as well.
+---@param p_VehicleData VehicleDataInner|nil
+---@return boolean
+function Vehicles:IsLandVehicle(p_VehicleData)
+	return p_VehicleData ~= nil and (p_VehicleData.Terrain == VehicleTerrains.Land or p_VehicleData.Terrain == VehicleTerrains.Amphibious)
+end
+
 ---@param p_VehicleData VehicleDataInner
 ---@param p_VehicleTerrain VehicleTerrains
 function Vehicles:IsNotVehicleTerrain(p_VehicleData, p_VehicleTerrain)

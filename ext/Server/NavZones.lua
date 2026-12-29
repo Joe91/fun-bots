@@ -103,6 +103,7 @@ local GRID_MAX_RINGS = 16
 ---@field Neighbours table<integer, { To: integer, Cost: number, Corners: Vec3[], Jumps: table<integer, boolean>|nil, Penalty: number, Recorded: boolean, Paths: integer[]|nil, Removed: boolean|nil, OneWay: boolean|nil, Against: boolean|nil }[]>
 ---@field Inside integer[] the points in the zone (the mesh itself: none)
 ---@field InsideSet table<integer, boolean>
+---@field Goals integer[]|nil vehicles: those of Inside that aren't a dead end (_DeadEnds)
 ---@field Junctions NavZoneJunction[]
 ---@field Vehicle NavZone|nil the zone on the mesh of the land vehicles
 ---@field Part table<integer, integer> point -> number of its connected part (points of different parts have no way)
@@ -826,7 +827,6 @@ local function _AddClimbs(p_Mesh)
 				s_Steepest = math.max(s_Steepest, (s_Next.y - s_Last.y) / math.max(s_Length, 1.0))
 				s_Last = s_Next
 			end
-			l_Edge.Climb = s_Steepest
 			if s_Steepest > CLIMB_SLOPE then
 				local s_Above = (s_Steepest - CLIMB_SLOPE) / 0.1
 				l_Edge.Cost = l_Edge.Cost * (1.0 + CLIMB_FACTOR * s_Above * (1.0 + s_Above))
@@ -835,19 +835,103 @@ local function _AddClimbs(p_Mesh)
 	end
 end
 
----The steepest way up of a route over the vehicle-mesh.
+-- A vehicle with less room than this (metres to each side) can't turn round, and needs a way on: connections that are at
+-- least this far apart (radians).
+local DEAD_END_ROOM = 7.0
+local DEAD_END_ANGLE = math.rad(100.0)
+
+---The points of the vehicle-mesh a vehicle doesn't get out of again: into a niche at flag F of XP5_002 they drove
+---forward, and stood there until the crew gave up. A quarter of the points in the zones.
+---@param p_Mesh NavZone
+---@return table<integer, boolean>
+local function _DeadEnds(p_Mesh)
+	-- Both ways, also where only one is allowed.
+	local s_Around = {}
+	for l_Point = 1, #p_Mesh.Points do
+		s_Around[l_Point] = s_Around[l_Point] or {}
+		for l_Index = 1, #p_Mesh.Neighbours[l_Point] do
+			local s_To = p_Mesh.Neighbours[l_Point][l_Index].To
+			s_Around[s_To] = s_Around[s_To] or {}
+			s_Around[l_Point][s_To] = true
+			s_Around[s_To][l_Point] = true
+		end
+	end
+	local s_Dead = {}
+	---@param p_Point integer
+	---@return boolean
+	local function _IsDead(p_Point)
+		local s_Here = p_Mesh.Points[p_Point]
+		if s_Here.Clearance >= DEAD_END_ROOM then
+			return false
+		end
+		local s_Angles = {}
+		for l_To, _ in pairs(s_Around[p_Point]) do
+			if not s_Dead[l_To] then
+				s_Angles[#s_Angles + 1] = math.atan(p_Mesh.Points[l_To].Z - s_Here.Z, p_Mesh.Points[l_To].X - s_Here.X)
+			end
+		end
+		if #s_Angles == 0 then
+			return true
+		end
+		table.sort(s_Angles)
+		local s_Gap = s_Angles[1] + 2.0 * math.pi - s_Angles[#s_Angles]
+		for l_Index = 2, #s_Angles do
+			s_Gap = math.max(s_Gap, s_Angles[l_Index] - s_Angles[l_Index - 1])
+		end
+		return 2.0 * math.pi - s_Gap < DEAD_END_ANGLE
+	end
+	-- From the end of a narrow way back to where it begins.
+	local s_Todo = {}
+	for l_Point = 1, #p_Mesh.Points do
+		s_Todo[l_Point] = l_Point
+	end
+	while #s_Todo > 0 do
+		local s_Point = table.remove(s_Todo)
+		if not s_Dead[s_Point] and _IsDead(s_Point) then
+			s_Dead[s_Point] = true
+			for l_To, _ in pairs(s_Around[s_Point]) do
+				s_Todo[#s_Todo + 1] = l_To
+			end
+		end
+	end
+	return s_Dead
+end
+
+-- The steepest climb of a route is measured over at least this many metres: a vehicle gets over a short bump.
+local CLIMB_LENGTH = 10.0
+
+---The steepest way up of a route over the vehicle-mesh (CLIMB_LENGTH).
 ---@param p_Zone NavZone
 ---@param p_Route integer[]
 ---@return number metres up per metre
 function NavZones:SteepestClimb(p_Zone, p_Route)
-	local s_Steepest = 0.0
+	local s_Heights, s_Metres = { p_Zone.Points[p_Route[1]].Position.y }, { 0.0 }
+	local s_Last = p_Zone.Points[p_Route[1]].Position
+	local function _To(p_Position)
+		s_Metres[#s_Metres + 1] = s_Metres[#s_Metres] + math.sqrt((p_Position.x - s_Last.x) ^ 2 + (p_Position.z - s_Last.z) ^ 2)
+		s_Heights[#s_Heights + 1] = p_Position.y
+		s_Last = p_Position
+	end
 	for l_Index = 1, #p_Route - 1 do
 		local s_Neighbours = p_Zone.Neighbours[p_Route[l_Index]]
 		for l_Edge = 1, #s_Neighbours do
 			if s_Neighbours[l_Edge].To == p_Route[l_Index + 1] then
-				s_Steepest = math.max(s_Steepest, s_Neighbours[l_Edge].Climb or 0.0)
+				for l_Corner = 1, #s_Neighbours[l_Edge].Corners do
+					_To(s_Neighbours[l_Edge].Corners[l_Corner])
+				end
+				break
 			end
 		end
+		_To(p_Zone.Points[p_Route[l_Index + 1]].Position)
+	end
+	local s_Steepest = 0.0
+	local s_To = 1
+	for l_From = 1, #s_Metres do
+		while s_To < #s_Metres and s_Metres[s_To] - s_Metres[l_From] < CLIMB_LENGTH do
+			s_To = s_To + 1
+		end
+		s_Steepest = math.max(s_Steepest, (s_Heights[s_To] - s_Heights[l_From])
+			/ math.max(s_Metres[s_To] - s_Metres[l_From], CLIMB_LENGTH))
 	end
 	return s_Steepest
 end
@@ -864,6 +948,7 @@ function NavZones:_Build(p_Data)
 		end
 	end
 
+	local s_DeadEnds = self._VehicleMesh ~= nil and _DeadEnds(self._VehicleMesh) or {}
 	local s_Zones = p_Data.zones or {}
 	for l_Index = 1, #s_Zones do
 		local l_Data = s_Zones[l_Index]
@@ -876,6 +961,12 @@ function NavZones:_Build(p_Data)
 		end
 		if self._VehicleMesh ~= nil then
 			s_Zone.Vehicle = _ZoneOn(self._VehicleMesh, l_Data, l_Data.vehicleInside)
+			s_Zone.Vehicle.Goals = {}
+			for l_Point = 1, #s_Zone.Vehicle.Inside do
+				if not s_DeadEnds[s_Zone.Vehicle.Inside[l_Point]] then
+					table.insert(s_Zone.Vehicle.Goals, s_Zone.Vehicle.Inside[l_Point])
+				end
+			end
 		end
 		if self._Zones[s_Zone.Name] == nil then
 			self._Zones[s_Zone.Name] = s_Zone
@@ -2285,17 +2376,22 @@ function NavZones:RandomPoint(p_Zone, p_From, p_Cover, p_Score)
 	local s_Candidates = {}
 	-- An MCOM: on its floor (the zone reaches to floors far below or above, a long way round).
 	local s_Floor = p_Zone.Kind == 'mcom' and p_Zone.Center.y or nil
-	for _, l_SameFloor in ipairs(s_Floor and { true, false } or { false }) do
-		for l_Index = 1, #p_Zone.Inside do
-			local l_Point = p_Zone.Inside[l_Index]
+	for l_Try = 1, 3 do
+		-- First on its floor and no dead end, then with the dead ends, then on all floors.
+		local l_SameFloor = s_Floor ~= nil and l_Try < 3
+		local s_Points = l_Try == 1 and p_Zone.Goals or p_Zone.Inside
+		for l_Index = 1, #s_Points do
+			local l_Point = s_Points[l_Index]
 			if (s_Part == nil or p_Zone.Part[l_Point] == s_Part)
 				and (not l_SameFloor or math.abs(p_Zone.Points[l_Point].Position.y - s_Floor) <= MCOM_FLOOR) then
 				s_Candidates[#s_Candidates + 1] = l_Point
 			end
 		end
-		if #s_Candidates > 0 then
+		-- One alone is where the vehicle already is.
+		if #s_Candidates > (l_Try == 1 and p_Zone.Goals ~= nil and 1 or 0) then
 			break
 		end
+		s_Candidates = {}
 	end
 	if #s_Candidates == 0 then
 		for l_Index = 1, #p_Zone.Points do

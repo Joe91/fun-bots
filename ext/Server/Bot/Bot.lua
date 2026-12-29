@@ -928,7 +928,7 @@ function Bot:FindVehiclePath(p_Position)
 		return
 	end
 	if Registry.BOT.USE_VEHICLE_ZONE_NETWORKS
-		and (self.m_ActiveVehicle.Terrain == VehicleTerrains.Land or self.m_ActiveVehicle.Terrain == VehicleTerrains.Amphibious)
+		and m_Vehicles:IsLandVehicle(self.m_ActiveVehicle)
 		and self.m_Player.controlledEntryId == 0 and self.m_Zone == nil then
 		local s_Zone, s_Point = m_NavZones:VehicleZoneAt(p_Position, VEHICLE_ZONE_START_RANGE, self._Objective)
 		local s_PathDistance = s_Node ~= nil and s_Node.Position:Distance(p_Position) or math.huge

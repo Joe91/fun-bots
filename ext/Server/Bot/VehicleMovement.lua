@@ -155,9 +155,7 @@ function VehicleMovement:UpdateTraffic(p_DeltaTime, p_Bot)
 	-- What it does about other vehicles (debug-bridge: "traffic" of the bot).
 	p_Bot._TrafficState = nil
 	local s_Vehicle = p_Bot.m_Player.controlledControllable
-	if s_Vehicle == nil or p_Bot.m_ActiveVehicle == nil
-		or m_Vehicles:IsNotVehicleTerrain(p_Bot.m_ActiveVehicle, VehicleTerrains.Land)
-		and m_Vehicles:IsNotVehicleTerrain(p_Bot.m_ActiveVehicle, VehicleTerrains.Amphibious) then
+	if s_Vehicle == nil or not m_Vehicles:IsLandVehicle(p_Bot.m_ActiveVehicle) then
 		p_Bot._TrafficDetour = nil
 		return
 	end
@@ -1042,8 +1040,7 @@ function VehicleMovement:_TurnToObjective(p_Bot, p_Point)
 		s_Plan = nil
 		p_Bot._TurnPlan = nil
 	end
-	if (s_Plan == nil and p_Point.PointIndex % VEHICLE_TURN_STEP ~= 0) or p_Bot.m_ActiveVehicle == nil
-		or p_Bot.m_ActiveVehicle.Terrain ~= VehicleTerrains.Land then
+	if (s_Plan == nil and p_Point.PointIndex % VEHICLE_TURN_STEP ~= 0) or not m_Vehicles:IsLandVehicle(p_Bot.m_ActiveVehicle) then
 		return
 	end
 	local s_Direction, _, s_Rest = m_NodeCollection:VehicleStep(p_Point, p_Bot._Objective,
@@ -1343,8 +1340,7 @@ function VehicleMovement:UpdateStartVehicle(p_Bot)
 	end
 	local s_Transform = s_Vehicle.transform
 	local s_Now = SharedUtils:GetTime()
-	local s_Terrain = p_Bot.m_ActiveVehicle.Terrain
-	local s_OnLand = s_Terrain == VehicleTerrains.Land or s_Terrain == VehicleTerrains.Amphibious
+	local s_OnLand = m_Vehicles:IsLandVehicle(p_Bot.m_ActiveVehicle)
 	if s_Start == nil and (p_Bot._Objective or '') == '' and s_OnLand then
 		p_Bot._StartWait = p_Bot._StartWait or s_Now
 		if s_Now - p_Bot._StartWait < START_OBJECTIVE_TIME then
