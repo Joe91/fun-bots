@@ -364,8 +364,9 @@ class Walked:
 
 
 def _way(neighbours: dict[int, list[tuple[int, float]]], start: int, goal: int, limit: float,
-         without: set[tuple[int, int]]) -> float | None:
-    """Metres from the start to the goal without these connections, None if more than the limit."""
+         without: set[tuple[int, int]], against: set[tuple[int, int]] = frozenset()) -> float | None:
+    """Metres from the start to the goal without these connections (against: from the first point to the second only), None if
+    more than the limit."""
     costs = {start: 0.0}
     heap = [(0.0, start)]
     while heap:
@@ -375,7 +376,7 @@ def _way(neighbours: dict[int, list[tuple[int, float]]], start: int, goal: int, 
         if cost > costs[point]:
             continue
         for other, length in neighbours.get(point, ()):
-            if (min(point, other), max(point, other)) in without:
+            if (min(point, other), max(point, other)) in without or (point, other) in against:
                 continue
             total = cost + length
             if total <= limit and total < costs.get(other, math.inf):
@@ -394,6 +395,9 @@ def judge(network: dict, tries: Tries) -> dict[str, list]:
         neighbours.setdefault(second, []).append((first, float(edge[2])))
     result: dict[str, list] = {"blockedEdges": [], "blockedTraces": [], "oneWay": [], "only": []}
     without: set[tuple[int, int]] = set()
+    # The ways nobody can take: connections that lead the other way only, from before and found now.
+    against = {(int(edge[1]), int(edge[0])) if edge[6] > 0 else (int(edge[0]), int(edge[1]))
+               for edge in network["edges"] if len(edge) > 6 and edge[6]}
 
     def fails(pair: tuple[int, int]) -> int:
         return tries.fails[pair] + tries.fails[pair[1], pair[0]]
@@ -423,13 +427,15 @@ def judge(network: dict, tries: Tries) -> dict[str, list]:
         limit = math.inf if never else float(edge[2]) + DETOUR
         for bad_way, other_way in ((there, back), (back, there)):
             if bad(bad_way) and open_way(other_way):
-                if _way(neighbours, *bad_way, limit, without | {pair}) is None:
+                if _way(neighbours, *bad_way, limit, without | {pair}, against) is None:
                     result["only"].append([entry, numbers])
                 else:
+                    against.add(bad_way)
                     result["oneWay"].append([points[other_way[0]][:3] + points[other_way[1]][:3], numbers])
                 break
         else:
-            if _way(neighbours, *there, limit, without | {pair}) is None:
+            if _way(neighbours, *there, limit, without | {pair}, against) is None \
+                    or _way(neighbours, *back, limit, without | {pair}, against) is None:
                 result["only"].append([entry, numbers])
             else:
                 without.add(pair)
@@ -444,7 +450,8 @@ def judge(network: dict, tries: Tries) -> dict[str, list]:
             continue
         corners = [points[pair[0]], *(edge[3] if len(edge) > 3 else []), points[pair[1]]]
         if any(barrier.crossed(one, other) for barrier in barriers for one, other in zip(corners, corners[1:])) \
-                and _way(neighbours, *pair, math.inf, without | {pair}) is not None:
+                and _way(neighbours, *pair, math.inf, without | {pair}, against) is not None \
+                and _way(neighbours, *pair[::-1], math.inf, without | {pair}, against) is not None:
             without.add(pair)
             result["blockedEdges"].append([entry, [tries.fails[pair], tries.passes[pair], tries.fails[pair[1], pair[0]],
                                                    tries.passes[pair[1], pair[0]]]])

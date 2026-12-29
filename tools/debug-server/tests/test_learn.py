@@ -245,6 +245,15 @@ class LearnTest(unittest.TestCase):
         self.assertEqual([[1, 2], [2, 3], [0, 3], [2, 4]], [edge[:2] for edge in built["edges"]])
         self.assertEqual(-1, built["edges"][1][6])
 
+    def test_never_all_ways_out_of_a_place_one_way(self) -> None:
+        # Both ways from the lower side of the square up to the other one: bots only get down.
+        network, tries = _square(), learn.Tries()
+        for up in ((0, 3), (1, 2)):
+            tries.fails[up], tries.passes[up[::-1]] = 8, 25
+            tries.rounds[up] = {"one", "two"}
+        found = learn.judge(network, tries)
+        self.assertEqual([len(found[key]) for key in ("oneWay", "only")], [1, 1])
+
 
 if __name__ == "__main__":
     unittest.main()
