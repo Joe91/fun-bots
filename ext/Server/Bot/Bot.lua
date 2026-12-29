@@ -550,6 +550,11 @@ function Bot:_CheckForVehicleActions(p_DeltaTime, p_AttackActive)
 
 	self:_CheckShouldExitVehicleIfPassenger(s_VehicleEntity, s_OnVehicle)
 
+	-- It gets out (_DoExitVehicle): no other seat. The passenger of a stuck Vodnik took the wheel as the driver left it.
+	if self._ExitVehicleActive then
+		return
+	end
+
 	if m_Vehicles:IsVehicleType(self.m_ActiveVehicle, VehicleTypes.MobileArtillery)
 		or m_Vehicles:IsVehicleType(self.m_ActiveVehicle, VehicleTypes.LightAA)
 	then
