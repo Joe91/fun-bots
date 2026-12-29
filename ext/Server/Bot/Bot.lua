@@ -288,6 +288,8 @@ function Bot:__init(p_Player)
 	self._TrafficDetour = nil
 	self._TrafficWait = 0.0
 	self._TrafficBraking = false
+	---@type table|nil where the driver turns round (VehicleMovement:_TurnToObjective)
+	self._TurnPlan = nil
 	---@type number|nil speed the bends ahead allow (VehicleMovement:_BendSpeed)
 	self._BendLimit = nil
 	self._TrafficState = nil

@@ -78,6 +78,7 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * Tanks that hold a flag stand and watch instead of turning round all the time, and a standing vehicle holds its place: before, it
   backed off at every stop and rolled down slopes, also while it shot
 * Vehicles avoid slopes they can hardly climb
+* Drivers turn round where there is room for it, no longer in a gap between rocks (MP_013)
 * Drivers that hang on something or drive too far at a turn no longer take points of the road for reached that they never got to,
   and vehicles find the road beside their spawn (XP3_Alborz, Tank Superiority: a tank got stuck at the RU base in most rounds)
 * A vehicle the bots gave up burns down after 15 seconds (not next to a real player), instead of blocking the road for minutes.

@@ -903,18 +903,124 @@ local VEHICLE_PATROL = 12
 -- Checked every this many waypoints.
 local VEHICLE_TURN_STEP = 6
 
----Turns a land vehicle that drives away from its objective (past it, or a new objective behind it).
+-- It turns where there is room for it, looked for this many waypoints ahead, for at most TURN_TRIES waypoints: MP_013, in a gap
+-- between rocks 5 m wide, it got stuck there across the road. TURN_ROOM m free to the front and the sides, and TURN_SIDE m to
+-- one side for all but tanks, which turn on the spot: the ground every TURN_STEP m with steps up to TURN_RISE m, and nothing
+-- TURN_HEIGHT m above it.
+local TURN_AHEAD = 2
+local TURN_TRIES = 12
+local TURN_ROOM = 5.0
+local TURN_SIDE = 8.0
+local TURN_STEP = 1.5
+local TURN_RISE = 0.6
+local TURN_HEIGHT = 0.9
+
+---@param p_X number
+---@param p_Y number
+---@param p_Z number
+---@param p_Flags RayCastFlags
+---@return number|nil the height of the ground
+local function _GroundAt(p_X, p_Y, p_Z, p_Flags)
+	local s_Hit = RaycastManager:CollisionRaycast(Vec3(p_X, p_Y + 2.0, p_Z), Vec3(p_X, p_Y - 2.5, p_Z), 1, 0, p_Flags)[1]
+	return s_Hit ~= nil and s_Hit.position.y or nil
+end
+
+---How far the ground is free from the position on, at most p_Range metres.
+---@param p_From Vec3
+---@param p_DirX number
+---@param p_DirZ number
+---@param p_Range number
+---@return boolean
+local function _IsFree(p_From, p_DirX, p_DirZ, p_Range)
+	local s_Flags = RayCastFlags.DontCheckCharacter | RayCastFlags.DontCheckRagdoll | RayCastFlags.DontCheckWater
+	---@cast s_Flags RayCastFlags
+	local s_LastX, s_LastZ = p_From.x, p_From.z
+	local s_Last = _GroundAt(s_LastX, p_From.y, s_LastZ, s_Flags) or p_From.y
+	local s_Count = math.ceil(p_Range / TURN_STEP)
+	for l_Index = 1, s_Count do
+		local s_Way = p_Range * l_Index / s_Count
+		local s_X, s_Z = p_From.x + p_DirX * s_Way, p_From.z + p_DirZ * s_Way
+		local s_Ground = _GroundAt(s_X, s_Last, s_Z, s_Flags)
+		if s_Ground == nil or math.abs(s_Ground - s_Last) > TURN_RISE
+			or RaycastManager:CollisionRaycast(Vec3(s_LastX, s_Last + TURN_HEIGHT, s_LastZ),
+				Vec3(s_X, s_Ground + TURN_HEIGHT, s_Z), 1, 0, s_Flags)[1] ~= nil then
+			return false
+		end
+		s_Last, s_LastX, s_LastZ = s_Ground, s_X, s_Z
+	end
+	return true
+end
+
+---Whether a vehicle that comes over p_From can turn round at p_At. Not looked at: the way back, the vehicle is there.
+---@param p_From Vec3
+---@param p_At Vec3
+---@param p_OnTheSpot boolean
+---@return boolean
+local function _HasRoomToTurn(p_From, p_At, p_OnTheSpot)
+	local s_X, s_Z = p_At.x - p_From.x, p_At.z - p_From.z
+	local s_Length = math.sqrt(s_X * s_X + s_Z * s_Z)
+	if s_Length < 0.1 then
+		return false
+	end
+	s_X, s_Z = s_X / s_Length, s_Z / s_Length
+	local s_Diagonal = math.sqrt(0.5)
+	if not _IsFree(p_At, s_X, s_Z, TURN_ROOM) then
+		return false
+	end
+	local s_Wide = p_OnTheSpot
+	for l_Side = -1, 1, 2 do
+		local s_SideX, s_SideZ = -s_Z * l_Side, s_X * l_Side
+		local s_FrontX, s_FrontZ = (s_X + s_SideX) * s_Diagonal, (s_Z + s_SideZ) * s_Diagonal
+		local s_BackX, s_BackZ = (s_SideX - s_X) * s_Diagonal, (s_SideZ - s_Z) * s_Diagonal
+		if not (_IsFree(p_At, s_SideX, s_SideZ, TURN_ROOM) and _IsFree(p_At, s_FrontX, s_FrontZ, TURN_ROOM)
+				and _IsFree(p_At, s_BackX, s_BackZ, TURN_ROOM)) then
+			return false
+		end
+		s_Wide = s_Wide or _IsFree(p_At, s_SideX, s_SideZ, TURN_SIDE) and _IsFree(p_At, s_FrontX, s_FrontZ, TURN_SIDE)
+	end
+	return s_Wide
+end
+
+---Turns a land vehicle that drives away from its objective (past it, or a new objective behind it), where there is room.
 ---@param p_Bot Bot
 ---@param p_Point Waypoint
 function VehicleMovement:_TurnToObjective(p_Bot, p_Point)
-	if p_Point.PointIndex % VEHICLE_TURN_STEP ~= 0 or p_Bot.m_ActiveVehicle == nil
+	local s_Plan = p_Bot._TurnPlan
+	if s_Plan ~= nil and s_Plan.PathIndex ~= p_Point.PathIndex then
+		s_Plan = nil
+		p_Bot._TurnPlan = nil
+	end
+	if (s_Plan == nil and p_Point.PointIndex % VEHICLE_TURN_STEP ~= 0) or p_Bot.m_ActiveVehicle == nil
 		or p_Bot.m_ActiveVehicle.Terrain ~= VehicleTerrains.Land then
 		return
 	end
 	local s_Direction, _, s_Rest = m_NodeCollection:VehicleStep(p_Point, p_Bot._Objective)
-	if s_Direction ~= nil and s_Rest >= VEHICLE_PATROL then
-		p_Bot._InvertPathDirection = s_Direction == 'Previous'
+	if s_Direction == nil or s_Rest < VEHICLE_PATROL or (s_Direction == 'Previous') == (p_Bot._InvertPathDirection == true) then
+		p_Bot._TurnPlan = nil
+		return
 	end
+	if s_Plan == nil then
+		s_Plan = { PathIndex = p_Point.PathIndex, PointIndex = nil, Tries = 0 }
+		p_Bot._TurnPlan = s_Plan
+	end
+	s_Plan.Tries = s_Plan.Tries + 1
+	if s_Plan.PointIndex ~= nil and s_Plan.PointIndex ~= p_Point.PointIndex and s_Plan.Tries <= TURN_TRIES then
+		return
+	end
+	if s_Plan.PointIndex == nil and s_Plan.Tries <= TURN_TRIES then
+		local s_Points = m_NodeCollection:Get(nil, p_Point.PathIndex) or {}
+		local s_Step = p_Bot._InvertPathDirection and -1 or 1
+		local s_Ahead = s_Points[p_Point.PointIndex + TURN_AHEAD * s_Step]
+		if s_Ahead ~= nil then
+			if _HasRoomToTurn(p_Point.Position, s_Ahead.Position, p_Bot.m_ActiveVehicle.Type == VehicleTypes.Tank) then
+				-- A point counts as reached some metres before it: at the next one the vehicle is there.
+				s_Plan.PointIndex = (s_Points[s_Ahead.PointIndex + s_Step] or s_Ahead).PointIndex
+			end
+			return
+		end
+	end
+	p_Bot._InvertPathDirection = s_Direction == 'Previous'
+	p_Bot._TurnPlan = nil
 end
 
 -- A point of a remote drive closer than this (horizontally) is reached.
@@ -971,16 +1077,6 @@ local DRIVE_CLEAR_START = 5.0
 local DRIVE_CLEAR_START_RISE = 1.5
 local DRIVE_CLEAR_CLIMB = 0.9
 local DRIVE_CLEAR_PAUSE = 20.0
-
----@param p_X number
----@param p_Y number
----@param p_Z number
----@param p_Flags RayCastFlags
----@return number|nil the height of the ground
-local function _GroundAt(p_X, p_Y, p_Z, p_Flags)
-	local s_Hit = RaycastManager:CollisionRaycast(Vec3(p_X, p_Y + 2.0, p_Z), Vec3(p_X, p_Y - 2.5, p_Z), 1, 0, p_Flags)[1]
-	return s_Hit ~= nil and s_Hit.position.y or nil
-end
 
 ---Whether a vehicle can drive straight from one position to the other.
 ---@param p_From Vec3

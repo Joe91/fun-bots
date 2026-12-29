@@ -112,9 +112,11 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
       `census autoroads` leaves out the ones the roads lead around, bots drove a road for the others (14 levels). Not in Tank
       Superiority
 - [ ] MP_003 Rush: the link 3:8 to 14:3 stays, no vehicle got through beside it
+- [x] A fifth of the stuck vehicles had just turned round there (41 of 205): past their objective drivers turned at every 6th
+      point of the road, on MP_013 always in a gap 5 m wide. They look for room first now. Eight maps, one round each: stuck
+      after a turn 2 instead of 5 times, but 15 against 16 in all, as many trips reach the objective
 - [ ] Places where vehicles still get stuck in most rounds (`spots.py`, how they pass there: `gate.py`, `cleanline.py`, only on this
-      computer): XP1_003 (278, 91, -150) the skid loader each time, MP_013 (35, 215, 473) a gap 5 m wide between rocks, mostly
-      the T-90, MP_012 (261, 119, 6), XP3_Alborz Tank Superiority (128, 588, -54), XP5_002 (-1860, 51, 166) and (-1763, 56, 152)
+      computer): MP_012 (261, 119, 6), XP3_Alborz Tank Superiority (128, 588, -54), XP5_002 (-1860, 51, 166) and (-1763, 56, 152)
 - [x] Fire extinguisher for the tank destroyers (half of the crews, they had no smoke): 25 % of the health back, 18 of 31 saved
       against 12 of 23. No effect in main battle tanks, AA and attack helicopters; the scouts keep their flares
 
