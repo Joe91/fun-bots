@@ -149,8 +149,8 @@ Vehicles, from 25 rounds with dev4 (all Conquest Large levels with vehicles and 
       road starts two points farther on now
 - [x] XP1_004 Conquest Assault Small: two junctions of a removed road were left in the mesh, 600 m from their point, on the road of
       the AAV. `census lint` finds those now (`far-junction`)
-- [ ] XP1_004 Rush: the Tunguska and the AAV at (347, 107, -46) don't get to their road 22 m west, something stands at (342, 105,
-      -55). The way north over (340, 111, -32) and (318, 114, -29) isn't tried yet (`waydrive.py`)
+- [x] XP1_004 Rush: the Tunguska and the AAV at (347, 107, -46) didn't get to their road. A road south through the valley now, no
+      steep climbs, driven by a bot
 - [ ] Places where vehicles still get stuck in most rounds (`spots.py`, how they pass there: `gate.py`, `cleanline.py`, only on this
       computer): XP5_002 (-1763, 56, 152), XP3_Alborz (635, 428, 339)
 - [x] Fire extinguisher for the tank destroyers (half of the crews, they had no smoke): 25 % of the health back, 18 of 31 saved
