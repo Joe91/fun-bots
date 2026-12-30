@@ -29,6 +29,8 @@ require('__shared/Settings/SettingsDefinition')
 require('__shared/WeaponList')
 require('__shared/EbxEditUtils')
 require('__shared/Utils/Logger')
+---@type GarbageCollector
+local m_GarbageCollector = require('__shared/Utils/GarbageCollector')
 require('Vehicles')
 require('UIServer')
 require('BotStates/BotStates')
@@ -105,9 +107,6 @@ end
 
 ---VEXT Shared Extension:Loaded Event
 function FunBotServer:OnExtensionLoaded()
-	if Registry.COMMON.USE_GENERATIONAL_GC then
-		collectgarbage("generational")
-	end
 	-- destroy all still existing bot-players first
 	m_BotManager:DestroyAllOldBotPlayers()
 	m_SettingsManager:OnExtensionLoaded()
@@ -279,6 +278,9 @@ end
 ---@param p_DeltaTime number
 ---@param p_SimulationDeltaTime number
 function FunBotServer:OnEngineUpdate(p_DeltaTime, p_SimulationDeltaTime)
+	if Registry.COMMON.GC_IN_STEPS then
+		m_GarbageCollector:Update()
+	end
 	g_NavRoutes:OnEngineUpdate()
 	m_GameDirector:OnEngineUpdate(p_DeltaTime)
 	m_BotSpawner:OnEngineUpdate(p_DeltaTime, p_SimulationDeltaTime)
@@ -685,6 +687,7 @@ function FunBotServer:OnFinishedLoading()
 	-- The zones first: the GameDirector takes the MCOMs from them.
 	m_NavZones:OnLoadFinished()
 	m_GameDirector:OnLoadFinished()
+	m_GarbageCollector:CollectAll()
 end
 
 function FunBotServer:DestroyObstacles(p_LevelName, p_GameMode)
@@ -720,7 +723,7 @@ function FunBotServer:OnLevelDestroy()
 	m_ServerRaycasts:OnLevelDestroy()
 	m_DebugBridge:OnLevelDestroy()
 	local s_OldMemory = math.floor(collectgarbage("count") / 1024)
-	collectgarbage('collect')
+	m_GarbageCollector:CollectAll()
 	m_Logger:Write("*Collecting Garbage on Level Destroy: " ..
 		math.floor(collectgarbage("count") / 1024) .. " MB | Old Memory: " .. s_OldMemory .. " MB")
 end

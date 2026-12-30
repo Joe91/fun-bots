@@ -38,10 +38,8 @@ Registry = {
 		MAX_NUMBER_OF_NODES_PER_CYCLE = 1024,
 		-- experimental nametags
 		USE_EXPERIMENTAL_NAMETAGS = false,
-		-- Generational garbage-collection of Lua on the server instead of incremental. Each GC-cycle has to go through
-		-- all waypoints (50000 on big maps): with it, about half as many frames take longer than 50 ms there.
-		-- Set to false if the server gets unstable.
-		USE_GENERATIONAL_GC = true,
+		-- Garbage-collection of Lua in small steps, one per frame (Utils/GarbageCollector.lua), else when Lua wants to.
+		GC_IN_STEPS = true,
 	},
 	-- Version and Release related variables.
 	-- Variables related to the current build version, version and the type of version.
