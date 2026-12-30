@@ -53,7 +53,7 @@ history of this file (until 2026-12-30).
 ## To do: server
 
 - [ ] What is left of the pauses: one step of the garbage collector can't be split (about 15 ms every few seconds on the big maps),
-      long searches for ways on XP5_001, `GameDirector:OnEngineUpdate`
+      now and then the first look whether a bot gets to an objective (20 to 30 ms, `NavRoutes:Reaches`)
 - [ ] MP_017 Conquest: the server crashes in about one of eight rounds, 84 to 134 s after the start (engine, 0xab404x). None in 12
       rounds without vehicles
 - [ ] `mod.db` out of the normal commits (R1): stays in for now, `tools/build_mod_db.py` is ready. 100 MB is the limit of GitHub
@@ -89,3 +89,4 @@ To make a mesh better with new rounds: play and record, `census learn --level <L
 - [x] User interface: small fonts, 5 MB instead of 27 MB
 - [x] Long searches for ways cut (routes over 200 m, fields in the background)
 - [x] Garbage collector in small steps, meshes and fields with half the memory
+- [x] Bots search their ways in a queue, a few ms per frame, and walk on meanwhile (`NavRoutes:Search`)

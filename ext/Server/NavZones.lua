@@ -137,6 +137,8 @@ function NavZones:Clear()
 	self._Zones = {}
 	---@type NavZone|nil
 	self._Mesh = nil
+	-- A search in the background runs (NavRoutes:_RunSearches): it pauses after each SEARCH_PIECE steps.
+	self.m_InPieces = false
 	---@type NavZone|nil
 	self._VehicleMesh = nil
 	---point -> the zones it is in
@@ -1072,6 +1074,14 @@ function NavZones:IsCore(p_Point)
 	return self._Mesh ~= nil and _GetCore(self._Mesh)[p_Point] == true
 end
 
+---Whether both points are in the same part of the mesh: connected, at least in one direction.
+---@param p_A integer
+---@param p_B integer
+---@return boolean
+function NavZones:SamePart(p_A, p_B)
+	return self._Mesh ~= nil and self._Mesh.Part[p_A] ~= nil and self._Mesh.Part[p_A] == self._Mesh.Part[p_B]
+end
+
 ---The mesh (a zone without name and points of its own). nil without mesh.
 ---@return NavZone|nil
 function NavZones:GetMesh()
@@ -1725,6 +1735,8 @@ end
 -- Trails (Registry.BOT.NAV_TRAIL): a point a mate goes over makes the ways of the others there longer, for this many
 -- seconds (less and less), for this many mates at most: they come next to each other, not in the tracks of the first.
 local TRAIL_TIME = 25.0
+-- Steps of a search in the background between two pauses (m_InPieces).
+local SEARCH_PIECE = 50
 local TRAIL_MATES = 2
 
 ---@class NavTrail
@@ -1957,7 +1969,8 @@ end
 ---@param p_Trail? table<integer, NavTrail> where mates went lately (GetTrail)
 ---@return integer[]|nil points from p_From to p_To
 ---@return number cost of the way (with the spread)
-function NavZones:Route(p_Zone, p_From, p_To, p_Seed, p_Danger, p_OtherWays, p_Trail)
+---@param p_Limit? number no way longer than this: nil, and math.huge only if there is none at all
+function NavZones:Route(p_Zone, p_From, p_To, p_Seed, p_Danger, p_OtherWays, p_Trail, p_Limit)
 	if p_From == p_To then
 		return { p_From }, 0.0
 	end
@@ -1993,7 +2006,13 @@ function NavZones:Route(p_Zone, p_From, p_To, p_Seed, p_Danger, p_OtherWays, p_T
 	local s_Heap = m_Heap.New()
 	m_Heap.Push(s_Heap, 0.0, p_From)
 
+	local s_Steps = 0
+	local s_TooFar = false
 	while s_Heap.Size > 0 do
+		s_Steps = s_Steps + 1
+		if self.m_InPieces and s_Steps % SEARCH_PIECE == 0 then
+			coroutine.yield()
+		end
 		local _, s_Current = m_Heap.Pop(s_Heap)
 		if s_Current == p_To then
 			-- Back from the goal, then reversed.
@@ -2042,8 +2061,6 @@ function NavZones:Route(p_Zone, p_From, p_To, p_Seed, p_Danger, p_OtherWays, p_T
 						s_Cost = s_Cost + s_TrailCost * s_Entry.Mates * (1.0 - (s_Now - s_Entry.Time) / TRAIL_TIME)
 					end
 					if s_Cost < (s_Costs[s_To] or math.huge) then
-						s_Costs[s_To] = s_Cost
-						s_Came[s_To] = s_Current
 						local s_Left = s_Rest[s_To]
 						if s_Left == nil then
 							local s_DeltaX, s_DeltaY, s_DeltaZ = s_Point.X - s_GoalX, s_Point.Y - s_GoalY, s_Point.Z - s_GoalZ
@@ -2054,14 +2071,21 @@ function NavZones:Route(p_Zone, p_From, p_To, p_Seed, p_Danger, p_OtherWays, p_T
 							s_Left = s_Weight * s_Left
 							s_Rest[s_To] = s_Left
 						end
-						m_Heap.Push(s_Heap, s_Cost + s_Left, s_To)
+						-- The way over this point is too long, even if it leads straight on from there.
+						if p_Limit ~= nil and s_Cost + s_Left / s_Weight > p_Limit then
+							s_TooFar = true
+						else
+							s_Costs[s_To] = s_Cost
+							s_Came[s_To] = s_Current
+							m_Heap.Push(s_Heap, s_Cost + s_Left, s_To)
+						end
 					end
 				end
 			end
 		end
 	end
 
-	return nil, math.huge
+	return nil, s_TooFar and p_Limit or math.huge
 end
 
 -- NavZones:Stroll: how far it looks for a recorded path, and how likely (%) a bot changes to another path at a point where

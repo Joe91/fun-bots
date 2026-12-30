@@ -55,6 +55,12 @@ local FIELD_REFRESH = 5.0
 local FIELD_PIECE = 150
 -- Two pieces per frame while more fields than this wait.
 local FIELD_QUEUE = 3
+-- The searches of the bots in the background (NavRoutes:Search): steps between two looks at the clock, milliseconds per
+-- frame, one more for every SEARCH_QUEUE bots that wait, at most SEARCH_TIME_MAX.
+local SEARCH_PIECE = 50
+local SEARCH_TIME = 3.0
+local SEARCH_QUEUE = 8
+local SEARCH_TIME_MAX = 8.0
 -- To a target with an action over the mesh alone if the way is at most this many times the straight line and some metres.
 local DIRECT_FACTOR = 1.5
 local DIRECT_SLACK = 30.0
@@ -68,6 +74,17 @@ local DIRECT_SLACK = 30.0
 ---@field Topology integer|nil NavZones:GetTopology when the points next to the action were chosen
 ---@field Position Vec3|nil where the action was then (a vehicle that moved: chosen anew)
 ---@field Miss boolean|nil _ActionTarget found no point next to it (kept as well, until it moved)
+
+---@class NavSearch the way of a bot to its objective, searched in the background
+---@field Bot Bot
+---@field Point integer the point of the mesh it starts at
+---@field Objective string
+---@field Avoid integer|nil as NavRoutes:Next
+---@field Used table<NavZoneJunction, boolean>|nil as NavRoutes:Next
+---@field Time number when it was asked for
+---@field Done boolean
+---@field Next NavStep|nil what NavRoutes:Next found
+---@field Route integer[]|nil the points from Point to there
 
 ---@class NavEdge
 ---@field To integer the node
@@ -205,6 +222,9 @@ function NavRoutes:Clear()
 	self._MeshFields = {}
 	---the fields built anew in the background (_Rebuild)
 	self._Builds = {}
+	---the ways the bots wait for (Search)
+	---@type { Search: NavSearch, Run: thread }[]
+	self._Searches = {}
 	---whether the fields of the zones are measured or in the queue (_PrepareZones)
 	self._ZonesPrepared = false
 	---team -> { Fields = target -> field, MeshFields = target -> field }: the same with the danger of the team (where
@@ -726,6 +746,14 @@ function NavRoutes:MeshCost(p_Point, p_Objective)
 	return self:_MeshField(s_Target)[p_Point]
 end
 
+---Whether MeshCost is known without a search. If not, it is measured in the background.
+---@param p_Objective string
+---@return boolean
+function NavRoutes:MeshCostReady(p_Objective)
+	local s_Target = self:Target(p_Objective)
+	return s_Target ~= nil and self:_Prepared(self._MeshFields, s_Target, self._SolveMeshField)
+end
+
 ---Whether bots get to the objective over the mesh and the paths (Target).
 ---@param p_Objective string|nil
 ---@return boolean
@@ -741,6 +769,15 @@ end
 ---@param p_Team? TeamId|integer
 ---@return boolean
 function NavRoutes:Reaches(p_Point, p_Objective, p_Seed, p_Team)
+	return self:ReachesInCore(p_Point, p_Objective)
+		or self:Target(p_Objective) ~= nil and self:Next(p_Point, p_Objective, p_Seed, p_Team) ~= nil
+end
+
+---Whether the point and the objective are in the core of the mesh: a way leads there, without a search.
+---@param p_Point integer
+---@param p_Objective string
+---@return boolean
+function NavRoutes:ReachesInCore(p_Point, p_Objective)
 	local s_Target = self:Target(p_Objective)
 	if s_Target ~= nil and m_NavZones:IsCore(p_Point) then
 		for l_Index = 1, #s_Target.Points do
@@ -749,7 +786,7 @@ function NavRoutes:Reaches(p_Point, p_Objective, p_Seed, p_Team)
 			end
 		end
 	end
-	return s_Target ~= nil and self:Next(p_Point, p_Objective, p_Seed, p_Team) ~= nil
+	return false
 end
 
 ---The point of the target in the part of the mesh, closest to the position. nil if none is in it.
@@ -847,7 +884,7 @@ function NavRoutes:_MeshField(p_Target, p_Team, p_Danger)
 		end
 		return s_Known.Cost
 	end
-	s_Known = self:_SolveMeshField(p_Target, p_Danger, false)
+	s_Known = self:_SolveMeshField(p_Target, p_Danger, m_NavZones.m_InPieces)
 	s_Cache[p_Target] = s_Known
 	return s_Known.Cost
 end
@@ -946,13 +983,89 @@ function NavRoutes:OnEngineUpdate()
 	-- Another mesh or none (the level changes): the fields start anew (_Ensure).
 	if self._Version ~= m_NavZones:GetVersion() then
 		self._Builds = {}
+		self._Searches = {}
 		return
 	end
+	self:_RunSearches()
 	self:_PrepareZones()
 	self:_BuildPiece()
 	if #self._Builds > FIELD_QUEUE then
 		self:_BuildPiece()
 	end
+end
+
+---Searches the way of the bot to its objective (Next, then the route there) in the background, a few milliseconds per
+---frame for all bots together. At once a search took up to 80 ms on a big mesh, and many bots search in the same frame
+---when a stage begins. Used as long as it is the one the bot waits for (BotZoneState.Search).
+---@param p_Bot Bot on the mesh
+---@param p_Avoid integer|nil as Next
+---@param p_Used table<NavZoneJunction, boolean>|nil as Next
+---@return NavSearch
+function NavRoutes:Search(p_Bot, p_Avoid, p_Used)
+	local s_Search = { Bot = p_Bot, Point = p_Bot.m_Zone.Point, Objective = p_Bot._Objective, Avoid = p_Avoid, Used = p_Used,
+		Time = SharedUtils:GetTime(), Done = false }
+	self._Searches[#self._Searches + 1] = {
+		Search = s_Search,
+		Run = coroutine.create(function() self:_SearchWay(s_Search) end),
+	}
+	return s_Search
+end
+
+---@param p_Search NavSearch
+function NavRoutes:_SearchWay(p_Search)
+	local s_Bot = p_Search.Bot
+	local s_Seed, s_Team = s_Bot.m_RouteSeed, s_Bot.m_Player.teamId
+	local s_Next = self:Next(p_Search.Point, p_Search.Objective, s_Seed, s_Team, p_Search.Avoid, p_Search.Used)
+	p_Search.Next = s_Next
+	if s_Next == nil then
+		return
+	end
+	local s_Goal = s_Next.Exit ~= nil and s_Next.Exit.Point or s_Next.Point
+	-- In the zone already: the bot chooses a goal there (Bot:_ZoneNewGoal).
+	if s_Goal == nil or (s_Next.Action == nil and s_Next.Zone ~= nil and s_Next.Zone.InsideSet[p_Search.Point]) then
+		return
+	end
+	local s_Mesh = m_NavZones:GetMesh()
+	---@cast s_Mesh -nil
+	local s_Route = m_NavZones:Route(s_Mesh, p_Search.Point, s_Goal, s_Seed, self:Danger(s_Seed, s_Team), nil,
+		m_NavZones:GetTrail(s_Team))
+	p_Search.Route = s_Route
+	-- At once, not when the bot sets off: the next one in the queue takes another way.
+	if s_Route ~= nil then
+		m_NavZones:MarkTrail(s_Mesh, s_Route, s_Team, s_Seed)
+	end
+end
+
+---The searches of the bots, until the time of this frame is used up.
+function NavRoutes:_RunSearches()
+	local s_Queue = self._Searches
+	if #s_Queue == 0 then
+		return
+	end
+	local s_End = SharedUtils:GetTimeNS()
+		+ math.min(SEARCH_TIME + #s_Queue // SEARCH_QUEUE, SEARCH_TIME_MAX) * 1000000
+	repeat
+		local s_First = s_Queue[1]
+		local s_Search = s_First.Search
+		local s_State = s_Search.Bot.m_Zone
+		-- Not for a bot that is dead, left the mesh or has another objective by now.
+		if s_State ~= nil and s_State.Search == s_Search and s_Search.Bot.m_Player ~= nil then
+			m_NavZones.m_InPieces = true
+			local s_Ok, s_Error = coroutine.resume(s_First.Run)
+			m_NavZones.m_InPieces = false
+			if not s_Ok then
+				m_Logger:Error('search: ' .. tostring(s_Error))
+				-- The bot searches itself then.
+				s_State.Search = nil
+			end
+			s_Search.Done = s_Ok and coroutine.status(s_First.Run) == 'dead'
+			if s_Ok and not s_Search.Done then
+				goto continue
+			end
+		end
+		table.remove(s_Queue, 1)
+		::continue::
+	until #s_Queue == 0 or SharedUtils:GetTimeNS() >= s_End
 end
 
 ---One piece of the first field in the queue.
@@ -1007,7 +1120,7 @@ function NavRoutes:_Field(p_Target, p_Team, p_Danger)
 		end
 		return s_Known
 	end
-	s_Known = self:_SolveField(p_Target, p_Danger, false)
+	s_Known = self:_SolveField(p_Target, p_Danger, m_NavZones.m_InPieces)
 	s_Cache[p_Target] = s_Known
 	return s_Known
 end
@@ -1153,7 +1266,12 @@ function NavRoutes:_JunctionCosts(p_Point, p_Reach, p_Target, p_Left)
 	local s_Cost = { [p_Point] = 0.0 }
 	local s_Heap = m_Heap.New()
 	m_Heap.Push(s_Heap, 0.0, p_Point)
+	local s_Steps = 0
 	while s_Heap.Size > 0 do
+		s_Steps = s_Steps + 1
+		if m_NavZones.m_InPieces and s_Steps % SEARCH_PIECE == 0 then
+			coroutine.yield()
+		end
 		local s_Distance, s_Current = m_Heap.Pop(s_Heap)
 		if s_Distance > p_Reach then
 			break
