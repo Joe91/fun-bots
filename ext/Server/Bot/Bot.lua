@@ -85,6 +85,9 @@ function Bot:__init(p_Player)
 	-- TODO: this whole block could be moved to an inner class `Bot.Loadout = class('Bot.Loadout')`.
 	---@type BotKits|integer
 	self.m_Kit = nil
+	-- The kit its weapons are of, nil without weapons of a kit (Scavenger).
+	---@type BotKits|integer|nil
+	self.m_WeaponKit = nil
 	-- Kit of the name of the bot. The spawner uses it, as long as the kit-limits allow it.
 	---@type BotKits|nil
 	self.m_PreferredKit = nil

@@ -2472,13 +2472,16 @@ function BotSpawner:_GetSpawnBotKit(p_TeamId, p_Kit, p_ExcludeBot, p_FallbackKit
 	return s_BotKit
 end
 
----Whether the (re)spawning bot gets new weapons: its kit changed (_ApplyKitLimit), it has none yet, or it still has the
----weapon of a GunMaster round (UpdateGmWeapon: no gadgets, no unlock of its own). The bots stay from level to level:
----those of a GunMaster round kept that weapon in the next mode.
+---Whether the (re)spawning bot gets new weapons: its weapons are of another kit (_ApplyKitLimit), it has none yet, or it
+---still has the weapon of a GunMaster round (UpdateGmWeapon: no gadgets, no unlock of its own). The bots stay from level
+---to level: those of a GunMaster round kept that weapon in the next mode.
 ---@param p_Bot Bot
 ---@return boolean
 function BotSpawner:_NeedsNewWeapons(p_Bot)
-	local s_New = self:_ApplyKitLimit(p_Bot) or p_Bot.m_ActiveWeapon == nil
+	self:_ApplyKitLimit(p_Bot)
+	-- Not the kit before: a respawn sets the kit of the name first (SetAttributesToBot). A bot that was an engineer for a
+	-- tank (_CrewKit) kept the weapons of the engineer as assault, support or recon.
+	local s_New = p_Bot.m_WeaponKit ~= p_Bot.m_Kit or p_Bot.m_ActiveWeapon == nil
 	if not Globals.IsGm and p_Bot.m_ActiveGmWeaponName ~= nil then
 		p_Bot.m_ActiveGmWeaponName = nil
 		s_New = true
@@ -2503,14 +2506,12 @@ end
 ---Applies the kit-limits to a (re)spawning bot: it gets the kit of its name as long as the limits allow it, so it
 ---goes back to it once the limit is raised again.
 ---@param p_Bot Bot
----@return boolean changed the kit changed, the weapons have to be selected again
 function BotSpawner:_ApplyKitLimit(p_Bot)
 	local s_OldKit = p_Bot.m_Kit
 	local s_Kit = self:_GetSpawnBotKit(p_Bot.m_Player.teamId, self:_CrewKit(p_Bot) or p_Bot.m_PreferredKit or s_OldKit, p_Bot,
 		s_OldKit)
 	p_Bot.m_Kit = s_Kit
 	p_Bot._KitInUse = true
-	return s_Kit ~= s_OldKit
 end
 
 -- Tries to find first available kit.
@@ -2585,6 +2586,7 @@ end
 ---@param p_NewWeapons boolean
 function BotSpawner:_SetBotWeapons(p_Bot, p_BotKit, p_Team, p_NewWeapons)
 	if Globals.IsScavenger then
+		p_Bot.m_WeaponKit = nil
 		p_Bot.m_SecondaryGadget = nil
 		p_Bot.m_PrimaryGadget = nil
 		p_Bot.m_Grenade = nil
@@ -2597,6 +2599,7 @@ function BotSpawner:_SetBotWeapons(p_Bot, p_BotKit, p_Team, p_NewWeapons)
 	elseif Globals.IsGm then
 		return
 	elseif p_NewWeapons then
+		p_Bot.m_WeaponKit = p_BotKit
 		local s_Pistol = Config.Pistol
 		local s_Knife = Config.Knife
 

@@ -92,3 +92,5 @@ To make a mesh better with new rounds: play and record, `census learn --level <L
       often than dev6 (1 of 135 map changes, dev6 2 of 134)
 - [x] XP5_004 Squad Rush: the way from the spawn of the attackers to the MCOMs was missing in the mesh
 - [x] Bots search their ways in a queue, a few ms per frame, and walk on meanwhile (`NavRoutes:Search`)
+- [x] Engineer weapons for other classes: a bot that was an engineer for a tank kept them (since dev5, up to one of five bots on
+      XP5_002 Conquest)
