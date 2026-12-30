@@ -65,6 +65,13 @@ ROAD_ATTACH_HEIGHT = 3.0  # ...a waypoint of a land vehicle path (where the vehi
 STEP_HEIGHT = 0.6         # Same as report.STEP_HEIGHT: what a straight line may step up or down per cell.
 CORNER_SHIFT = 2          # Cells a corner of a way may move to where it has more room (_center_corners).
 CORNER_ROOM = 1.0         # A corner with this much room (metres, also along its lines) stays where it is.
+STAIR_SLOPE = 0.45        # Stairs: from this rise per metre on, and this many metres up between two corners...
+STAIR_RISE = 0.15
+STAIR_LEVEL = 0.3         # ...after a stretch with less than this. Coming onto them at more than 40 degrees (cosine),
+STAIR_ANGLE = 0.77
+STAIR_RUN = 2.0           # to the direction of their first metres,
+STAIR_BACK = 3            # the way first leads to their foot: so many cells back at most,
+STAIR_FOOT = 0.6          # and so far below the first corner on them.
 WIDTH_MAX = 6.0           # Metres to both sides of a connection that are checked for free ground (_widths)...
 WIDTH_STEP = 0.5          # ...in steps of this, one digit each (0 to WIDTH_MAX / WIDTH_STEP, as a letter from 10 on).
 MERGE_HEIGHT = 0.5        # Surfaces of the same cell from overlapping areas this close in height are the same.
@@ -390,6 +397,76 @@ def _center_corners(grid: _Area, clearance: dict[Surface, float], corners: list[
     return result
 
 
+def _slope(a: tuple, b: tuple) -> float:
+    return (b[1] - a[1]) / max(0.1, math.hypot(b[0] - a[0], b[2] - a[2]))
+
+
+def _foot(grid: _Area, clearance: dict[Surface, float], before: Surface, corner: Surface, up: list[Surface],
+          profile: Profile, allowed: set[Surface] | None) -> Surface | None:
+    """The spot at the foot of stairs, straight before the first step, for a way from before that gets onto them at corner
+    and leads up over these surfaces. None if it comes about straight already, or there is no room for it."""
+    first, here = grid.pos(before), grid.pos(corner)
+    if _slope(here, grid.pos(up[0])) < STAIR_SLOPE or grid.pos(up[0])[1] - here[1] < STAIR_RISE \
+            or abs(_slope(first, here)) > STAIR_LEVEL:
+        return None
+    # The direction of the flight: to where it still climbs, up to STAIR_RUN away.
+    top = here
+    for last, key in zip([corner, *up], up):
+        if _slope(grid.pos(last), grid.pos(key)) < STAIR_SLOPE or math.dist(here[::2], top[::2]) >= STAIR_RUN:
+            break
+        top = grid.pos(key)
+    run = math.dist(here[::2], top[::2])
+    x, z = (top[0] - here[0]) / run, (top[2] - here[2]) / run
+    came = math.dist(first[::2], here[::2])
+    if (here[0] - first[0]) * x + (here[2] - first[2]) * z >= STAIR_ANGLE * came:
+        return None
+
+    def floor(away: float, aside: float = 0.0) -> Surface | None:
+        cell = grid.cell_of(here[0] - x * away - z * aside, here[2] - z * away + x * aside)
+        keys = [key for key in grid.by_cell.get(cell, []) if (allowed is None or key in allowed)
+                and -STAIR_FOOT <= grid.surfaces[key][0] - here[1] <= 0.05]
+        return max(keys, key=lambda key: grid.surfaces[key][0]) if keys else None
+
+    # Back down to where the ground is level, one step of the grid more if there is room.
+    step = grid.step
+    for count in range(1, STAIR_BACK + 1):
+        near, far = floor(count * step), floor((count + 1) * step)
+        if near is None:
+            return None
+        if far is not None and abs(grid.surfaces[near][0] - grid.surfaces[far][0]) > 0.1:
+            continue
+        best, best_score = None, (0.0, 0.0)
+        for key, back in ((far, 1.0), (near, 0.0)):
+            if key is None or key in (before, corner):
+                continue
+            rooms = [_line_room(grid, clearance, before, key, profile, allowed),
+                     _line_room(grid, clearance, key, corner, profile, allowed)]
+            if None in rooms:
+                continue
+            score = (min(*rooms, clearance.get(key, 0.0), CORNER_ROOM), back)
+            if best is None or score > best_score:
+                best, best_score = key, score
+        return best
+    return None
+
+
+def _onto_stairs(grid: _Area, clearance: dict[Surface, float], corners: list[Surface], profile: Profile = SOLDIER,
+                 allowed: set[Surface] | None = None) -> list[Surface]:
+    """The simplified way with a corner at the foot of the stairs it leads over (_foot), going there and back. From the
+    side it met the second or third step: the bots walked past beside the stairs (XP1_003 Rush MCOM 1)."""
+    result = list(corners)
+    for _ in range(2):
+        way = result[:1]
+        for index in range(1, len(result)):
+            if index < len(result) - 1:
+                foot = _foot(grid, clearance, way[-1], result[index], result[index + 1:], profile, allowed)
+                if foot is not None:
+                    way.append(foot)
+            way.append(result[index])
+        result = way[::-1]
+    return result
+
+
 def _listed(entries: list | None, ends: list[float]) -> bool:
     """Whether the connection between the two positions (a + b) is one of the entries (either way round, check.MATCH)."""
     a, b = ends[:3], ends[3:]
@@ -612,6 +689,8 @@ def _connect(grid: _Area, clearance: dict[Surface, float], surfaces: set[Surface
             if moved != corners:
                 corners = moved
                 centered.append(ends)
+        if profile is SOLDIER:
+            corners = _onto_stairs(grid, clearance, corners, profile, surfaces)
         positions = [grid.pos(key) for key in corners]
         edges.append([a, b, round(length, 1), [_round(pos) for pos in positions[1:-1]]])
     return edges, centered

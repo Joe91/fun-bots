@@ -27,6 +27,12 @@ local ZONE_STEEP = 0.8           -- A target this much higher or lower (stairs, 
 local ZONE_STEEP_RANGE = 6.0     -- walks as well, running it falls off the side of narrow stairs and tries again.
 local ZONE_TURN_DISTANCE = 3.0   -- Closer than this to the target and turned away more than ZONE_TURN_ANGLE, the bot
 local ZONE_TURN_ANGLE = 1.0      -- slows down until it faces the target: else it runs circles around it.
+local ZONE_STAIR_SLOPE = 0.3     -- Stairs as well: this rise per metre between two targets, at least ZONE_STAIR_RISE (a way up a
+local ZONE_STAIR_RISE = 0.25     -- staircase with a corner every 0.7 m).
+local ZONE_STAIR_ROOM = 1.0      -- Less room than this beside the way up: the bot walks, running it falls off (XP1_003 MCOM 1).
+local ZONE_STAIR_FALL = 0.8      -- Metres below its way there: it fell off, back to the foot (ZONE_STAIR_BACK away at most).
+local ZONE_STAIR_BACK = 8.0
+local ZONE_STAIR_FOOT = 0.2      -- Above the bot at most: the foot, not the first step.
 local ZONE_REACH_HEIGHT = 1.5    -- Same as Registry.BOT.TARGET_HEIGHT_DISTANCE_WAYPOINT.
 local ZONE_REACH_SUNKEN = 2.2    -- A point of the network up to this far above the bot: the ground there sank since it was
                                  -- measured (the hole MCOM 1 blows into the floor of MP_Subway, a crater).
@@ -1587,6 +1593,9 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 	local s_Distance = math.sqrt(s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ)
 	local s_Narrow = (s_TargetPoint ~= nil and s_TargetPoint.Clearance < ZONE_NARROW)
 		or (s_Distance < ZONE_STEEP_RANGE and math.abs(s_Target.Position.y - s_Position.y) > ZONE_STEEP)
+	local s_OnStairs = self:_ZoneOnStairs(s_State, s_Target)
+	s_Narrow = s_Narrow or (s_OnStairs and not s_State.Vehicle and s_Distance < ZONE_TURN_DISTANCE
+		and math.min(s_Target.RoomLeft or 0.0, s_Target.RoomRight or 0.0) < ZONE_STAIR_ROOM)
 	-- Rush: a defender still far from its MCOM runs to it (walked the last 50 m in the zone, the attackers were there
 	-- first), and while it is armed (walked until it had the job to disarm it; always sprinting in the zone the
 	-- defenders held it worse).
@@ -1648,7 +1657,7 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 	local s_Below, s_Up = ZONE_REACH_HEIGHT, ZONE_REACH_HEIGHT
 	if s_TargetPoint ~= nil and s_TargetPoint.Clearance >= ZONE_NARROW then
 		s_Up = ZONE_REACH_SUNKEN
-	elseif self:_ZoneOnStairs(s_State, s_Target) then
+	elseif s_OnStairs then
 		if s_State.Stuck < ZONE_REACH_STEEP_TIME then
 			s_Reach, s_Below, s_Up = math.min(s_Reach, ZONE_REACH_STEEP), ZONE_REACH_STEEP_UP, ZONE_REACH_STEEP_UP
 		else
@@ -1689,6 +1698,12 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 			s_Share = math.max(0.0, math.min(1.0, 1.0 - s_Distance / s_Length))
 		end
 		local s_Expected = s_FromPosition.y + (s_Target.Position.y - s_FromPosition.y) * s_Share
+		if s_OnStairs and s_Position.y < s_Expected - ZONE_STAIR_FALL
+			and s_Position.y < math.min(s_FromPosition.y, s_Target.Position.y) - ZONE_STAIR_FALL * 0.5
+			and self:_ZoneBackToStairs(s_State, s_Position) then
+			s_State.FallTime = SharedUtils:GetTime()
+			return true
+		end
 		if s_Position.y < s_Expected - ZONE_FALL
 			and s_Position.y < math.min(s_FromPosition.y, s_Target.Position.y) - ZONE_FALL_BELOW then
 			s_State.FallTime = SharedUtils:GetTime()
@@ -1850,9 +1865,38 @@ function Bot:_ZoneOnStairs(p_State, p_Target)
 		if not s_Position and l_Offset == -1 and p_State.Zone.Points[p_State.Point] ~= nil then
 			s_Position = p_State.Zone.Points[p_State.Point].Position
 		end
-		if s_Position and math.abs(s_Position.y - s_Here.y) > ZONE_STEEP
-			and (s_Position.x - s_Here.x) ^ 2 + (s_Position.z - s_Here.z) ^ 2 < ZONE_STEEP_RANGE ^ 2 then
+		if s_Position then
+			local s_Rise = math.abs(s_Position.y - s_Here.y)
+			local s_Away = math.sqrt((s_Position.x - s_Here.x) ^ 2 + (s_Position.z - s_Here.z) ^ 2)
+			if (s_Rise > ZONE_STEEP and s_Away < ZONE_STEEP_RANGE)
+				or (s_Rise > ZONE_STAIR_RISE and s_Rise > ZONE_STAIR_SLOPE * s_Away) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+---Fell off the stairs: back to the last target of this connection at the height it is at now, their foot.
+---@param p_State BotZoneState
+---@param p_Position Vec3 of the soldier
+---@return boolean
+function Bot:_ZoneBackToStairs(p_State, p_Position)
+	for l_Step = p_State.Step - 1, 1, -1 do
+		local s_Target = p_State.Targets[l_Step]
+		if (s_Target.Position.x - p_Position.x) ^ 2 + (s_Target.Position.z - p_Position.z) ^ 2 > ZONE_STAIR_BACK ^ 2 then
+			return false
+		end
+		if s_Target.Position.y - p_Position.y < ZONE_STAIR_FOOT then
+			p_State.Step = l_Step
+			p_State.Progress = math.huge
+			p_State.Stuck = 0.0
+			m_Logger:Write(self.m_Player.name .. ' fell off the stairs in the zone of ' .. p_State.Zone.Name)
 			return true
+		end
+		-- The point it passed last: before it the way is another connection.
+		if s_Target.Point ~= nil then
+			return false
 		end
 	end
 	return false

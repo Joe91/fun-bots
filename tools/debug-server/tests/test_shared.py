@@ -133,6 +133,19 @@ class SharedTest(unittest.TestCase):
         checks["blockedEdges"].append(pos[a] + pos[b])
         self.assertEqual(self.shared.part(name, checks).soldier.edges, ground.edges)
 
+    def test_room_only_a_walked_way_leads_into(self):
+        # No door: nothing leads into the room behind the wall, until a line says the bots get through there.
+        census = _census("ConquestSmall0", [[2.5, 0.0, 5.0], [4.5, 0.0, 5.0]],
+                         dict(_rooms_area(False), center=[4.0, 0.0, 5.0]))
+        name = census["paths"]
+        way = [[8.0, 0.0, 5.0], [9.5, 0.0, 5.0], [10.5, 0.0, 5.0], [12.0, 0.0, 5.0]]
+        behind = []
+        for walked in (None, [way]):
+            built = shared.Shared("MP_001", {name: (census, _nodes(census))}, walked=walked)
+            behind.append(sum(built.grid.pos(key)[0] > 10.0 for key in built.part(name).soldier.points))
+        self.assertEqual(behind[0], 0)
+        self.assertGreater(behind[1], 0)
+
     def test_way_down_a_ledge_is_ground_of_the_mode(self):
         view = self.shared.views["MP_001_ConquestSmall0"]
         keys = sorted(view.own)[:1]

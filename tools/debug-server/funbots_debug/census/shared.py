@@ -372,6 +372,8 @@ class Shared:
         if obstacles:
             put_obstacles(self.grid, obstacles)
             self.ways = {name: [way for way in found if not hits_obstacle(way, obstacles)] for name, found in self.ways.items()}
+        # Where these lines begin and end: also in a room nothing else leads into, behind a front the bots break.
+        self.walked_ends = [line[index] for line in walked or [] for index in (0, -1)]
         if walked:
             self.ways = {name: self.ways.get(name, []) + walked for name in self.modes}
         self.clearance = nz._clearance(self.grid)
@@ -388,7 +390,7 @@ class Shared:
                 + nz._walked(view, mode.attach, nz._roads(mode.attach), nz.ROAD_ATTACH_HEIGHT), mode.attach)
             self.kept[mode.name] = nz._kept(
                 view, view.own, nz._walked(view, mode.nodes, mode.nodes.foot, nz.ATTACH_HEIGHT), mode.nodes, nz.SOLDIER, True,
-                attached, nz.spawn_positions(mode.census) + nz.objective_seeds(mode.census))
+                attached, nz.spawn_positions(mode.census) + nz.objective_seeds(mode.census) + self.walked_ends)
         self.soldier = self._ground(self.kept, nz.SOLDIER, keep_corners, True)
         kept = {}
         for mode in self.modes.values():
@@ -500,7 +502,7 @@ class Shared:
         for mode in self.modes.values():
             ends = [mode.attach.paths[path]["points"][index] for path in sorted(mode.attach.foot) for index in (0, -1)] \
                 if mode.attach is not None else []
-            for pos in ends + self.proven.get(mode.name, []):
+            for pos in ends + self.proven.get(mode.name, []) + self.walked_ends:
                 key = self.views[mode.name].surface_at(pos)
                 if key is None or key not in own[mode.name]:
                     continue

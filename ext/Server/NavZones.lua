@@ -2019,6 +2019,11 @@ local LANE_STEP = 0.8
 local LANE_SWAY = 0.35
 local LANE_SWAY_LENGTH = 0.4
 -- With the free ground beside a connection known (widths): not where it rises or falls more than this (metres).
+-- Narrow stairs: from this rise (metres, and per metre) on, with less free ground than this. All walk the same line there, its
+-- first and last point stay where they are: rounded, the way met them from the side and the bots ran past beside them.
+local LANE_STAIR_RISE = 0.2
+local LANE_STAIR_SLOPE = 0.3
+local LANE_STAIR_WIDTH = 2.0
 local LANE_STEP_MAX = 2.0
 -- Straight ways: over at most this many points at once, moved this share of the room next to them at most.
 local STRAIGHT_POINTS = 14
@@ -2175,6 +2180,7 @@ local function _Lanes(p_Zone, p_Targets, p_First, p_Seed)
 	local s_Start0 = p_Zone.Points[p_First]
 	local s_Homes, s_X, s_Z, s_Legs = { [0] = s_Start0 }, { [0] = s_Start0.X }, { [0] = s_Start0.Z }, {}
 	local s_LastPoint, s_LastTarget = p_First, 0
+	local s_Stairs = {}
 	for l_Index = 1, s_Count do
 		local l_Target = p_Targets[l_Index]
 		local s_Point = l_Target.Point ~= nil and p_Zone.Points[l_Target.Point] or nil
@@ -2188,13 +2194,31 @@ local function _Lanes(p_Zone, p_Targets, p_First, p_Seed)
 				local s_LegX, s_LegZ = s_To.X - s_From.X, s_To.Z - s_From.Z
 				local s_Length = math.sqrt(s_LegX * s_LegX + s_LegZ * s_LegZ)
 				local s_Side = 2 * (l_Piece - s_LastTarget) - 1
-				if s_Length > 0.3 and math.abs(s_To.Y - s_From.Y) <= LANE_STEP_MAX and p_Targets[l_Piece].Flags & s_Special == 0
+				local s_Rise = math.abs(s_To.Y - s_From.Y)
+				if s_Rise > LANE_STAIR_RISE and s_Rise > LANE_STAIR_SLOPE * s_Length then
+					s_Stairs[l_Piece] = (s_Sides[s_Side] or 0.0) + (s_Sides[s_Side + 1] or 0.0)
+				end
+				if s_Length > 0.3 and s_Rise <= LANE_STEP_MAX and p_Targets[l_Piece].Flags & s_Special == 0
 					and (l_Piece == 1 or p_Targets[l_Piece - 1].Flags & s_Special == 0) then
 					s_Legs[l_Piece] = { X = s_LegX / s_Length, Z = s_LegZ / s_Length,
 						Left = s_Sides[s_Side] or 0.0, Right = s_Sides[s_Side + 1] or 0.0 }
 				end
 			end
 			s_LastPoint, s_LastTarget = l_Target.Point, l_Index
+		end
+	end
+
+	-- Stairs: as wide as their narrowest piece (the first step still has the open ground beside it).
+	for l_Step = 2, 2 * s_Count do
+		local s_Index = l_Step <= s_Count and l_Step or 2 * s_Count + 1 - l_Step
+		local s_Before = s_Stairs[l_Step <= s_Count and s_Index - 1 or s_Index + 1]
+		if s_Stairs[s_Index] ~= nil and s_Before ~= nil then
+			s_Stairs[s_Index] = math.min(s_Stairs[s_Index], s_Before)
+		end
+	end
+	for l_Piece, l_Width in pairs(s_Stairs) do
+		if l_Width < LANE_STAIR_WIDTH then
+			s_Legs[l_Piece] = nil
 		end
 	end
 

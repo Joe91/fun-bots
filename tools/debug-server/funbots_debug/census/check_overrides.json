@@ -352,10 +352,13 @@
      [-89.5, 140, -712.0, -91.0, 140, -717.0],
      [-360.0, 155.03, -883.5, -369.0, 155.03, -884.0],
      [-93.0, 142.78, -789.0, -97.0, 143, -786.0],
-     [-91.5, 140, -717.0, -86.0, 140, -715.0]
+     [-91.5, 140, -717.0, -86.0, 140, -715.0],
+     [-78.0, 153.41, -856.5, -83.0, 152.91, -857.0],
+     [-303.0, 155, -849.0, -308.0, 155, -854.5],
+     [301.5, 154.08, -864.5, 296.0, 152.36, -868.5]
     ]
    },
-   "why": "census learn, 2026-12-24: 11 rounds. census learn, 2026-12-24: 25 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 263 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times.",
+   "why": "census learn, 2026-12-24: 11 rounds. census learn, 2026-12-24: 25 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 263 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 32 rounds.",
    "remove": {
     "blockedEdges": [
      [221.0, 143.8, -672.0, 216.0, 144.96, -674.0],
@@ -567,10 +570,12 @@
      [-101.0, 152.47, 0.0, -104.0, 153.03, -7.5],
      [-173.5, 149.24, 97.5, -176.5, 150.36, 91.0],
      [-405.5, 151.67, 868.5, -401.0, 150.9, 866.5],
-     [-159.0, 135.06, 516.5, -150.5, 134.42, 520.5]
+     [-159.0, 135.06, 516.5, -150.5, 134.42, 520.5],
+     [-162.5, 153.55, -54.5, -156.0, 152.88, -52.0],
+     [-416.0, 147.33, 870.5, -412.0, 147.36, 865.5]
     ]
    },
-   "why": "census learn, 2026-12-24: 11 rounds. census learn, 2026-12-24: 4 rounds. census learn, 2026-12-24: 6 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 129 rounds. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times.",
+   "why": "census learn, 2026-12-24: 11 rounds. census learn, 2026-12-24: 4 rounds. census learn, 2026-12-24: 6 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 129 rounds. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 45 rounds.",
    "remove": {
     "blockedEdges": [
      [-289.5, 150.56, 432.0, -290.5, 150.56, 437.0],
@@ -797,7 +802,8 @@
      [412.5, 107.25, -15.5, 413.5, 107.35, -8.0],
      [484.5, 130.56, -135.0, 489.5, 132.06, -139.5],
      [466.5, 124.14, -71.0, 456.5, 120.81, -74.0],
-     [489.0, 128.53, -147.0, 490.0, 131.97, -140.0]
+     [489.0, 128.53, -147.0, 490.0, 131.97, -140.0],
+     [164.5, 117.35, -26.0, 166.0, 117.33, -23.5]
     ],
     "oneWay": [
      [221.5, 110.94, -12.5, 226.5, 110.64, -14.5],
@@ -856,10 +862,11 @@
      [382.0, 107.17, 33.5, 383.0, 107.87, 39.0],
      [-286.5, 129.29, 15.5, -293.5, 128.39, 8.5],
      [-40.0, 155.67, 181.0, -44.0, 156.64, 183.5],
-     [255.0, 110.45, 27.5, 248.0, 111.15, 30.5]
+     [255.0, 110.45, 27.5, 248.0, 111.15, 30.5],
+     [108.0, 121.5, 101.0, 104.0, 118.14, 96.5]
     ]
    },
-   "why": "census learn, 2026-12-24: 9 rounds. census learn, 2026-12-24: 2 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 230 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times.",
+   "why": "census learn, 2026-12-24: 9 rounds. census learn, 2026-12-24: 2 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 230 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 27 rounds.",
    "remove": {
     "blockedEdges": [
      [-183.0, 121.89, 99.5, -178.0, 121.31, 95.5],
@@ -1080,7 +1087,8 @@
      [-1912.5, 56.81, -51.5, -1906.0, 56.81, -48.5],
      [-2027.0, 48.5, -45.5, -2029.5, 48.5, -53.5],
      [-2029.5, 48.5, -53.5, -2033.5, 48.5, -50.5],
-     [-2015.0, 48.5, -59.0, -2020.0, 48.5, -59.0]
+     [-2015.0, 48.5, -59.0, -2020.0, 48.5, -59.0],
+     [-1893.0, 58.13, -155.0, -1888.0, 57.75, -150.0]
     ],
     "oneWay": [
      [-1876.5, 53.84, 248.0, -1877.5, 52.81, 239.5],
@@ -1098,13 +1106,14 @@
      [-1840.5, 57.3, -46.5, -1852.0, 56.84, -53.5],
      [-1971.0, 54.94, -85.0, -1972.0, 54.41, -90.5],
      [-1854.0, 56.38, 266.0, -1845.5, 57.28, 268.5],
-     [-1854.5, 56.16, 75.0, -1847.5, 56.44, 76.5]
+     [-1854.5, 56.16, 75.0, -1847.5, 56.44, 76.5],
+     [-2017.5, 48.5, -54.0, -2020.0, 48.5, -58.5]
     ],
     "blockedTraces": [
      [-1973.5, 58.81, -233.0, -1976.5, 58.97, -237.5]
     ]
    },
-   "why": "census learn, 2026-12-24: 2 rounds. census learn, 2026-12-24: 3 rounds. census learn --free, 2026-12-25: 27 rounds. census learn --free, 2026-12-25: 27 rounds. census learn --free, 2026-12-26: 27 rounds. census learn --free, 2026-12-26: 27 rounds. census learn --free, 2026-12-26: 27 rounds. census learn --free, 2026-12-26: 27 rounds. census learn --free, 2026-12-26: 27 rounds. census learn --level, 2026-12-26: 160 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times.",
+   "why": "census learn, 2026-12-24: 2 rounds. census learn, 2026-12-24: 3 rounds. census learn --free, 2026-12-25: 27 rounds. census learn --free, 2026-12-25: 27 rounds. census learn --free, 2026-12-26: 27 rounds. census learn --free, 2026-12-26: 27 rounds. census learn --free, 2026-12-26: 27 rounds. census learn --free, 2026-12-26: 27 rounds. census learn --free, 2026-12-26: 27 rounds. census learn --level, 2026-12-26: 160 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 45 rounds.",
    "remove": {
     "blockedEdges": [
      [-2008.0, 58.78, -244.5, -2012.0, 59.14, -241.5],
@@ -1268,7 +1277,8 @@
      [9.5, 150, -202.5, 19.0, 150, -198.5],
      [-151.5, 155.9, -5.0, -152.0, 155.87, 1.0],
      [-125.5, 150.04, -93.5, -121.0, 149.43, -88.0],
-     [-238.5, 155.8, 39.0, -225.0, 155.8, 43.0]
+     [-238.5, 155.8, 39.0, -225.0, 155.8, 43.0],
+     [-189.0, 157.24, 79.0, -184.0, 155.8, 76.0]
     ],
     "blockedTraces": [
      [-218.0, 154, -119.5, -217.5, 150.65, -113.0],
@@ -1300,7 +1310,7 @@
      [-202.0, 156.01, -111.0, -196.0, 156, -109.5]
     ]
    },
-   "why": "census learn, 2026-12-24: 2 rounds. census learn, 2026-12-24: 2 rounds. census learn, 2026-12-24: 2 rounds. census learn --free, 2026-12-25: 20 rounds. census learn --free, 2026-12-26: 20 rounds. census learn --free, 2026-12-26: 20 rounds. census learn --level, 2026-12-26: 92 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestAssaultLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times.",
+   "why": "census learn, 2026-12-24: 2 rounds. census learn, 2026-12-24: 2 rounds. census learn, 2026-12-24: 2 rounds. census learn --free, 2026-12-25: 20 rounds. census learn --free, 2026-12-26: 20 rounds. census learn --free, 2026-12-26: 20 rounds. census learn --level, 2026-12-26: 92 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestAssaultLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 7 rounds.",
    "remove": {
     "blockedEdges": [
      [-200.0, 155.91, -10.5, -195.0, 155.9, -12.5],
@@ -1386,10 +1396,11 @@
      [319.5, 173, -312.0, 320.5, 173, -306.5],
      [321.5, 173, -311.5, 320.5, 173, -306.5],
      [307.0, 173, -258.0, 312.0, 173, -256.0],
-     [-87.5, 142.76, -138.0, -90.5, 140.59, -143.0]
+     [-87.5, 142.76, -138.0, -90.5, 140.59, -143.0],
+     [17.5, 132.89, 264.0, 18.5, 132, 269.0]
     ]
    },
-   "why": "census learn, 2026-12-24: 7 rounds. census learn, 2026-12-24: 10 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 176 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times.",
+   "why": "census learn, 2026-12-24: 7 rounds. census learn, 2026-12-24: 10 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 176 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 33 rounds.",
    "remove": {
     "blockedEdges": [
      [-118.0, 139.99, -71.0, -123.5, 140.09, -74.0],
@@ -1535,10 +1546,11 @@
      [85.0, 97.6, -447.0, 80.0, 97.47, -449.5],
      [-20.5, 96.74, -431.0, -23.5, 97.3, -423.0],
      [19.5, 96.66, -476.5, 13.5, 96.66, -474.5],
-     [19.0, 96.66, -473.0, 13.5, 96.66, -474.5]
+     [19.0, 96.66, -473.0, 13.5, 96.66, -474.5],
+     [67.0, 99.6, -323.0, 57.5, 99.63, -325.0]
     ]
    },
-   "why": "census learn, 2026-12-24: 2 rounds. census learn, 2026-12-24: 4 rounds. census learn, 2026-12-24: 7 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 112 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on SquadDeathMatch0, 3 times.",
+   "why": "census learn, 2026-12-24: 2 rounds. census learn, 2026-12-24: 4 rounds. census learn, 2026-12-24: 7 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 112 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on SquadDeathMatch0, 3 times. census learn --level, 2026-12-30: 23 rounds.",
    "remove": {
     "blockedEdges": [
      [63.5, 97.47, -477.0, 67.5, 97.47, -484.5],
@@ -1884,7 +1896,8 @@
      [-449.0, 328.86, 134.0, -441.5, 328.86, 136.5],
      [-365.0, 252.32, -321.5, -358.0, 252.14, -330.0],
      [-346.0, 248.89, -337.0, -339.5, 248.91, -338.5],
-     [-369.5, 257.26, -295.0, -373.0, 257.58, -292.0]
+     [-369.5, 257.26, -295.0, -373.0, 257.58, -292.0],
+     [-576.5, 326.93, 233.5, -572.0, 327.69, 231.5]
     ],
     "oneWay": [
      [-438.0, 328.88, 199.0, -432.5, 329.22, 197.0],
@@ -1974,7 +1987,7 @@
      [-351.0, 251.99, -350.0, -346.0, 248.89, -337.0]
     ]
    },
-   "why": "census learn, 2026-12-24: 3 rounds. census learn, 2026-12-24: 2 rounds. census learn, 2026-12-24: 7 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 115 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times.",
+   "why": "census learn, 2026-12-24: 3 rounds. census learn, 2026-12-24: 2 rounds. census learn, 2026-12-24: 7 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 115 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. census learn --level, 2026-12-30: 27 rounds.",
    "remove": {
     "blockedEdges": [
      [-772.0, 322.19, 348.5, -781.5, 324.98, 358.5],
@@ -2289,7 +2302,12 @@
      [-2015.0, 48.5, -59.0, -2020.0, 48.5, -59.0],
      [-1725.0, 67.04, -178.0, -1724.0, 67.04, -173.0],
      [-1722.0, 67.04, -181.0, -1721.5, 67.04, -176.0],
-     [-1722.0, 67.04, -181.0, -1720.5, 67.04, -187.5]
+     [-1722.0, 67.04, -181.0, -1720.5, 67.04, -187.5],
+     [-1715.0, 68.69, 340.5, -1712.5, 68.88, 345.0],
+     [-1807.5, 54.63, 117.0, -1807.5, 55.09, 110.5],
+     [-1893.0, 58.13, -155.0, -1888.0, 57.75, -150.0],
+     [-2052.5, 59.3, -245.0, -2048.0, 59.31, -240.0],
+     [-1695.0, 60.03, 112.5, -1698.5, 59.06, 116.0]
     ],
     "oneWay": [
      [-1836.5, 57.1, 256.5, -1834.0, 56.56, 250.5],
@@ -2338,10 +2356,12 @@
      [-1854.0, 56.38, 266.0, -1845.5, 57.28, 268.5],
      [-1726.0, 60.06, -4.5, -1722.5, 60.41, -12.0],
      [-1640.5, 63.78, -17.5, -1635.0, 65.06, -18.5],
-     [-1854.5, 56.16, 75.0, -1847.5, 56.44, 76.5]
+     [-1854.5, 56.16, 75.0, -1847.5, 56.44, 76.5],
+     [-2017.5, 48.5, -54.0, -2020.0, 48.5, -58.5],
+     [-2000.0, 48.55, -83.5, -2005.0, 48.5, -81.5]
     ]
    },
-   "why": "census learn, 2026-12-24: 4 rounds. census learn --free, 2026-12-25: 27 rounds. census learn --free, 2026-12-25: 27 rounds. census learn --free, 2026-12-26: 27 rounds. census learn --free, 2026-12-26: 27 rounds. census learn --free, 2026-12-26: 27 rounds. census learn --free, 2026-12-26: 27 rounds. census learn --level, 2026-12-26: 160 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times.",
+   "why": "census learn, 2026-12-24: 4 rounds. census learn --free, 2026-12-25: 27 rounds. census learn --free, 2026-12-25: 27 rounds. census learn --free, 2026-12-26: 27 rounds. census learn --free, 2026-12-26: 27 rounds. census learn --free, 2026-12-26: 27 rounds. census learn --free, 2026-12-26: 27 rounds. census learn --level, 2026-12-26: 160 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 45 rounds.",
    "remove": {
     "blockedEdges": [
      [-1834.0, 56.56, 250.5, -1836.5, 57.1, 256.5],
@@ -2484,7 +2504,8 @@
      [515.0, 161.42, -868.5, 507.5, 162.24, -869.5],
      [296.5, 144.71, -658.0, 302.5, 144.28, -657.0],
      [220.0, 136.02, -618.5, 223.0, 136.06, -614.5],
-     [297.5, 164.13, -997.5, 307.0, 164.25, -997.0]
+     [297.5, 164.13, -997.5, 307.0, 164.25, -997.0],
+     [194.0, 159.78, -967.0, 197.0, 161.94, -974.0]
     ],
     "oneWay": [
      [-65.0, 154.99, -854.5, -69.0, 154.49, -857.5],
@@ -2539,10 +2560,12 @@
      [168.5, 150.83, -931.5, 163.5, 149.53, -929.0],
      [309.0, 154.02, -725.0, 304.0, 155.09, -727.0],
      [454.5, 155, -805.0, 450.0, 154.91, -807.5],
-     [-91.5, 140, -717.0, -86.0, 140, -715.0]
+     [-91.5, 140, -717.0, -86.0, 140, -715.0],
+     [94.5, 154.28, -859.5, 92.0, 151.28, -852.5],
+     [301.5, 154.08, -864.5, 296.0, 152.36, -868.5]
     ]
    },
-   "why": "census learn, 2026-12-24: 5 rounds. census learn, 2026-12-24: 3 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 263 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times.",
+   "why": "census learn, 2026-12-24: 5 rounds. census learn, 2026-12-24: 3 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 263 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 32 rounds.",
    "remove": {
     "blockedEdges": [
      [452.0, 155.03, -799.5, 443.0, 155.91, -801.0],
@@ -2830,7 +2853,8 @@
      [-859.5, 151.78, -1083.5, -853.5, 151.78, -1077.0],
      [-860.5, 153.44, -1118.0, -864.5, 152.06, -1112.0],
      [-887.0, 141.44, -892.5, -890.5, 143.1, -888.0],
-     [-994.0, 141.44, -925.5, -991.5, 141.44, -913.5]
+     [-994.0, 141.44, -925.5, -991.5, 141.44, -913.5],
+     [-913.0, 141.44, -822.5, -912.0, 141.83, -816.5]
     ],
     "oneWay": [
      [-959.5, 141.53, -935.0, -963.5, 141.65, -938.0],
@@ -2870,10 +2894,12 @@
      [-789.0, 136.64, -884.5, -792.5, 134.02, -878.5],
      [-957.0, 162.1, -976.0, -964.5, 159.67, -977.5],
      [-849.5, 141.61, -849.0, -846.0, 143.16, -843.0],
-     [-890.5, 143.1, -888.0, -899.0, 141.44, -892.0]
+     [-890.5, 143.1, -888.0, -899.0, 141.44, -892.0],
+     [-910.5, 146.24, -909.0, -907.0, 146.24, -902.5],
+     [-896.5, 152.56, -1105.5, -902.5, 152.53, -1105.0]
     ]
    },
-   "why": "census learn, 2026-12-24: 2 rounds. census learn, 2026-12-24: 2 rounds. census learn, 2026-12-24: 4 rounds. census learn, 2026-12-24: 6 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 178 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on RushLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on RushLarge0, 3 times.",
+   "why": "census learn, 2026-12-24: 2 rounds. census learn, 2026-12-24: 2 rounds. census learn, 2026-12-24: 4 rounds. census learn, 2026-12-24: 6 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 178 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on RushLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 21 rounds.",
    "remove": {
     "blockedEdges": [
      [-827.0, 148.39, -671.5, -834.0, 148.37, -667.5],
@@ -3283,10 +3309,11 @@
      [-274.5, 96.36, 391.5, -263.5, 96.32, 395.5],
      [-583.0, 90.85, -105.0, -574.0, 90.83, -102.0],
      [-265.0, 96.95, 389.0, -269.5, 96.36, 394.0],
-     [-263.5, 96.32, 395.5, -269.5, 96.36, 394.0]
+     [-263.5, 96.32, 395.5, -269.5, 96.36, 394.0],
+     [-487.0, 89.63, 189.0, -486.5, 89.63, 199.0]
     ]
    },
-   "why": "census learn, 2026-12-24: 7 rounds. census learn --free, 2026-12-25: 10 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 272 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times.",
+   "why": "census learn, 2026-12-24: 7 rounds. census learn --free, 2026-12-25: 10 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 272 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 30 rounds.",
    "remove": {
     "blockedEdges": [
      [-433.5, 94.21, -382.0, -436.5, 93.3, -386.0],
@@ -3390,7 +3417,8 @@
      [244.5, 110.81, -110.0, 245.5, 111.23, -101.5],
      [412.5, 107.25, -15.5, 413.5, 107.35, -8.0],
      [484.5, 130.56, -135.0, 489.5, 132.06, -139.5],
-     [489.0, 128.53, -147.0, 490.0, 131.97, -140.0]
+     [489.0, 128.53, -147.0, 490.0, 131.97, -140.0],
+     [164.5, 117.35, -26.0, 166.0, 117.33, -23.5]
     ],
     "blockedTraces": [
      [96.5, 110.94, -40.0, 99.5, 110.94, -45.0],
@@ -3425,10 +3453,11 @@
      [411.5, 125.78, -150.5, 409.5, 125.78, -155.5],
      [-115.5, 137.6, 149.5, -111.0, 135.09, 147.0],
      [382.0, 107.17, 33.5, 383.0, 107.87, 39.0],
-     [255.0, 110.45, 27.5, 248.0, 111.15, 30.5]
+     [255.0, 110.45, 27.5, 248.0, 111.15, 30.5],
+     [-307.5, 150.36, 373.5, -302.5, 149.89, 376.0]
     ]
    },
-   "why": "census learn, 2026-12-24: 4 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 230 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times.",
+   "why": "census learn, 2026-12-24: 4 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 230 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 27 rounds.",
    "remove": {
     "blockedEdges": [
      [-112.5, 124.31, 125.0, -117.5, 125.39, 122.5],
@@ -3696,12 +3725,16 @@
      [-526.0, 70.57, 133.0, -535.0, 70.43, 125.0],
      [-236.0, 70.42, 170.5, -237.5, 70.42, 179.0],
      [-491.5, 76.55, -1.0, -494.5, 75.52, -5.0],
-     [-273.5, 70.42, 186.0, -266.0, 70.42, 185.5]
+     [-273.5, 70.42, 186.0, -266.0, 70.42, 185.5],
+     [-509.0, 79.28, 32.0, -500.0, 80.17, 31.5],
+     [-791.5, 73.41, -44.0, -789.0, 73.41, -39.5],
+     [-509.0, 79.28, 32.0, -502.5, 80.42, 27.0]
     ],
     "blockedTraces": [
      [-288.0, 75.82, 120.0, -292.5, 74.44, 117.0],
      [-501.5, 80.22, 45.0, -509.5, 77.45, 44.5],
-     [-258.5, 74.24, 139.5, -256.5, 70.24, 141.5]
+     [-258.5, 74.24, 139.5, -256.5, 70.24, 141.5],
+     [-293.5, 74.44, 114.0, -287.0, 75.82, 120.5]
     ],
     "oneWay": [
      [-383.5, 82.88, 84.5, -387.5, 82.24, 81.5],
@@ -3739,7 +3772,7 @@
      [-502.5, 80.42, 27.0, -509.0, 79.28, 32.0]
     ]
    },
-   "why": "census learn, 2026-12-24: 2 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 242 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times.",
+   "why": "census learn, 2026-12-24: 2 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 242 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 18 rounds.",
    "remove": {
     "blockedEdges": [
      [-479.5, 80.61, 75.5, -474.0, 83.57, 76.5],
@@ -4137,13 +4170,16 @@
      [-74.0, 222.16, 123.0, -69.0, 219.97, 122.5],
      [27.0, 220.72, 538.0, 30.0, 221.06, 534.0],
      [25.0, 216.47, 74.5, 25.0, 215, 70.5],
-     [-32.5, 214.94, 95.0, -28.0, 214.88, 95.5]
+     [-32.5, 214.94, 95.0, -28.0, 214.88, 95.5],
+     [47.0, 218.32, 482.0, 43.5, 217.16, 479.0],
+     [-13.0, 220.69, 577.0, -13.0, 220.8, 581.5]
     ],
     "blockedTraces": [
-     [1.0, 214.66, 422.5, 1.5, 216.35, 428.0]
+     [1.0, 214.66, 422.5, 1.5, 216.35, 428.0],
+     [-60.5, 220.85, 487.0, -63.5, 222.78, 476.5]
     ]
    },
-   "why": "census learn, 2026-12-24: 2 rounds. census learn, 2026-12-24: 3 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 378 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times.",
+   "why": "census learn, 2026-12-24: 2 rounds. census learn, 2026-12-24: 3 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 378 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. census learn --level, 2026-12-30: 36 rounds.",
    "remove": {
     "blockedEdges": [
      [4.5, 217.23, 718.5, 2.5, 217.15, 713.5],
@@ -4378,7 +4414,8 @@
      [86.5, 596.56, -9.5, 89.0, 594.59, -15.0],
      [291.0, 437.56, 441.5, 290.5, 436.88, 436.5],
      [562.0, 437.98, 666.5, 556.0, 438.18, 668.0],
-     [135.5, 590.39, -39.0, 141.5, 590.85, -41.5]
+     [135.5, 590.39, -39.0, 141.5, 590.85, -41.5],
+     [539.5, 429.26, 620.5, 545.0, 430.21, 621.5]
     ],
     "blockedEdges": [
      [77.5, 529.15, -337.0, 82.5, 529.63, -332.5],
@@ -4395,10 +4432,11 @@
      [539.5, 430.73, 645.5, 544.0, 432.08, 652.5],
      [138.0, 594.92, -51.0, 142.0, 593.63, -47.5],
      [135.5, 590.39, -39.0, 129.5, 590.34, -37.0],
-     [77.5, 538.95, -308.0, 82.0, 540.74, -303.0]
+     [77.5, 538.95, -308.0, 82.0, 540.74, -303.0],
+     [96.5, 588.18, -36.5, 100.5, 588.89, -34.5]
     ]
    },
-   "why": "census learn, 2026-12-24: 4 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 165 rounds. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on TankSuperiority0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times.",
+   "why": "census learn, 2026-12-24: 4 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 165 rounds. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on TankSuperiority0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. census learn --level, 2026-12-30: 45 rounds.",
    "remove": {
     "blockedEdges": [
      [600.0, 434.25, 259.0, 593.0, 434.16, 261.5],
@@ -4858,10 +4896,11 @@
      [-99.0, 115.28, -13.0, -94.5, 115.7, -10.5],
      [-20.5, 96.74, -431.0, -23.5, 97.3, -423.0],
      [19.5, 96.66, -476.5, 13.5, 96.66, -474.5],
-     [19.0, 96.66, -473.0, 13.5, 96.66, -474.5]
+     [19.0, 96.66, -473.0, 13.5, 96.66, -474.5],
+     [67.0, 99.6, -323.0, 57.5, 99.63, -325.0]
     ]
    },
-   "why": "census learn, 2026-12-24: 2 rounds. census learn --free, 2026-12-25: 23 rounds. census learn --free, 2026-12-25: 23 rounds. census learn --free, 2026-12-26: 23 rounds. census learn --free, 2026-12-26: 23 rounds. census learn --free, 2026-12-26: 23 rounds. census learn --free, 2026-12-26: 23 rounds. census learn --free, 2026-12-26: 23 rounds. census learn --level, 2026-12-26: 112 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on SquadDeathMatch0, 3 times.",
+   "why": "census learn, 2026-12-24: 2 rounds. census learn --free, 2026-12-25: 23 rounds. census learn --free, 2026-12-25: 23 rounds. census learn --free, 2026-12-26: 23 rounds. census learn --free, 2026-12-26: 23 rounds. census learn --free, 2026-12-26: 23 rounds. census learn --free, 2026-12-26: 23 rounds. census learn --free, 2026-12-26: 23 rounds. census learn --level, 2026-12-26: 112 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on SquadDeathMatch0, 3 times. census learn --level, 2026-12-30: 23 rounds.",
    "remove": {
     "blockedEdges": [
      [388.0, 102.08, 25.5, 385.0, 103.37, 29.5],
@@ -4947,7 +4986,8 @@
      [-250.5, 148.94, 382.0, -250.0, 149.16, 387.5],
      [-255.5, 149.46, 385.0, -250.0, 149.16, 387.5],
      [-215.5, 132.27, -222.0, -210.5, 131.46, -217.5],
-     [-121.0, 137.94, 368.0, -113.5, 137.97, 372.5]
+     [-121.0, 137.94, 368.0, -113.5, 137.97, 372.5],
+     [-368.5, 142.35, -65.5, -374.0, 142.45, -63.5]
     ],
     "oneWay": [
      [-250.0, 149.16, 387.5, -255.5, 149.46, 385.0],
@@ -4967,10 +5007,11 @@
      [-209.5, 132.14, -226.0, -209.5, 131.86, -219.0],
      [-101.0, 152.47, 0.0, -104.0, 153.03, -7.5],
      [-188.0, 141.76, 359.0, -184.0, 139.99, 355.5],
-     [-405.5, 151.67, 868.5, -401.0, 150.9, 866.5]
+     [-405.5, 151.67, 868.5, -401.0, 150.9, 866.5],
+     [-162.5, 153.55, -54.5, -156.0, 152.88, -52.0]
     ]
    },
-   "why": "census learn, 2026-12-24: 2 rounds. census learn --free, 2026-12-25: 7 rounds. census learn --free, 2026-12-26: 7 rounds. census learn --level, 2026-12-26: 129 rounds. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times.",
+   "why": "census learn, 2026-12-24: 2 rounds. census learn --free, 2026-12-25: 7 rounds. census learn --free, 2026-12-26: 7 rounds. census learn --level, 2026-12-26: 129 rounds. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 45 rounds.",
    "remove": {
     "blockedEdges": [
      [-283.5, 150.69, 443.0, -278.0, 150.69, 441.5],
@@ -5097,13 +5138,15 @@
      [-791.5, 137.69, -888.5, -789.0, 136.64, -884.5],
      [-899.0, 141.44, -892.0, -905.5, 141.44, -898.0],
      [-789.0, 136.64, -884.5, -792.5, 134.02, -878.5],
-     [-890.5, 143.1, -888.0, -899.0, 141.44, -892.0]
+     [-890.5, 143.1, -888.0, -899.0, 141.44, -892.0],
+     [-910.5, 146.24, -909.0, -907.0, 146.24, -902.5],
+     [-896.5, 152.56, -1105.5, -902.5, 152.53, -1105.0]
     ],
     "blockedTraces": [
      [-913.0, 142.6, -921.0, -913.0, 147.73, -921.0]
     ]
    },
-   "why": "census learn, 2026-12-24: 2 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 178 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on RushLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on RushLarge0, 3 times.",
+   "why": "census learn, 2026-12-24: 2 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 178 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on RushLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 21 rounds.",
    "remove": {
     "blockedEdges": [
      [-562.0, 97.85, -866.5, -553.0, 97.81, -868.0],
@@ -5253,7 +5296,8 @@
      [90.0, 1.95, -82.0, 96.5, 1.54, -80.5],
      [-78.0, 2.66, 22.0, -77.0, 3.76, 14.0],
      [55.5, 12.64, 232.0, 54.5, 12.64, 240.0],
-     [-72.0, 1.28, -4.5, -78.0, 2.66, 22.0]
+     [-72.0, 1.28, -4.5, -78.0, 2.66, 22.0],
+     [76.5, 1.27, -57.0, 73.0, 1.12, -56.5]
     ],
     "blockedEdges": [
      [77.5, 1.28, -6.5, 89.5, 1.28, -6.5],
@@ -5262,7 +5306,7 @@
      [10.0, 8, 119.5, 10.0, 7.88, 124.5]
     ]
    },
-   "why": "census learn, 2026-12-24: 2 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 130 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times.",
+   "why": "census learn, 2026-12-24: 2 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 130 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 8 rounds.",
    "remove": {
     "blockedEdges": [
      [-55.5, 1.24, 111.5, -54.0, 1.25, 106.5],
@@ -5348,7 +5392,10 @@
      [-526.0, 70.57, 133.0, -535.0, 70.43, 125.0],
      [-236.0, 70.42, 170.5, -237.5, 70.42, 179.0],
      [-491.5, 76.55, -1.0, -494.5, 75.52, -5.0],
-     [-273.5, 70.42, 186.0, -266.0, 70.42, 185.5]
+     [-273.5, 70.42, 186.0, -266.0, 70.42, 185.5],
+     [-791.5, 73.41, -44.0, -789.0, 73.41, -39.5],
+     [-509.0, 79.28, 32.0, -500.0, 80.17, 31.5],
+     [-509.0, 79.28, 32.0, -502.5, 80.42, 27.0]
     ],
     "oneWay": [
      [-504.5, 71.22, 74.5, -503.5, 69, 79.0],
@@ -5382,7 +5429,7 @@
      [-502.5, 80.42, 27.0, -509.0, 79.28, 32.0]
     ]
    },
-   "why": "census learn, 2026-12-24: 2 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 242 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times.",
+   "why": "census learn, 2026-12-24: 2 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 242 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 18 rounds.",
    "remove": {
     "blockedEdges": [
      [-367.0, 74.71, 128.0, -373.0, 75.81, 127.0],
@@ -5513,7 +5560,7 @@
      [-299.0, 91.13, 368.5, -295.0, 91.16, 366.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 6 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 272 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 6 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 272 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 30 rounds.",
    "add": {
     "oneWay": [
      [-496.5, 98.28, -188.5, -496.0, 97.3, -182.5],
@@ -5529,7 +5576,8 @@
      [-462.0, 95.97, -370.0, -467.0, 95.8, -370.5],
      [-265.0, 96.95, 389.0, -269.5, 96.36, 394.0],
      [-342.0, 95.19, 152.5, -348.0, 92.89, 150.5],
-     [-263.5, 96.32, 395.5, -269.5, 96.36, 394.0]
+     [-263.5, 96.32, 395.5, -269.5, 96.36, 394.0],
+     [-487.0, 89.63, 189.0, -486.5, 89.63, 199.0]
     ],
     "blockedEdges": [
      [-457.5, 88.91, -449.0, -456.5, 89.63, -441.5],
@@ -5577,7 +5625,7 @@
      [-416.5, 89.66, -474.0, -417.0, 90.38, -463.0]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 6 rounds. census learn --free, 2026-12-25: 29 rounds. census learn --free, 2026-12-26: 29 rounds. census learn --free, 2026-12-26: 29 rounds. census learn --level, 2026-12-26: 272 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 6 rounds. census learn --free, 2026-12-25: 29 rounds. census learn --free, 2026-12-26: 29 rounds. census learn --free, 2026-12-26: 29 rounds. census learn --level, 2026-12-26: 272 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 30 rounds.",
    "add": {
     "blockedEdges": [
      [-542.0, 91.33, -89.0, -545.0, 91.33, -79.5],
@@ -5597,7 +5645,8 @@
      [-478.0, 89.41, 209.5, -482.0, 89.25, 210.5],
      [-583.0, 90.85, -105.0, -574.0, 90.83, -102.0],
      [-265.0, 96.95, 389.0, -269.5, 96.36, 394.0],
-     [-263.5, 96.32, 395.5, -269.5, 96.36, 394.0]
+     [-263.5, 96.32, 395.5, -269.5, 96.36, 394.0],
+     [-487.0, 89.63, 189.0, -486.5, 89.63, 199.0]
     ]
    }
   },
@@ -5609,11 +5658,12 @@
      [-437.5, 94.32, 184.0, -436.0, 95.92, 182.0]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 4 rounds. census learn --free, 2026-12-25: 5 rounds. census learn --level, 2026-12-26: 272 rounds. Walking test on ConquestLarge0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 4 rounds. census learn --free, 2026-12-25: 5 rounds. census learn --level, 2026-12-26: 272 rounds. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 30 rounds.",
    "add": {
     "oneWay": [
      [-436.0, 95.92, 182.0, -437.5, 94.32, 184.0],
-     [-495.0, 94.36, 80.5, -496.5, 93.76, 74.0]
+     [-495.0, 94.36, 80.5, -496.5, 93.76, 74.0],
+     [-487.0, 89.63, 189.0, -486.5, 89.63, 199.0]
     ],
     "blockedEdges": [
      [-433.0, 91.66, 209.5, -436.5, 91.66, 207.5],
@@ -5750,7 +5800,10 @@
      [468.5, 156.83, -831.5, 464.5, 155.71, -831.0],
      [309.0, 154.02, -725.0, 304.0, 155.09, -727.0],
      [454.5, 155, -805.0, 450.0, 154.91, -807.5],
-     [-91.5, 140, -717.0, -86.0, 140, -715.0]
+     [-91.5, 140, -717.0, -86.0, 140, -715.0],
+     [94.5, 154.28, -859.5, 92.0, 151.28, -852.5],
+     [-303.0, 155, -849.0, -308.0, 155, -854.5],
+     [301.5, 154.08, -864.5, 296.0, 152.36, -868.5]
     ],
     "blockedEdges": [
      [234.5, 139.58, -631.5, 239.0, 140.5, -627.5],
@@ -5777,7 +5830,8 @@
      [296.5, 144.71, -658.0, 302.5, 144.28, -657.0],
      [220.0, 136.02, -618.5, 223.0, 136.06, -614.5],
      [297.5, 164.13, -997.5, 307.0, 164.25, -997.0],
-     [-405.5, 194.99, -1229.0, -409.0, 194.19, -1224.0]
+     [-405.5, 194.99, -1229.0, -409.0, 194.19, -1224.0],
+     [194.0, 159.78, -967.0, 197.0, 161.94, -974.0]
     ]
    },
    "remove": {
@@ -5922,7 +5976,7 @@
      [229.0, 143.78, -659.5, 232.5, 143.88, -666.0]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 263 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times."
+   "why": "census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 263 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 32 rounds."
   },
   "XP5_003_ConquestSmall0": {
    "remove": {
@@ -5935,7 +5989,7 @@
      [112.0, 153.36, -897.5, 113.0, 153.38, -896.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 7 rounds. census learn --free, 2026-12-26: 7 rounds. census learn --level, 2026-12-26: 263 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 7 rounds. census learn --free, 2026-12-26: 7 rounds. census learn --level, 2026-12-26: 263 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 32 rounds.",
    "add": {
     "blockedEdges": [
      [234.5, 139.58, -631.5, 239.0, 140.5, -627.5],
@@ -5961,7 +6015,8 @@
      [494.5, 155, -777.0, 489.0, 155, -782.0],
      [468.5, 156.83, -831.5, 464.5, 155.71, -831.0],
      [454.5, 155, -805.0, 450.0, 154.91, -807.5],
-     [-91.5, 140, -717.0, -86.0, 140, -715.0]
+     [-91.5, 140, -717.0, -86.0, 140, -715.0],
+     [94.5, 154.28, -859.5, 92.0, 151.28, -852.5]
     ]
    }
   },
@@ -6033,7 +6088,8 @@
      [-115.5, 137.6, 149.5, -111.0, 135.09, 147.0],
      [239.5, 111.29, -105.0, 236.5, 110.02, -99.0],
      [382.0, 107.17, 33.5, 383.0, 107.87, 39.0],
-     [255.0, 110.45, 27.5, 248.0, 111.15, 30.5]
+     [255.0, 110.45, 27.5, 248.0, 111.15, 30.5],
+     [108.0, 121.5, 101.0, 104.0, 118.14, 96.5]
     ],
     "blockedEdges": [
      [381.5, 112.88, -59.0, 384.5, 115.56, -62.5],
@@ -6064,7 +6120,8 @@
      [244.5, 110.81, -110.0, 245.5, 111.23, -101.5],
      [412.5, 107.25, -15.5, 413.5, 107.35, -8.0],
      [484.5, 130.56, -135.0, 489.5, 132.06, -139.5],
-     [489.0, 128.53, -147.0, 490.0, 131.97, -140.0]
+     [489.0, 128.53, -147.0, 490.0, 131.97, -140.0],
+     [164.5, 117.35, -26.0, 166.0, 117.33, -23.5]
     ]
    },
    "remove": {
@@ -6190,7 +6247,7 @@
      [361.0, 108.03, -6.5, 365.0, 107.13, -10.0]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 230 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times."
+   "why": "census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 230 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 27 rounds."
   },
   "XP5_001_ConquestSmall0": {
    "add": {
@@ -6219,7 +6276,8 @@
      [167.0, 116.97, -25.0, 164.5, 117.35, -26.0],
      [-280.5, 151.64, 334.5, -276.0, 150.08, 340.5],
      [431.5, 126.78, -156.5, 423.0, 126.78, -152.5],
-     [412.5, 107.25, -15.5, 413.5, 107.35, -8.0]
+     [412.5, 107.25, -15.5, 413.5, 107.35, -8.0],
+     [164.5, 117.35, -26.0, 166.0, 117.33, -23.5]
     ]
    },
    "remove": {
@@ -6241,7 +6299,7 @@
      [-301.5, 151.77, 357.0, -296.5, 151.18, 357.0]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 7 rounds. census learn --free, 2026-12-26: 7 rounds. census learn --level, 2026-12-26: 230 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times."
+   "why": "census learn --free, 2026-12-25: 7 rounds. census learn --free, 2026-12-26: 7 rounds. census learn --level, 2026-12-26: 230 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 27 rounds."
   },
   "XP5_001_SquadDeathMatch0": {
    "remove": {
@@ -6324,7 +6382,7 @@
      [-182.5, 143.42, 378.5, -184.5, 144.34, 378.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 3 rounds. census learn --free, 2026-12-26: 3 rounds. census learn --level, 2026-12-26: 129 rounds. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on ConquestLarge0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 3 rounds. census learn --free, 2026-12-26: 3 rounds. census learn --level, 2026-12-26: 129 rounds. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 45 rounds.",
    "add": {
     "blockedEdges": [
      [-334.0, 134.03, 205.5, -334.0, 134.03, 210.5],
@@ -6342,7 +6400,8 @@
      [-250.5, 148.94, 382.0, -250.0, 149.16, 387.5],
      [-255.5, 149.46, 385.0, -250.0, 149.16, 387.5],
      [-215.5, 132.27, -222.0, -210.5, 131.46, -217.5],
-     [-121.0, 137.94, 368.0, -113.5, 137.97, 372.5]
+     [-121.0, 137.94, 368.0, -113.5, 137.97, 372.5],
+     [-368.5, 142.35, -65.5, -374.0, 142.45, -63.5]
     ],
     "oneWay": [
      [-250.0, 149.16, 387.5, -255.5, 149.46, 385.0],
@@ -6363,7 +6422,9 @@
      [-111.0, 137.97, 427.0, -116.5, 137.97, 429.5],
      [-209.5, 132.14, -226.0, -209.5, 131.86, -219.0],
      [-101.0, 152.47, 0.0, -104.0, 153.03, -7.5],
-     [-188.0, 141.76, 359.0, -184.0, 139.99, 355.5]
+     [-188.0, 141.76, 359.0, -184.0, 139.99, 355.5],
+     [-162.5, 153.55, -54.5, -156.0, 152.88, -52.0],
+     [-416.0, 147.33, 870.5, -412.0, 147.36, 865.5]
     ]
    }
   },
@@ -6455,14 +6516,15 @@
      [-311.0, 149.13, 461.0, -307.0, 150.13, 456.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 5 rounds. census learn --level, 2026-12-26: 129 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 5 rounds. census learn --level, 2026-12-26: 129 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 45 rounds.",
    "add": {
     "oneWay": [
      [-250.0, 149.16, 387.5, -255.5, 149.46, 385.0],
      [-250.0, 149.16, 387.5, -250.5, 148.94, 382.0],
      [-222.0, 152.77, 422.0, -225.5, 150.88, 419.5],
      [-220.5, 153.9, 416.0, -221.5, 151.67, 412.0],
-     [-221.5, 151.67, 412.0, -223.5, 150.36, 407.0]
+     [-221.5, 151.67, 412.0, -223.5, 150.36, 407.0],
+     [-314.5, 150.08, 407.5, -318.5, 148.96, 403.0]
     ],
     "blockedEdges": [
      [-318.5, 148.96, 403.0, -315.0, 149.8, 405.5],
@@ -6675,7 +6737,7 @@
      [-152.0, 130.52, 105.5, -150.5, 130.56, 110.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 4 rounds. census learn --level, 2026-12-26: 176 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on ConquestLarge0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 4 rounds. census learn --level, 2026-12-26: 176 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 33 rounds.",
    "add": {
     "blockedEdges": [
      [29.0, 132, 221.5, 27.0, 132, 227.5],
@@ -6693,7 +6755,9 @@
      [-181.5, 140.23, -56.5, -184.5, 140.23, -59.5],
      [-106.0, 129.13, 29.0, -110.5, 129.67, 32.0],
      [-87.5, 142.76, -138.0, -90.5, 140.59, -143.0],
-     [-97.5, 144.56, 96.0, -98.5, 143.43, 100.5]
+     [-97.5, 144.56, 96.0, -98.5, 143.43, 100.5],
+     [17.5, 132.89, 264.0, 18.5, 132, 269.0],
+     [4.5, 134.73, 690.5, 10.5, 133.06, 688.0]
     ]
    }
   },
@@ -6740,7 +6804,9 @@
      [-791.5, 137.69, -888.5, -789.0, 136.64, -884.5],
      [-899.0, 141.44, -892.0, -905.5, 141.44, -898.0],
      [-789.0, 136.64, -884.5, -792.5, 134.02, -878.5],
-     [-890.5, 143.1, -888.0, -899.0, 141.44, -892.0]
+     [-890.5, 143.1, -888.0, -899.0, 141.44, -892.0],
+     [-910.5, 146.24, -909.0, -907.0, 146.24, -902.5],
+     [-896.5, 152.56, -1105.5, -902.5, 152.53, -1105.0]
     ],
     "blockedEdges": [
      [-964.5, 141.69, -815.0, -964.0, 141.44, -823.0],
@@ -6810,7 +6876,7 @@
      [-1482.0, 86.69, -983.0, -1485.0, 86.75, -979.0]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 8 rounds. census learn --free, 2026-12-26: 8 rounds. census learn --free, 2026-12-26: 8 rounds. census learn --level, 2026-12-26: 178 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on RushLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on RushLarge0, 3 times."
+   "why": "census learn --free, 2026-12-25: 8 rounds. census learn --free, 2026-12-26: 8 rounds. census learn --free, 2026-12-26: 8 rounds. census learn --level, 2026-12-26: 178 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on RushLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 21 rounds."
   },
   "XP5_004_RushLarge0": {
    "add": {
@@ -6824,7 +6890,8 @@
      [-997.5, 141.44, -870.0, -990.0, 141.44, -871.0],
      [-791.5, 137.69, -888.5, -789.0, 136.64, -884.5],
      [-899.0, 141.44, -892.0, -905.5, 141.44, -898.0],
-     [-789.0, 136.64, -884.5, -792.5, 134.02, -878.5]
+     [-789.0, 136.64, -884.5, -792.5, 134.02, -878.5],
+     [-910.5, 146.24, -909.0, -907.0, 146.24, -902.5]
     ],
     "blockedEdges": [
      [-996.5, 141.44, -930.0, -991.5, 141.44, -933.5],
@@ -6962,7 +7029,7 @@
      [-1468.0, 86.49, -1003.5, -1474.5, 86.55, -1006.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 13 rounds. census learn --free, 2026-12-26: 13 rounds. census learn --free, 2026-12-26: 13 rounds. census learn --free, 2026-12-26: 13 rounds. census learn, 2026-12-26: 4 rounds. census learn --level, 2026-12-26: 178 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on RushLarge0, 3 times. Walking test on RushLarge0, 3 times."
+   "why": "census learn --free, 2026-12-25: 13 rounds. census learn --free, 2026-12-26: 13 rounds. census learn --free, 2026-12-26: 13 rounds. census learn --free, 2026-12-26: 13 rounds. census learn, 2026-12-26: 4 rounds. census learn --level, 2026-12-26: 178 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on RushLarge0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 21 rounds."
   },
   "XP5_004_SquadRush0": {
    "remove": {
@@ -6972,7 +7039,7 @@
      [-900.0, 146.24, -901.0, -901.0, 143.69, -896.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 5 rounds. census learn --level, 2026-12-26: 178 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on RushLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. The stairs to MCOM 1 are the only way there (attackers only, 2026-12-28).",
+   "why": "census learn --free, 2026-12-25: 5 rounds. census learn --level, 2026-12-26: 178 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on RushLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. The stairs to MCOM 1 are the only way there (attackers only, 2026-12-28). census learn --level, 2026-12-30: 21 rounds.",
    "add": {
     "blockedEdges": [
      [-878.5, 141.58, -921.5, -878.5, 141.52, -914.0],
@@ -6997,7 +7064,8 @@
      [-806.5, 137.1, -903.0, -806.0, 137.1, -896.5],
      [-791.5, 137.69, -888.5, -789.0, 136.64, -884.5],
      [-899.0, 141.44, -892.0, -905.5, 141.44, -898.0],
-     [-789.0, 136.64, -884.5, -792.5, 134.02, -878.5]
+     [-789.0, 136.64, -884.5, -792.5, 134.02, -878.5],
+     [-910.5, 146.24, -909.0, -907.0, 146.24, -902.5]
     ]
    }
   },
@@ -7086,7 +7154,7 @@
      [-478.0, 95.72, -242.0, -483.0, 95.72, -240.0]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 10 rounds. census learn --free, 2026-12-25: 10 rounds. census learn --free, 2026-12-26: 10 rounds. census learn --free, 2026-12-26: 10 rounds. census learn --level, 2026-12-26: 112 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on SquadDeathMatch0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 10 rounds. census learn --free, 2026-12-25: 10 rounds. census learn --free, 2026-12-26: 10 rounds. census learn --free, 2026-12-26: 10 rounds. census learn --level, 2026-12-26: 112 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on SquadDeathMatch0, 3 times. census learn --level, 2026-12-30: 23 rounds.",
    "add": {
     "blockedEdges": [
      [12.5, 96.66, -474.0, 19.5, 96.66, -476.5],
@@ -7133,7 +7201,8 @@
      [-99.0, 115.28, -13.0, -94.5, 115.7, -10.5],
      [-20.5, 96.74, -431.0, -23.5, 97.3, -423.0],
      [19.5, 96.66, -476.5, 13.5, 96.66, -474.5],
-     [19.0, 96.66, -473.0, 13.5, 96.66, -474.5]
+     [19.0, 96.66, -473.0, 13.5, 96.66, -474.5],
+     [67.0, 99.6, -323.0, 57.5, 99.63, -325.0]
     ]
    }
   },
@@ -7211,7 +7280,11 @@
      [-98.5, 124.88, -42.5, -94.5, 124.97, -50.5],
      [-86.0, 124.81, -41.5, -88.0, 124.97, -51.0],
      [-102.0, 124.96, -47.5, -94.5, 124.97, -50.5],
-     [-94.5, 124.97, -50.5, -91.0, 124.95, -46.5]
+     [-94.5, 124.97, -50.5, -91.0, 124.95, -46.5],
+     [62.5, 121.2, -88.5, 70.0, 121.22, -85.5]
+    ],
+    "blockedTraces": [
+     [-173.5, 126.99, 47.0, -179.0, 125.36, 53.0]
     ]
    },
    "remove": {
@@ -7252,7 +7325,7 @@
      [-233.5, 132.49, -88.5, -229.5, 132.85, -86.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 162 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times."
+   "why": "census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 162 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. census learn --level, 2026-12-30: 36 rounds."
   },
   "MP_012_ConquestSmall0": {
    "add": {
@@ -7304,7 +7377,8 @@
      [-98.5, 124.88, -42.5, -94.5, 124.97, -50.5],
      [-86.0, 124.81, -41.5, -88.0, 124.97, -51.0],
      [-102.0, 124.96, -47.5, -94.5, 124.97, -50.5],
-     [-94.5, 124.97, -50.5, -91.0, 124.95, -46.5]
+     [-94.5, 124.97, -50.5, -91.0, 124.95, -46.5],
+     [62.5, 121.2, -88.5, 70.0, 121.22, -85.5]
     ]
    },
    "remove": {
@@ -7382,7 +7456,7 @@
      [-233.5, 132.49, -88.5, -229.5, 132.85, -86.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 162 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times."
+   "why": "census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 162 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. census learn --level, 2026-12-30: 36 rounds."
   },
   "XP5_002_ConquestLarge0": {
    "remove": {
@@ -7495,7 +7569,7 @@
      [-1879.0, 56.9, -42.5, -1885.0, 56.9, -46.0]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 28 rounds. census learn --free, 2026-12-25: 28 rounds. census learn --free, 2026-12-26: 28 rounds. census learn --free, 2026-12-26: 28 rounds. census learn --free, 2026-12-26: 28 rounds. census learn --free, 2026-12-26: 28 rounds. census learn --free, 2026-12-26: 28 rounds. census learn --level, 2026-12-26: 160 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 28 rounds. census learn --free, 2026-12-25: 28 rounds. census learn --free, 2026-12-26: 28 rounds. census learn --free, 2026-12-26: 28 rounds. census learn --free, 2026-12-26: 28 rounds. census learn --free, 2026-12-26: 28 rounds. census learn --free, 2026-12-26: 28 rounds. census learn --level, 2026-12-26: 160 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 45 rounds.",
    "add": {
     "blockedEdges": [
      [-1666.0, 74.05, 476.5, -1672.5, 73.91, 475.0],
@@ -7513,7 +7587,11 @@
      [-1973.5, 58.81, -233.0, -1976.5, 58.97, -237.5],
      [-2015.0, 48.5, -59.0, -2020.0, 48.5, -59.0],
      [-1725.0, 67.04, -178.0, -1724.0, 67.04, -173.0],
-     [-1722.0, 67.04, -181.0, -1720.5, 67.04, -187.5]
+     [-1722.0, 67.04, -181.0, -1720.5, 67.04, -187.5],
+     [-1715.0, 68.69, 340.5, -1712.5, 68.88, 345.0],
+     [-1807.5, 54.63, 117.0, -1807.5, 55.09, 110.5],
+     [-1893.0, 58.13, -155.0, -1888.0, 57.75, -150.0],
+     [-1695.0, 60.03, 112.5, -1698.5, 59.06, 116.0]
     ],
     "oneWay": [
      [-2037.5, 59.22, -163.5, -2036.0, 58.28, -159.0],
@@ -7537,7 +7615,10 @@
      [-2017.5, 48.5, -101.5, -2023.0, 48.5, -97.0],
      [-1726.0, 60.06, -4.5, -1722.5, 60.41, -12.0],
      [-1640.5, 63.78, -17.5, -1635.0, 65.06, -18.5],
-     [-1854.5, 56.16, 75.0, -1847.5, 56.44, 76.5]
+     [-1854.5, 56.16, 75.0, -1847.5, 56.44, 76.5],
+     [-2199.5, 66.95, -453.5, -2193.5, 66.89, -459.0],
+     [-2017.5, 48.5, -54.0, -2020.0, 48.5, -58.5],
+     [-2000.0, 48.55, -83.5, -2005.0, 48.5, -81.5]
     ]
    }
   },
@@ -7551,7 +7632,7 @@
      [-2007.0, 48.88, -67.0, -2010.0, 48.5, -72.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 5 rounds. census learn --free, 2026-12-26: 5 rounds. census learn --free, 2026-12-26: 5 rounds. census learn --level, 2026-12-26: 160 rounds. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 5 rounds. census learn --free, 2026-12-26: 5 rounds. census learn --free, 2026-12-26: 5 rounds. census learn --level, 2026-12-26: 160 rounds. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 45 rounds.",
    "add": {
     "blockedEdges": [
      [-1975.5, 58.97, -248.5, -1978.5, 58.97, -244.5],
@@ -7577,7 +7658,9 @@
      [-1971.0, 54.94, -85.0, -1972.0, 54.41, -90.5],
      [-1902.0, 50.45, 201.5, -1897.0, 50.47, 205.0],
      [-2017.5, 48.5, -101.5, -2023.0, 48.5, -97.0],
-     [-1640.5, 63.78, -17.5, -1635.0, 65.06, -18.5]
+     [-1640.5, 63.78, -17.5, -1635.0, 65.06, -18.5],
+     [-2017.5, 48.5, -54.0, -2020.0, 48.5, -58.5],
+     [-2000.0, 48.55, -83.5, -2005.0, 48.5, -81.5]
     ]
    }
   },
@@ -7879,7 +7962,7 @@
      [65.0, 539.51, -307.5, 61.5, 539.18, -309.0]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 8 rounds. census learn --free, 2026-12-26: 8 rounds. census learn --level, 2026-12-26: 165 rounds. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on TankSuperiority0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 8 rounds. census learn --free, 2026-12-26: 8 rounds. census learn --level, 2026-12-26: 165 rounds. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on TankSuperiority0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 45 rounds.",
    "add": {
     "blockedEdges": [
      [77.5, 529.15, -337.0, 82.5, 529.63, -332.5],
@@ -7899,7 +7982,9 @@
      [138.0, 594.92, -51.0, 142.0, 593.63, -47.5],
      [135.5, 590.39, -39.0, 129.5, 590.34, -37.0],
      [77.5, 538.95, -308.0, 82.0, 540.74, -303.0],
-     [117.0, 594.68, -7.0, 120.0, 593.9, -11.0]
+     [117.0, 594.68, -7.0, 120.0, 593.9, -11.0],
+     [444.0, 428.91, 1016.0, 448.0, 428.94, 1012.0],
+     [82.0, 595.38, -9.0, 84.0, 592.56, -15.0]
     ],
     "blockedTraces": [
      [393.5, 520.38, -103.5, 392.0, 523.41, -101.0]
@@ -7932,7 +8017,10 @@
      [86.5, 596.56, -9.5, 89.0, 594.59, -15.0],
      [291.0, 437.56, 441.5, 290.5, 436.88, 436.5],
      [562.0, 437.98, 666.5, 556.0, 438.18, 668.0],
-     [135.5, 590.39, -39.0, 141.5, 590.85, -41.5]
+     [135.5, 590.39, -39.0, 141.5, 590.85, -41.5],
+     [446.0, 428.6, 975.5, 440.0, 428.66, 979.5],
+     [445.0, 428.29, 981.5, 449.5, 429.05, 979.5],
+     [539.5, 429.26, 620.5, 545.0, 430.21, 621.5]
     ]
    }
   },
@@ -7971,7 +8059,8 @@
      [567.5, 434.76, 250.0, 573.0, 435.04, 249.0],
      [421.5, 515.15, -145.5, 429.5, 513.27, -151.5],
      [135.5, 590.39, -39.0, 129.5, 590.34, -37.0],
-     [117.0, 594.68, -7.0, 120.0, 593.9, -11.0]
+     [117.0, 594.68, -7.0, 120.0, 593.9, -11.0],
+     [82.0, 595.38, -9.0, 84.0, 592.56, -15.0]
     ]
    },
    "remove": {
@@ -8048,7 +8137,7 @@
      [539.5, 431.98, 666.0, 535.5, 431.71, 662.0]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 13 rounds. census learn --free, 2026-12-25: 13 rounds. census learn --free, 2026-12-26: 13 rounds. census learn --free, 2026-12-26: 13 rounds. census learn --free, 2026-12-26: 13 rounds. census learn --level, 2026-12-26: 165 rounds. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on TankSuperiority0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times."
+   "why": "census learn --free, 2026-12-25: 13 rounds. census learn --free, 2026-12-25: 13 rounds. census learn --free, 2026-12-26: 13 rounds. census learn --free, 2026-12-26: 13 rounds. census learn --free, 2026-12-26: 13 rounds. census learn --level, 2026-12-26: 165 rounds. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on TankSuperiority0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 45 rounds."
   },
   "XP3_Alborz_SquadRush0": {
    "remove": {
@@ -8058,7 +8147,7 @@
      [101.0, 592.72, -24.5, 104.0, 592.51, -20.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 29 rounds. census learn --level, 2026-12-26: 165 rounds. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on TankSuperiority0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 29 rounds. census learn --level, 2026-12-26: 165 rounds. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on TankSuperiority0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 45 rounds.",
    "add": {
     "blockedEdges": [
      [-2.5, 542.56, -311.0, -3.5, 540.84, -315.0],
@@ -8068,7 +8157,8 @@
      [17.0, 556.58, -239.5, 18.0, 555.62, -246.5],
      [76.0, 588.67, -24.5, 81.0, 589, -24.5],
      [135.5, 590.39, -39.0, 129.5, 590.34, -37.0],
-     [117.0, 594.68, -7.0, 120.0, 593.9, -11.0]
+     [117.0, 594.68, -7.0, 120.0, 593.9, -11.0],
+     [82.0, 595.38, -9.0, 84.0, 592.56, -15.0]
     ],
     "oneWay": [
      [66.5, 554.21, -253.5, 71.0, 551.54, -249.5],
@@ -8115,7 +8205,8 @@
      [76.0, 588.67, -24.5, 81.0, 589, -24.5],
      [78.0, 586.73, -48.0, 82.5, 586.05, -46.5],
      [138.0, 594.92, -51.0, 142.0, 593.63, -47.5],
-     [117.0, 594.68, -7.0, 120.0, 593.9, -11.0]
+     [117.0, 594.68, -7.0, 120.0, 593.9, -11.0],
+     [82.0, 595.38, -9.0, 84.0, 592.56, -15.0]
     ]
    },
    "remove": {
@@ -8262,7 +8353,7 @@
      [136.0, 590.38, -41.5, 130.0, 590.26, -43.0]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 26 rounds. census learn --free, 2026-12-25: 26 rounds. census learn --free, 2026-12-26: 26 rounds. census learn --free, 2026-12-26: 26 rounds. census learn --free, 2026-12-26: 26 rounds. census learn --free, 2026-12-26: 26 rounds. census learn --level, 2026-12-26: 165 rounds. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on TankSuperiority0, 3 times. Walking test on RushLarge0, 3 times."
+   "why": "census learn --free, 2026-12-25: 26 rounds. census learn --free, 2026-12-25: 26 rounds. census learn --free, 2026-12-26: 26 rounds. census learn --free, 2026-12-26: 26 rounds. census learn --free, 2026-12-26: 26 rounds. census learn --free, 2026-12-26: 26 rounds. census learn --level, 2026-12-26: 165 rounds. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on TankSuperiority0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 45 rounds."
   },
   "XP3_Alborz_TeamDeathMatch0": {
    "remove": {
@@ -8272,7 +8363,7 @@
      [106.5, 608.78, -9.0, 108.5, 608.76, -8.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 4 rounds. census learn --level, 2026-12-26: 165 rounds. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on TankSuperiority0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 4 rounds. census learn --level, 2026-12-26: 165 rounds. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on TankSuperiority0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 45 rounds.",
    "add": {
     "oneWay": [
      [37.5, 585.76, -32.0, 45.0, 586.27, -24.0],
@@ -8295,7 +8386,8 @@
      [78.0, 586.73, -48.0, 82.5, 586.05, -46.5],
      [138.0, 594.92, -51.0, 142.0, 593.63, -47.5],
      [135.5, 590.39, -39.0, 129.5, 590.34, -37.0],
-     [117.0, 594.68, -7.0, 120.0, 593.9, -11.0]
+     [117.0, 594.68, -7.0, 120.0, 593.9, -11.0],
+     [82.0, 595.38, -9.0, 84.0, 592.56, -15.0]
     ]
    }
   },
@@ -8680,7 +8772,7 @@
      [-2.5, 214.94, 146.5, -4.0, 214.94, 141.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 4 rounds. census learn --level, 2026-12-26: 378 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on SquadDeathMatch0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 4 rounds. census learn --level, 2026-12-26: 378 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on SquadDeathMatch0, 3 times. census learn --level, 2026-12-30: 36 rounds.",
    "add": {
     "blockedEdges": [
      [10.0, 215, 59.5, 17.5, 215, 60.0],
@@ -8710,7 +8802,8 @@
      [-17.0, 223.1, 558.5, -16.5, 222.47, 565.0],
      [27.0, 220.72, 538.0, 30.0, 221.06, 534.0],
      [25.0, 216.47, 74.5, 25.0, 215, 70.5],
-     [-32.5, 214.94, 95.0, -28.0, 214.88, 95.5]
+     [-32.5, 214.94, 95.0, -28.0, 214.88, 95.5],
+     [-13.0, 220.69, 577.0, -13.0, 220.8, 581.5]
     ]
    }
   },
@@ -8748,7 +8841,8 @@
      [25.0, 216.47, 74.5, 25.0, 215, 70.5],
      [-7.5, 223.11, 568.0, -9.0, 220.69, 572.0],
      [-12.5, 626.48, -240.0, -8.0, 626.63, -235.5],
-     [-32.5, 214.94, 95.0, -28.0, 214.88, 95.5]
+     [-32.5, 214.94, 95.0, -28.0, 214.88, 95.5],
+     [-13.0, 220.69, 577.0, -13.0, 220.8, 581.5]
     ],
     "blockedEdges": [
      [18.0, 669.04, -502.0, 16.0, 669.04, -511.0],
@@ -8765,7 +8859,8 @@
      [-17.0, 223.1, 558.5, -16.5, 222.47, 565.0],
      [10.0, 215, 59.5, 14.5, 215, 64.0],
      [30.0, 215, 70.5, 35.0, 214.94, 68.5],
-     [-75.5, 222.19, 101.5, -68.5, 218.16, 99.0]
+     [-75.5, 222.19, 101.5, -68.5, 218.16, 99.0],
+     [-31.0, 216.75, 411.0, -32.5, 218.78, 415.5]
     ],
     "blockedTraces": [
      [-7.5, 223.11, 568.0, -9.5, 220.69, 575.0]
@@ -8811,7 +8906,7 @@
      [36.5, 626.51, -215.5, 42.0, 626.51, -211.0]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 378 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times."
+   "why": "census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 378 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. census learn --level, 2026-12-30: 36 rounds."
   },
   "MP_013_SquadDeathMatch0": {
    "remove": {
@@ -8905,12 +9000,13 @@
      [21.5, 225.72, 561.5, 17.5, 225.95, 560.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 2 rounds. census learn --free, 2026-12-25: 2 rounds. census learn --free, 2026-12-26: 2 rounds. census learn --level, 2026-12-26: 378 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 2 rounds. census learn --free, 2026-12-25: 2 rounds. census learn --free, 2026-12-26: 2 rounds. census learn --level, 2026-12-26: 378 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 36 rounds.",
    "add": {
     "blockedEdges": [
      [26.5, 214.6, 469.5, 31.5, 216.19, 487.0],
      [-5.0, 220.72, 555.5, -4.5, 220.72, 568.5],
-     [-17.0, 223.1, 558.5, -16.5, 222.47, 565.0]
+     [-17.0, 223.1, 558.5, -16.5, 222.47, 565.0],
+     [-31.0, 216.75, 411.0, -32.5, 218.78, 415.5]
     ],
     "oneWay": [
      [-17.0, 223.1, 558.5, -21.0, 221.22, 558.5],
@@ -8918,7 +9014,9 @@
      [-17.0, 223.1, 558.5, -16.5, 222.47, 565.0],
      [-11.5, 219.22, 500.5, -17.0, 219.13, 506.0],
      [27.0, 220.72, 538.0, 30.0, 221.06, 534.0],
-     [-19.0, 220.69, 580.0, -15.5, 220.69, 580.0]
+     [-19.0, 220.69, 580.0, -15.5, 220.69, 580.0],
+     [47.0, 218.32, 482.0, 43.5, 217.16, 479.0],
+     [-13.0, 220.69, 577.0, -13.0, 220.8, 581.5]
     ]
    }
   },
@@ -8941,7 +9039,7 @@
      [356.0, 101.2, -117.0, 361.5, 101.37, -116.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 7 rounds. census learn --free, 2026-12-26: 7 rounds. census learn --level, 2026-12-26: 224 rounds. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestAssaultLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestAssaultLarge0, 3 times. Walking test on RushLarge0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 7 rounds. census learn --free, 2026-12-26: 7 rounds. census learn --level, 2026-12-26: 224 rounds. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestAssaultLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestAssaultLarge0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 21 rounds.",
    "add": {
     "blockedEdges": [
      [272.5, 91.35, -135.0, 276.0, 91.35, -140.0],
@@ -8960,7 +9058,8 @@
      [313.5, 91.21, -158.0, 303.0, 91.21, -156.5],
      [305.5, 91.21, -150.0, 303.0, 91.21, -156.5],
      [113.5, 105.98, -189.0, 112.0, 105.62, -184.0],
-     [355.0, 101.16, -136.5, 360.0, 101.71, -131.0]
+     [355.0, 101.16, -136.5, 360.0, 101.71, -131.0],
+     [292.0, 91.35, -113.0, 294.0, 91.21, -119.5]
     ],
     "blockedTraces": [
      [266.0, 95.64, -109.5, 262.0, 91.21, -110.5]
@@ -8994,7 +9093,7 @@
      [356.0, 101.2, -117.0, 361.5, 101.37, -116.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 8 rounds. census learn --free, 2026-12-25: 8 rounds. census learn --free, 2026-12-26: 8 rounds. census learn --free, 2026-12-26: 8 rounds. census learn --level, 2026-12-26: 224 rounds. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestAssaultLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestAssaultLarge0, 3 times. Walking test on RushLarge0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 8 rounds. census learn --free, 2026-12-25: 8 rounds. census learn --free, 2026-12-26: 8 rounds. census learn --free, 2026-12-26: 8 rounds. census learn --level, 2026-12-26: 224 rounds. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestAssaultLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestAssaultLarge0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 21 rounds.",
    "add": {
     "blockedEdges": [
      [475.5, 98.09, -131.5, 475.5, 99.96, -128.0],
@@ -9029,7 +9128,8 @@
      [464.5, 99.96, -98.5, 468.5, 98.45, -94.0],
      [293.5, 91.35, -107.0, 288.5, 91.35, -106.5],
      [277.0, 91.21, -120.0, 275.0, 91.35, -114.0],
-     [578.5, 95.29, -183.5, 575.0, 93.46, -185.5]
+     [578.5, 95.29, -183.5, 575.0, 93.46, -185.5],
+     [294.0, 91.21, -119.5, 292.0, 91.35, -113.0]
     ]
    }
   },
@@ -9189,7 +9289,8 @@
      [149.5, 99.13, 335.5, 157.0, 99.1, 337.5],
      [347.0, 116.09, 208.5, 348.0, 116.38, 213.5],
      [-17.5, 100.28, -191.0, -12.5, 100.32, -191.5],
-     [315.5, 117.05, 248.0, 315.5, 116.51, 243.0]
+     [315.5, 117.05, 248.0, 315.5, 116.51, 243.0],
+     [124.5, 99.09, 335.0, 124.5, 99.09, 340.0]
     ]
    },
    "remove": {
@@ -9270,7 +9371,7 @@
      [123.0, 99.13, 330.0, 129.0, 99.13, 324.0]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 22 rounds. census learn --free, 2026-12-25: 22 rounds. census learn --free, 2026-12-26: 22 rounds. census learn --free, 2026-12-26: 22 rounds. census learn --free, 2026-12-26: 22 rounds. census learn --free, 2026-12-26: 22 rounds. census learn --level, 2026-12-26: 128 rounds. Walking test on ConquestAssaultLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on RushLarge0, 3 times."
+   "why": "census learn --free, 2026-12-25: 22 rounds. census learn --free, 2026-12-25: 22 rounds. census learn --free, 2026-12-26: 22 rounds. census learn --free, 2026-12-26: 22 rounds. census learn --free, 2026-12-26: 22 rounds. census learn --free, 2026-12-26: 22 rounds. census learn --level, 2026-12-26: 128 rounds. Walking test on ConquestAssaultLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 44 rounds."
   },
   "XP1_004_ConquestAssaultSmall0": {
    "remove": {
@@ -9318,7 +9419,8 @@
      [145.0, 99.23, 309.5, 138.5, 99.1, 311.0],
      [149.5, 99.13, 335.5, 157.0, 99.1, 337.5],
      [347.0, 116.09, 208.5, 348.0, 116.38, 213.5],
-     [315.5, 117.05, 248.0, 315.5, 116.51, 243.0]
+     [315.5, 117.05, 248.0, 315.5, 116.51, 243.0],
+     [124.5, 99.09, 335.0, 124.5, 99.09, 340.0]
     ]
    },
    "remove": {
@@ -9328,7 +9430,7 @@
      [335.0, 116.58, 248.0, 336.5, 116.67, 249.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 6 rounds. census learn --level, 2026-12-26: 128 rounds. Walking test on ConquestAssaultLarge0, 3 times. Walking test on RushLarge0, 3 times."
+   "why": "census learn --free, 2026-12-25: 6 rounds. census learn --level, 2026-12-26: 128 rounds. Walking test on ConquestAssaultLarge0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 44 rounds."
   },
   "XP1_004_RushLarge0": {
    "add": {
@@ -10143,7 +10245,7 @@
      [90.0, 74.51, -52.0, 86.0, 74.51, -50.0]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 24 rounds. census learn --free, 2026-12-26: 24 rounds. census learn --free, 2026-12-26: 24 rounds. census learn --level, 2026-12-26: 136 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on SquadRush0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 24 rounds. census learn --free, 2026-12-26: 24 rounds. census learn --free, 2026-12-26: 24 rounds. census learn --level, 2026-12-26: 136 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on SquadRush0, 3 times. census learn --level, 2026-12-30: 16 rounds.",
    "add": {
     "blockedEdges": [
      [350.0, 70.59, -183.0, 354.0, 70.89, -180.0],
@@ -10159,7 +10261,8 @@
      [125.0, 68.75, 8.5, 127.5, 68.72, 15.0],
      [115.5, 68.64, -80.0, 121.5, 67.47, -76.0],
      [124.5, 62.31, -163.0, 123.0, 63.52, -172.5],
-     [104.0, 69.13, -74.5, 102.0, 69, -69.5]
+     [104.0, 69.13, -74.5, 102.0, 69, -69.5],
+     [340.5, 70.89, -153.5, 345.5, 70.73, -158.5]
     ],
     "oneWay": [
      [104.0, 69.13, -74.5, 102.0, 69, -69.5],
@@ -10167,7 +10270,8 @@
      [175.0, 64.73, -172.0, 172.0, 64, -165.5],
      [-38.5, 74.69, -181.5, -39.0, 73.97, -176.5],
      [390.0, 70.33, -221.0, 384.5, 70.71, -221.0],
-     [147.5, 64, -33.5, 143.5, 64.89, -37.5]
+     [147.5, 64, -33.5, 143.5, 64.89, -37.5],
+     [-14.5, 70.78, 1.0, -13.5, 70.78, 6.0]
     ]
    }
   },
@@ -10185,7 +10289,7 @@
      [130.5, 65.52, -120.5, 131.5, 64.98, -115.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 4 rounds. census learn --free, 2026-12-26: 4 rounds. census learn --free, 2026-12-26: 4 rounds. census learn --level, 2026-12-26: 136 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on SquadRush0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 4 rounds. census learn --free, 2026-12-26: 4 rounds. census learn --free, 2026-12-26: 4 rounds. census learn --level, 2026-12-26: 136 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on SquadRush0, 3 times. census learn --level, 2026-12-30: 16 rounds.",
    "add": {
     "oneWay": [
      [130.5, 65.52, -120.5, 131.5, 64.98, -115.5],
@@ -10200,7 +10304,8 @@
      [175.0, 64.73, -172.0, 172.0, 64, -165.5],
      [-38.5, 74.69, -181.5, -39.0, 73.97, -176.5],
      [390.0, 70.33, -221.0, 384.5, 70.71, -221.0],
-     [147.5, 64, -33.5, 143.5, 64.89, -37.5]
+     [147.5, 64, -33.5, 143.5, 64.89, -37.5],
+     [-14.5, 70.78, 1.0, -13.5, 70.78, 6.0]
     ],
     "blockedEdges": [
      [131.5, 64.22, -179.0, 134.5, 63.7, -173.0],
@@ -10214,7 +10319,8 @@
      [125.0, 68.75, 8.5, 127.5, 68.72, 15.0],
      [115.5, 68.64, -80.0, 121.5, 67.47, -76.0],
      [124.5, 62.31, -163.0, 123.0, 63.52, -172.5],
-     [104.0, 69.13, -74.5, 102.0, 69, -69.5]
+     [104.0, 69.13, -74.5, 102.0, 69, -69.5],
+     [340.5, 70.89, -153.5, 345.5, 70.73, -158.5]
     ]
    }
   },
@@ -10234,7 +10340,8 @@
      [-95.5, 70.09, -72.0, -91.0, 70.3, -77.5],
      [-48.0, 70.53, -87.0, -41.0, 70.38, -84.5],
      [175.0, 64.73, -172.0, 172.0, 64, -165.5],
-     [147.5, 64, -33.5, 143.5, 64.89, -37.5]
+     [147.5, 64, -33.5, 143.5, 64.89, -37.5],
+     [-14.5, 70.78, 1.0, -13.5, 70.78, 6.0]
     ],
     "blockedEdges": [
      [-85.5, 70.91, -48.0, -85.0, 71.88, -54.0],
@@ -10299,7 +10406,7 @@
      [126.5, 65.55, -117.0, 131.5, 64.98, -115.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 136 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadRush0, 3 times."
+   "why": "census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 136 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadRush0, 3 times. census learn --level, 2026-12-30: 16 rounds."
   },
   "XP4_FD_SquadDeathMatch0": {
    "remove": {
@@ -10343,7 +10450,8 @@
      [175.0, 64.73, -172.0, 172.0, 64, -165.5],
      [97.0, 64.2, -86.5, 99.0, 66.38, -84.5],
      [99.0, 66.38, -84.5, 97.0, 64.2, -86.5],
-     [147.5, 64, -33.5, 143.5, 64.89, -37.5]
+     [147.5, 64, -33.5, 143.5, 64.89, -37.5],
+     [-14.5, 70.78, 1.0, -13.5, 70.78, 6.0]
     ],
     "blockedEdges": [
      [131.5, 64.22, -179.0, 134.5, 63.7, -173.0],
@@ -10372,7 +10480,7 @@
      [126.5, 65.55, -117.0, 131.5, 64.98, -115.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 136 rounds. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on SquadRush0, 3 times. Walking test on SquadRush0, 3 times."
+   "why": "census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 136 rounds. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on SquadRush0, 3 times. Walking test on SquadRush0, 3 times. census learn --level, 2026-12-30: 16 rounds."
   },
   "XP4_FD_TeamDeathMatch0": {
    "remove": {
@@ -10588,10 +10696,11 @@
      [69.0, 2.3, -104.0, 67.5, 1.28, -101.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 6 rounds. census learn --free, 2026-12-25: 6 rounds. census learn --level, 2026-12-26: 130 rounds. Walking test on ConquestLarge0, 3 times.",
+   "why": "census learn --free, 2026-12-25: 6 rounds. census learn --free, 2026-12-25: 6 rounds. census learn --level, 2026-12-26: 130 rounds. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 8 rounds.",
    "add": {
     "oneWay": [
-     [90.0, 1.95, -82.0, 96.5, 1.54, -80.5]
+     [90.0, 1.95, -82.0, 96.5, 1.54, -80.5],
+     [76.5, 1.27, -57.0, 73.0, 1.12, -56.5]
     ],
     "blockedEdges": [
      [77.5, 1.28, -6.5, 89.5, 1.28, -6.5]
@@ -11369,7 +11478,7 @@
      [87.5, 101.89, -527.0, 86.0, 101.89, -530.5]
     ]
    },
-   "why": "census learn --free, 2026-12-26: 2 rounds. census learn --level, 2026-12-26: 112 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on SquadDeathMatch0, 3 times.",
+   "why": "census learn --free, 2026-12-26: 2 rounds. census learn --level, 2026-12-26: 112 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestSmall0, 3 times. Walking test on SquadDeathMatch0, 3 times. census learn --level, 2026-12-30: 23 rounds.",
    "add": {
     "blockedEdges": [
      [12.5, 96.66, -474.0, 19.5, 96.66, -476.5],
@@ -11430,7 +11539,8 @@
      [160.0, 98.28, -520.0, 167.0, 97.72, -516.0],
      [-20.5, 96.74, -431.0, -23.5, 97.3, -423.0],
      [19.5, 96.66, -476.5, 13.5, 96.66, -474.5],
-     [19.0, 96.66, -473.0, 13.5, 96.66, -474.5]
+     [19.0, 96.66, -473.0, 13.5, 96.66, -474.5],
+     [67.0, 99.6, -323.0, 57.5, 99.63, -325.0]
     ],
     "blockedTraces": [
      [72.0, 103.12, -388.5, 75.5, 98, -382.5],
@@ -11480,10 +11590,11 @@
     ],
     "blockedEdges": [
      [-481.5, 329.05, 146.0, -487.0, 328.86, 147.5],
-     [-449.0, 328.86, 134.0, -441.5, 328.86, 136.5]
+     [-449.0, 328.86, 134.0, -441.5, 328.86, 136.5],
+     [-576.5, 326.93, 233.5, -572.0, 327.69, 231.5]
     ]
    },
-   "why": "census learn --level, 2026-12-26: 115 rounds. Walking test on RushLarge0, 3 times. Walking test on RushLarge0, 3 times."
+   "why": "census learn --level, 2026-12-26: 115 rounds. Walking test on RushLarge0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 27 rounds."
   },
   "MP_003_TeamDeathMatch0": {
    "add": {
@@ -11583,10 +11694,11 @@
      [84.5, 1.44, -4.5, 89.5, 1.28, -6.5]
     ],
     "oneWay": [
-     [-78.0, 2.66, 22.0, -78.5, 6.77, 16.5]
+     [-78.0, 2.66, 22.0, -78.5, 6.77, 16.5],
+     [76.5, 1.27, -57.0, 73.0, 1.12, -56.5]
     ]
    },
-   "why": "census learn --level, 2026-12-26: 130 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times."
+   "why": "census learn --level, 2026-12-26: 130 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 8 rounds."
   },
   "MP_012_GunMaster0": {
    "add": {
@@ -11652,17 +11764,20 @@
      [-66.5, 221.91, 584.0, -66.0, 221.91, 594.5],
      [35.0, 220.85, 622.0, 39.5, 220.5, 625.0],
      [-19.0, 220.69, 580.0, -15.5, 220.69, 580.0],
-     [-17.0, 223.1, 558.5, -16.5, 222.47, 565.0]
+     [-17.0, 223.1, 558.5, -16.5, 222.47, 565.0],
+     [-31.0, 216.75, 411.0, -32.5, 218.78, 415.5]
     ],
     "oneWay": [
      [-17.0, 223.1, 558.5, -21.0, 221.22, 558.5],
      [40.5, 219.63, 613.5, 42.5, 220.25, 618.0],
      [-17.0, 223.1, 558.5, -16.5, 222.47, 565.0],
      [-11.5, 219.22, 500.5, -17.0, 219.13, 506.0],
-     [27.0, 220.72, 538.0, 30.0, 221.06, 534.0]
+     [27.0, 220.72, 538.0, 30.0, 221.06, 534.0],
+     [47.0, 218.32, 482.0, 43.5, 217.16, 479.0],
+     [-13.0, 220.69, 577.0, -13.0, 220.8, 581.5]
     ]
    },
-   "why": "census learn --level, 2026-12-26: 378 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times."
+   "why": "census learn --level, 2026-12-26: 378 rounds. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. census learn --level, 2026-12-30: 36 rounds."
   },
   "MP_017_GunMaster0": {
    "add": {
@@ -11739,7 +11854,8 @@
      [-151.5, 155.9, -5.0, -152.0, 155.87, 1.0],
      [-125.5, 150.04, -93.5, -121.0, 149.43, -88.0],
      [-238.5, 155.8, 39.0, -225.0, 155.8, 43.0],
-     [-196.5, 160.25, 56.5, -191.5, 164.19, 59.0]
+     [-196.5, 160.25, 56.5, -191.5, 164.19, 59.0],
+     [-189.0, 157.24, 79.0, -184.0, 155.8, 76.0]
     ],
     "blockedTraces": [
      [-117.0, 149.9, -189.5, -116.5, 149.9, -183.0]
@@ -11760,7 +11876,7 @@
      [-202.0, 156.01, -111.0, -196.0, 156, -109.5]
     ]
    },
-   "why": "census learn --level, 2026-12-26: 92 rounds. Walking test on ConquestAssaultLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times."
+   "why": "census learn --level, 2026-12-26: 92 rounds. Walking test on ConquestAssaultLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. census learn --level, 2026-12-30: 7 rounds."
   },
   "XP1_001_TeamDeathMatch0": {
    "add": {
@@ -11769,7 +11885,8 @@
      [-156.0, 155.8, 57.5, -160.5, 155.87, 48.5],
      [-151.5, 155.9, -5.0, -152.0, 155.87, 1.0],
      [-238.5, 155.8, 39.0, -225.0, 155.8, 43.0],
-     [-196.5, 160.25, 56.5, -191.5, 164.19, 59.0]
+     [-196.5, 160.25, 56.5, -191.5, 164.19, 59.0],
+     [-189.0, 157.24, 79.0, -184.0, 155.8, 76.0]
     ],
     "oneWay": [
      [-206.5, 156.09, 71.5, -210.0, 155.83, 64.0],
@@ -11778,7 +11895,7 @@
      [-234.0, 155.89, 10.5, -239.0, 155.83, 7.0]
     ]
    },
-   "why": "census learn --level, 2026-12-26: 92 rounds. Walking test on ConquestAssaultLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on SquadDeathMatch0, 3 times."
+   "why": "census learn --level, 2026-12-26: 92 rounds. Walking test on ConquestAssaultLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on SquadDeathMatch0, 3 times. census learn --level, 2026-12-30: 7 rounds."
   },
   "XP1_002_SquadDeathMatch0": {
    "add": {
@@ -11792,7 +11909,8 @@
      [-52.5, 40.74, 46.5, -45.0, 42.74, 42.5],
      [-133.5, 44.6, -12.0, -130.5, 46.48, -10.0],
      [-45.0, 42.74, 42.5, -42.5, 42.73, 47.5],
-     [-151.0, 40.75, 12.5, -153.0, 40.49, 18.5]
+     [-151.0, 40.75, 12.5, -153.0, 40.49, 18.5],
+     [-181.5, 35.61, -21.0, -177.5, 37.31, -22.0]
     ],
     "oneWay": [
      [-45.0, 42.74, 42.5, -40.0, 40.92, 41.5],
@@ -11809,7 +11927,7 @@
      [-79.0, 40.94, 41.5, -80.0, 41, 36.0]
     ]
    },
-   "why": "census learn --level, 2026-12-26: 108 rounds. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestAssaultSmall0, 3 times."
+   "why": "census learn --level, 2026-12-26: 108 rounds. Walking test on ConquestLarge0, 3 times. Walking test on SquadDeathMatch0, 3 times. Walking test on RushLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestAssaultSmall0, 3 times. census learn --level, 2026-12-30: 26 rounds."
   },
   "XP1_003_SquadDeathMatch0": {
    "add": {
@@ -12138,7 +12256,8 @@
      [214.5, 110.94, -50.0, 214.5, 110.94, -45.0],
      [190.5, 104.03, -87.5, 194.0, 105.24, -80.0],
      [167.0, 116.97, -25.0, 164.5, 117.35, -26.0],
-     [164.0, 111.36, -105.0, 170.5, 111.36, -114.0]
+     [164.0, 111.36, -105.0, 170.5, 111.36, -114.0],
+     [164.5, 117.35, -26.0, 166.0, 117.33, -23.5]
     ],
     "oneWay": [
      [54.0, 105.61, -68.0, 50.0, 103.97, -72.0],
@@ -12146,7 +12265,7 @@
      [255.0, 110.45, 27.5, 248.0, 111.15, 30.5]
     ]
    },
-   "why": "census learn --level, 2026-12-26: 230 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on ConquestLarge0, 3 times."
+   "why": "census learn --level, 2026-12-26: 230 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 27 rounds."
   },
   "XP5_002_GunMaster0": {
    "add": {
@@ -12207,13 +12326,14 @@
     "oneWay": [
      [-293.5, 155, -864.5, -296.0, 155, -872.5],
      [-178.0, 151.25, -820.5, -183.0, 151.22, -820.0],
-     [-360.0, 155.03, -883.5, -369.0, 155.03, -884.0]
+     [-360.0, 155.03, -883.5, -369.0, 155.03, -884.0],
+     [-303.0, 155, -849.0, -308.0, 155, -854.5]
     ],
     "blockedEdges": [
      [-296.0, 155, -872.5, -293.5, 155, -864.5]
     ]
    },
-   "why": "census learn --level, 2026-12-26: 263 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times."
+   "why": "census learn --level, 2026-12-26: 263 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 32 rounds."
   },
   "XP5_003_TeamDeathMatch0": {
    "add": {

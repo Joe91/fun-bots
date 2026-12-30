@@ -16,6 +16,7 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
   the ground between the objectives
 * Bots spread out: each walks its own lane, avoids the way a teammate just took, and attacks also come from the flank
 * Far fewer bots get stuck. Bots walked the meshes of all 29 maps, and the places where they failed were removed
+* Bots walk up narrow stairs instead of running past or falling off them
 * Bots break glass, doors and railings in their way, with the knife first, and block each other less
 * Bots pull the sight back onto the target against recoil and spread
 

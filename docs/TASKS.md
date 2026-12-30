@@ -39,15 +39,19 @@ Next, in this order:
    - [x] All other maps
    - [x] MP_Subway Rush, MCOM 7: in through a boarded window (`census/walked/MP_Subway.json`). The boards only break in a running
      round, not before it starts
-   - [ ] Boards over windows (`woodenboard`, part of the level, material 0x100310d) found by the tools as ways in
    - [ ] Ways that work in one direction only are dropped in both when they lead past an obstacle (`tour.walked_ways`): most of
      the 48 of 2 million valid ones that got lost
    - [ ] Stairs of XP1_001 Squad Deathmatch at (-194, 162, 60): bots get stuck, the floor above is left out
    - [ ] Squad Rush: attackers get stuck at the way out of their base on XP5_004 (-946, 141, -828) and MP_001
    - [x] `census lint` finds MCOMs the ways end too far from (`mcom-far`). Two stood in rooms with a glass front: XP1_001 Rush
      MCOM 2 (attackers alone: armed after 47 s, was 229 s) and XP1_002 Rush MCOM 6 (they got in there before as well)
-   - [ ] The way into closed rooms found by the tools (so far `spot.py`, `wallmat.py`, only on this computer, and lines by hand in
-     `census/walked`)
+   - [x] Ways into closed rooms behind glass or boards found by rays on all maps, kept where bots walked them in and out: 15 on
+     MP_001, MP_011, MP_012, XP1_001, XP2_Office and XP5_004. In rounds they are rarely used so far
+   - [ ] The scripts for it (`closedrooms`, `fronts`, `entries`, `waystour`) are only on this computer: as a command of the census
+   - [x] Narrow stairs: bots ran beside them or fell off the side. The way begins at their foot, they walk up: 49 instead of 75
+     failures in 2,020 walks on seven maps, XP1_003 Squad Rush 2 instead of 14
+   - [x] No connections into places bots don't get out of (XP5_001 Rush, a hall with 41 points)
+   - [ ] About 500 stairs and ramps left out or one way only because bots got stuck there before that: walk them again
    - [ ] Lines: straight across the map at equal distances, for ground, ways and breakable things the mesh misses (walking its
      connections never meets them). First rays, then bots only where the rays found something
    - [ ] Crowds: groups of 4 to 8 that meet on stairs, in doors and on narrow ways

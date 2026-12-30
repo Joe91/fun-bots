@@ -220,6 +220,20 @@ class CensusTest(unittest.TestCase):
         self.assertEqual([(area["name"], area["radius"]) for area in hub._census_areas()], [("a", 45.0)])
 
 
+def _stairs_area() -> dict:
+    """Level ground, 10 x 10 m (0.5 m cells). Stairs 1.5 m wide (columns 9 to 11) up from row 8 to a landing 2.7 m above the
+    ground, from row 15 on; beside them the ground goes on."""
+    rows = []
+    for row in range(21):
+        cells = []
+        for column in range(21):
+            height = 0.35 * min(8, row - 7) if 9 <= column <= 11 and row >= 8 else 0.0
+            cells.append([height, 1.0, 0, -1])
+        rows.append(cells)
+    return {"name": "a", "kind": "capturepoint", "center": [5.0, 0.0, 5.0], "radius": 30.0, "x0": 0.0,
+            "z0": 0.0, "step": 0.5, "columns": 21, "rows": 21, "layers": 1, "cells": rows}
+
+
 def _rooms_area(door: bool) -> dict:
     """Two flat 10 x 10 m rooms side by side (0.5 m cells), a wall between them at column 20, with a door or not."""
     rows = []
@@ -269,6 +283,23 @@ class NavzonesTest(unittest.TestCase):
                 if (p[0] - 10.0) * (q[0] - 10.0) < 0:
                     t = (10.0 - p[0]) / (q[0] - p[0])
                     self.assertTrue(4.0 <= p[2] + t * (q[2] - p[2]) <= 6.0)
+
+    def test_way_onto_stairs_begins_at_their_foot(self):
+        from funbots_debug.census import navzones
+        grid = navzones._Area(_stairs_area())
+        clearance = navzones._clearance(grid)
+
+        def key(row, column):
+            return next(other for other in grid.surfaces if other[:2] == (row, column))
+
+        # From the side onto the first step: first to the foot of the stairs, level and in line with them.
+        way = [key(8, 17), key(8, 10), key(15, 10)]
+        found = navzones._onto_stairs(grid, clearance, way)
+        self.assertEqual(found, [way[0], key(6, 10), *way[1:]])
+        self.assertEqual(navzones._onto_stairs(grid, clearance, way[::-1]), found[::-1])
+        # Coming about straight, or past them over level ground: as it is.
+        for way in ([key(2, 10), key(8, 10), key(15, 10)], [key(8, 17), key(6, 10), key(3, 4)]):
+            self.assertEqual(navzones._onto_stairs(grid, clearance, way), way)
 
     def test_corner_in_the_middle_of_a_door(self):
         # A 2.5 m door (rows 8-12): the simplified way leads past the end of the wall (row 11), its corner is moved to
