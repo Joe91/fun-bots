@@ -279,7 +279,7 @@ end
 ---@param p_SimulationDeltaTime number
 function FunBotServer:OnEngineUpdate(p_DeltaTime, p_SimulationDeltaTime)
 	if Registry.COMMON.GC_IN_STEPS then
-		m_GarbageCollector:Update()
+		m_GarbageCollector:Update(p_DeltaTime)
 	end
 	g_NavRoutes:OnEngineUpdate()
 	m_GameDirector:OnEngineUpdate(p_DeltaTime)

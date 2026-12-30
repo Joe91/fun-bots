@@ -54,6 +54,8 @@ history of this file (until 2026-12-30).
       now and then the first look whether a bot gets to an objective (20 to 30 ms, `NavRoutes:Reaches`)
 - [ ] MP_017 Conquest: the server crashes in about one of eight rounds, 84 to 134 s after the start (engine, 0xab404x). None in 12
       rounds without vehicles
+- [ ] Engine crash 0x63c80e on 30 Hz servers, within a minute after the map change (XP3_Alborz Conquest, XP4_FD Scavenger). In dev6 as
+      well. All crashes together: about 1 to 2 of 100 map changes
 - [ ] `mod.db` out of the normal commits (R1): stays in for now, `tools/build_mod_db.py` is ready. 100 MB is the limit of GitHub
 
 To make a mesh better with new rounds: play and record, `census learn --level <Level> recordings.. --write`, `census shared <Level>
@@ -86,6 +88,7 @@ To make a mesh better with new rounds: play and record, `census learn --level <L
 - [x] Debug-bridge with its own permission and a secret
 - [x] User interface: small fonts, 5 MB instead of 27 MB
 - [x] Long searches for ways cut (routes over 200 m, fields in the background)
-- [x] Garbage collector in small steps, meshes and fields with half the memory
+- [x] Garbage collector in small steps, meshes and fields with half the memory. Tested with 30, 60 and 120 Hz: doesn't crash more
+      often than dev6 (1 of 135 map changes, dev6 2 of 134)
 - [x] XP5_004 Squad Rush: the way from the spawn of the attackers to the MCOMs was missing in the mesh
 - [x] Bots search their ways in a queue, a few ms per frame, and walk on meanwhile (`NavRoutes:Search`)

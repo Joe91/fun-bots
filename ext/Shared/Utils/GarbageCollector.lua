@@ -11,10 +11,14 @@ local GROWTH = 3 * 1024
 -- One step: 2^STEP_SIZE bytes, each counts STEP_FACTOR percent (both as in collectgarbage("incremental")).
 local STEP_SIZE = 11
 local STEP_FACTOR = 100
--- Milliseconds of steps per frame, and one more for each GROWTH the memory grew during the run. The vectors of the
--- game are cleaned up one by one: a fixed number of steps didn't keep up with them.
+-- Milliseconds of steps per frame with 60 Hz, and one more for each GROWTH the memory grew during the run. The vectors of
+-- the game are cleaned up one by one: a fixed number of steps didn't keep up with them.
 local FRAME_TIME = 1.0
 local FRAME_TIME_MAX = 5.0
+-- More in longer frames, less in shorter ones: with 30 Hz there are half as many of them, a run took twice as long and the
+-- memory grew three times as much. At most for a frame of 30 Hz.
+local FRAME = 1.0 / 60.0
+local FRAME_MAX = 1.0 / 30.0
 
 function GarbageCollector:__init()
 	self._Ready = false
@@ -32,7 +36,8 @@ function GarbageCollector:CollectAll()
 end
 
 ---Once per frame.
-function GarbageCollector:Update()
+---@param p_DeltaTime number seconds of the frame
+function GarbageCollector:Update(p_DeltaTime)
 	local s_Memory = collectgarbage('count')
 	if not self._Ready then
 		-- From now on only the steps here.
@@ -49,7 +54,7 @@ function GarbageCollector:Update()
 	end
 
 	local s_Time = math.min(FRAME_TIME_MAX, FRAME_TIME * (1 + math.max(0, (s_Memory - self._Start) // GROWTH)))
-	local s_End = SharedUtils:GetTimeNS() + s_Time * 1000000
+	local s_End = SharedUtils:GetTimeNS() + s_Time * math.min(p_DeltaTime, FRAME_MAX) / FRAME * 1000000
 	repeat
 		-- 0: one step of STEP_SIZE, true at the end of the run.
 		if collectgarbage('step', 0) then
