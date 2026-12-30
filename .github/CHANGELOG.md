@@ -18,12 +18,15 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * Far fewer bots get stuck. Bots walked the meshes of all 29 maps, and the places where they failed were removed
 * Bots walk up narrow stairs instead of running past or falling off them
 * Bots break glass, doors and railings in their way, with the knife first, and block each other less
+* Bots run to their objective, they only walk around once they are there
 * Bots pull the sight back onto the target against recoil and spread
 
 **Rush**
 * Attackers guard an armed MCOM until it blows up, and half of the defenders hold the ground of a destroyed one
 * Attackers get through all stages on MP_011 and MP_Subway
 * Attackers come over the open ground on XP3_Desert Squad Rush
+* Attackers no longer wait on their ship on MP_017, they spawn at a teammate ashore
+* Attackers no longer get stuck at a barrier in the third stage of MP_001
 
 **Vehicles**
 * Drivers take the shortest way over the roads, and on many maps also drive freely over open ground
@@ -44,12 +47,18 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
   up to the flag, one gets out and takes it, the driver covers
 * BFLAG (with the BFLAG mod) is supported again
 
+**User interface**
+* Much smaller download for players when they join (5 MB instead of 27 MB)
+
 **Tools**
 * Debug-server: many new `census` commands for meshes and vehicle roads, see its README. The debug-bridge has its own
   permission (`DebugBridge`)
 * `tools/build_mod_db.py` builds `mod.db` from the map files and meshes
 
 ### Bug fixes
+* Teams stayed too small when bots were spawned by hand on XP1_004 (#389)
+* Drivers and pilots no longer freeze from invalid aim values (#391, thanks to OrfeasZ)
+* F12 also closes the settings window
 * Missing first person weapons: bots use fewer camouflages, the game can't handle more than 16 (#342, thanks to OrfeasZ)
 * A round without players no longer stops at the last ticket
 * No bot spawned with `UseVehicles` off on XP3_Desert Conquest Large
