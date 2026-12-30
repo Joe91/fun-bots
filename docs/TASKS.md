@@ -15,6 +15,8 @@ history of this file (until 2026-12-30).
 - [ ] Play a round or two yourself on an open level (MP_018, XP5_002, XP5_003): so far only bots played there
 - [x] Compared with v3.6.0 the bot update takes 7 to 30 % more time on the server, single frames up to 325 ms on XP5_001 Conquest
       Large. Searches for ways take half the time now (landmarks), the longest frames there 60 instead of 80 ms
+- [x] Pauses of the garbage collector: about one per second in dev6, now it works in small steps, one per frame. Meshes take half
+      the memory. The client needs no change
 - [x] The reporter of the freezes meant MP_001 Rush: a barrier in a doorway that is only there in Rush, and attackers that walked
       through every spawn area
 
@@ -34,7 +36,7 @@ history of this file (until 2026-12-30).
 - [ ] Stairs that weren't walked again: seven layouts didn't load or stopped (`check_overrides.json`)
 - [ ] Single places: XP2_Office glass door (-41, 1, -29) and pane (-36, 6, -28), XP1_001 Squad Deathmatch stairs (-194, 162, 60), Squad
       Rush MP_001, MP_017 Conquest pit at D (-499, 68, 151)
-- [ ] XP5_004 Squad Rush: a wall between the spawn room of the attackers (-946, 141, -828) and the start of path 1 (-940, 141, -827),
+- [ ] XP5_004 Squad Rush, not urgent: a wall between the spawn room of the attackers (-946, 141, -828) and the start of path 1 (-940, 141, -827),
       every bot gets past it by the teleport for stuck ones only (16 of 16)
 - [ ] `census learn` over recorded rounds of the modes other than Conquest Large
 - [ ] Conquest Large on open meshes: XP1_002 and XP3_Shield (two more pairs), XP3_Desert, XP3_Valley, XP3_Alborz (smaller
@@ -50,6 +52,8 @@ history of this file (until 2026-12-30).
 
 ## To do: server
 
+- [ ] What is left of the pauses: one step of the garbage collector can't be split (about 15 ms every few seconds on the big maps),
+      long searches for ways on XP5_001, `GameDirector:OnEngineUpdate`
 - [ ] MP_017 Conquest: the server crashes in about one of eight rounds, 84 to 134 s after the start (engine, 0xab404x). None in 12
       rounds without vehicles
 - [ ] `mod.db` out of the normal commits (R1): stays in for now, `tools/build_mod_db.py` is ready. 100 MB is the limit of GitHub
@@ -84,3 +88,4 @@ To make a mesh better with new rounds: play and record, `census learn --level <L
 - [x] Debug-bridge with its own permission and a secret
 - [x] User interface: small fonts, 5 MB instead of 27 MB
 - [x] Long searches for ways cut (routes over 200 m, fields in the background)
+- [x] Garbage collector in small steps, meshes and fields with half the memory

@@ -68,7 +68,7 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * Bots no longer use vehicles and stationary AA outside of the combat area
 * Team sizes in Squad Deathmatch and other modes with four teams
 * `DisableRCONCommands` also works when it is switched on while the server runs
-* Shorter hitches on the server, and several script errors
+* Far fewer and shorter hitches on the server, less memory for the meshes, and several script errors
 
 ### Updated maps
 * New meshes on all maps, new vehicle roads on many
