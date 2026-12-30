@@ -98,3 +98,6 @@ To make a mesh better with new rounds: play and record, `census learn --level <L
 - [x] Bots search their ways in a queue, a few ms per frame, and walk on meanwhile (`NavRoutes:Search`)
 - [x] Engineer weapons for other classes: a bot that was an engineer for a tank kept them (since dev5, up to one of five bots on
       XP5_002 Conquest)
+- [x] All 192 layouts played for 4 minutes (12-30): no script errors, 16 can't be loaded (the game has no such mode there). Found on the way:
+      bots tried a step they can't get up for minutes (since dev6) and stood at a path of one waypoint (XP5_002). On the 25 worst
+      layouts 52 bots stood for more than 45 s before, none now

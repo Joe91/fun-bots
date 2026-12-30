@@ -1356,9 +1356,15 @@ function Bot:UpdateNormalMovement(p_DeltaTime)
 			return -- DON'T DO ANYTHING ELSE.
 		end
 
-		if s_Point.SpeedMode ~= BotMoveSpeeds.NoMovement then -- Movement.
+		-- A path of a single waypoint is no place to wait: there is no next one, the bots stood there for good (XP5_002 TDM).
+		local s_SpeedMode = s_Point.SpeedMode
+		if s_SpeedMode == BotMoveSpeeds.NoMovement and #m_NodeCollection:Get(nil, self._PathIndex) <= 1 then
+			s_SpeedMode = BotMoveSpeeds.Normal
+		end
+
+		if s_SpeedMode ~= BotMoveSpeeds.NoMovement then -- Movement.
 			self._WayWaitTimer = 0.0
-			self.m_ActiveSpeedValue = s_Point.SpeedMode -- Speed.
+			self.m_ActiveSpeedValue = s_SpeedMode -- Speed.
 
 			self:_ApplyReactionAction(p_DeltaTime)
 

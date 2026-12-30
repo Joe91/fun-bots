@@ -57,6 +57,7 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * `tools/build_mod_db.py` builds `mod.db` from the map files and meshes
 
 ### Bug fixes
+* Bots no longer stand around in one place on XP5_002 Team Deathmatch and Gun Master
 * Bots of other classes no longer carry the weapons and gadgets of an engineer
 * Teams stayed too small when bots were spawned by hand on XP1_004 (#389)
 * Drivers and pilots no longer freeze from invalid aim values (#391, thanks to OrfeasZ)
