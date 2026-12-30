@@ -5,7 +5,7 @@ history of this file (until 2026-12-30).
 
 ## Where we are (2026-12-30)
 
-- `v3.7.0-dev6` is out, tidying up for the release of 3.7.0. Nothing is half done in the code.
+- `v3.7.0-dev7` is out, tidying up for the release of 3.7.0. Nothing is half done in the code.
 - All 29 maps have one mesh for all their modes (`navzones/shared`), built by the tools alone.
 - Report on dev5, "bots freeze all the time in Rush": not reproduced with 64 bots on 12 Rush maps, nor with a real client. Found on the
   way: attackers waited on their ship (MP_017), too small teams (#389), long searches for ways on the big maps.
@@ -25,6 +25,8 @@ history of this file (until 2026-12-30).
 - [ ] Five connections on XP3_Alborz, XP3_Shield and XP5_003 are blocked in the game and still in the meshes
 - [ ] Crowds: groups of 4 to 8 that meet on stairs, in doors and on narrow ways. XP5_004 Rush MCOM 4 (-918, 150, -906), MP_013 Squad
       Rush second stage (14, 618, -132) and (19, 219, 85)
+- [ ] MP_001 Rush, not urgent: with a real client among the attackers the first stage held in 5 of 5 rounds (dev6 too), with bots only it
+      falls in about 7 of 10. With one bot more for the attackers it fell in 2 of 3. Too few rounds to tell why
 - [ ] Metro Rush: find what the old mesh did better, as a rule for the tools
 - [ ] The other 24 Squad Rush layouts with the open ground between, as XP3_Desert (`census run --arena --arena-fill 100`). XP3_Alborz has
       to learn from rounds first
