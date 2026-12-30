@@ -536,6 +536,9 @@ end
 -- to the spot is the MCOM itself.
 local SIGHT_HEIGHTS = { 0.6, 1.2 }
 local SIGHT_TOLERANCE = 0.8
+-- The floor on the way there: looked for every so many metres, this far below the straight line at most.
+local GROUND_STEP = 0.75
+local GROUND_BELOW = 2.5
 
 ---Whether the way from the point straight to the spot is free (rays at knee and chest height).
 ---@param p_From Vec3
@@ -563,6 +566,29 @@ local function _InSight(p_From, p_To)
 		end
 	end
 	return s_Free, not s_Free and s_Breachable
+end
+
+---Whether there is a floor all the way straight to the spot. A point can see the MCOM through the windows of two houses
+---(XP1_003 Squad Rush: all attackers went up into the wrong one).
+---@param p_From Vec3
+---@param p_To Vec3
+---@return boolean
+local function _HasGround(p_From, p_To)
+	local s_Flags = RayCastFlags.DontCheckCharacter | RayCastFlags.DontCheckRagdoll | RayCastFlags.DontCheckWater
+	---@cast s_Flags RayCastFlags
+	---@type MaterialFlags|integer
+	local s_NoMaterialFlags = 0
+	local s_Count = math.floor(p_From:Distance(p_To) / GROUND_STEP)
+	for l_Index = 1, s_Count - 1 do
+		local s_Share = l_Index / s_Count
+		local s_X, s_Z = p_From.x + (p_To.x - p_From.x) * s_Share, p_From.z + (p_To.z - p_From.z) * s_Share
+		local s_Y = p_From.y + (p_To.y - p_From.y) * s_Share
+		if RaycastManager:CollisionRaycast(Vec3(s_X, s_Y + SIGHT_HEIGHTS[1], s_Z), Vec3(s_X, s_Y - GROUND_BELOW, s_Z), 1,
+				s_NoMaterialFlags, s_Flags)[1] == nil then
+			return false
+		end
+	end
+	return true
 end
 
 ---An objective that is gone for good (a vehicle destroyed or unspawned, "vehicle <id>"): its targets and fields go as
@@ -659,6 +685,9 @@ function NavRoutes:_ActionTarget(p_Objective, p_Action)
 		local s_InSight, s_Breach = true, false
 		if p_Action.Kind == 'mcom' then
 			s_InSight, s_Breach = _InSight(s_Mesh.Points[l_Point].Position, s_From)
+			if (s_InSight or s_Breach) and not _HasGround(s_Mesh.Points[l_Point].Position, s_From) then
+				s_InSight, s_Breach = false, false
+			end
 		end
 		if s_InSight then
 			s_Points[#s_Points + 1] = l_Point
