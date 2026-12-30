@@ -52,8 +52,8 @@ history of this file (until 2026-12-30).
 
 - [ ] What is left of the pauses: one step of the garbage collector can't be split (about 15 ms every few seconds on the big maps),
       now and then the first look whether a bot gets to an objective (20 to 30 ms, `NavRoutes:Reaches`)
-- [ ] MP_017 Conquest: the server crashes in about one of eight rounds, 84 to 134 s after the start (engine, 0xab404x). None in 12
-      rounds without vehicles
+- [ ] MP_017 Conquest: rare crash of the engine (0xab404x), 80 to 134 s after the start. v3.6.0 has it as well: 1 of 58 rounds, dev7
+      none in 57 (12-30). Known issue, nothing the mod does was found to cause it
 - [ ] Engine crash 0x63c80e on 30 Hz servers, within a minute after the map change (XP3_Alborz Conquest, XP4_FD Scavenger). In dev6 as
       well. All crashes together: about 1 to 2 of 100 map changes
 - [ ] `mod.db` out of the normal commits (R1): stays in for now, `tools/build_mod_db.py` is ready. 100 MB is the limit of GitHub
