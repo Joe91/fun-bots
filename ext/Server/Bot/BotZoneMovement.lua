@@ -32,6 +32,8 @@ local ZONE_STAIR_RISE = 0.25     -- staircase with a corner every 0.7 m).
 local ZONE_STAIR_ROOM = 1.0      -- Less room than this beside the way up: the bot walks, running it falls off (XP1_003 MCOM 1).
 local ZONE_STAIR_FALL = 0.8      -- Metres below its way there: it fell off, back to the foot (ZONE_STAIR_BACK away at most).
 local ZONE_STAIR_BACK = 8.0
+local ZONE_STAIR_TRIES = 2        -- Back to the foot of the same stairs this often (within ZONE_STAIR_FORGET seconds), then it is
+local ZONE_STAIR_FORGET = 30.0    -- stuck there: a step it can't get up looks like a fall as well, it tried for minutes.
 local ZONE_STAIR_FOOT = 0.2      -- Above the bot at most: the foot, not the first step.
 local ZONE_REACH_HEIGHT = 1.5    -- Same as Registry.BOT.TARGET_HEIGHT_DISTANCE_WAYPOINT.
 local ZONE_REACH_SUNKEN = 2.2    -- A point of the network up to this far above the bot: the ground there sank since it was
@@ -178,6 +180,7 @@ local ZONE_ENTER_HEIGHT = 3.0    -- the bot goes onto the mesh from.
 ---@field ArmTime number seconds of interacting with the MCOM
 ---@field Entered number time the bot came onto the mesh (or onto another part of it, _ZoneRejoin)
 ---@field FallTime number time of the last fall off a way
+---@field StairFall { Point: integer|nil, Count: integer, Time: number }|nil falls off the stairs to this point
 ---@field Trail integer[]|nil the last points it reached (Bot:_ZoneTrail)
 ---@field EntryJunction NavZoneJunction|nil the junction it came onto the mesh at (from a path)
 ---@field RejoinUntil number|nil time it may take to the point of _ZoneRejoin: not snapped back before
@@ -2005,12 +2008,30 @@ end
 ---@param p_Position Vec3 of the soldier
 ---@return boolean
 function Bot:_ZoneBackToStairs(p_State, p_Position)
+	local s_Now = SharedUtils:GetTime()
+	local s_To = nil
+	for l_Step = p_State.Step, #p_State.Targets do
+		s_To = p_State.Targets[l_Step].Point
+		if s_To ~= nil then
+			break
+		end
+	end
+	local s_Fall = p_State.StairFall
+	if s_Fall == nil or s_Fall.Point ~= s_To or s_Now - s_Fall.Time > ZONE_STAIR_FORGET then
+		s_Fall = { Point = s_To, Count = 0, Time = s_Now }
+		p_State.StairFall = s_Fall
+	end
+	if s_Fall.Count >= ZONE_STAIR_TRIES then
+		return false
+	end
 	for l_Step = p_State.Step - 1, 1, -1 do
 		local s_Target = p_State.Targets[l_Step]
 		if (s_Target.Position.x - p_Position.x) ^ 2 + (s_Target.Position.z - p_Position.z) ^ 2 > ZONE_STAIR_BACK ^ 2 then
 			return false
 		end
 		if s_Target.Position.y - p_Position.y < ZONE_STAIR_FOOT then
+			s_Fall.Count = s_Fall.Count + 1
+			s_Fall.Time = s_Now
 			p_State.Step = l_Step
 			p_State.Progress = math.huge
 			p_State.Stuck = 0.0
