@@ -2,10 +2,11 @@
 
 What is being worked on, in order. Details of the open items: [REVIEW_FINDINGS.md](REVIEW_FINDINGS.md).
 
-## Where we are (2026-12-29)
+## Where we are (2026-12-30)
 
 - All 29 maps have one mesh for all their modes (`navzones/shared`), built by the tools alone, nothing set by hand. `dev` is
-  at `v3.7.0-dev5`.
+  ahead of `v3.7.0-dev5` (no version for it yet): narrow stairs, ways into closed rooms, no ways into traps, Rush MCOMs in
+  rooms, connections learned from 650 rounds, stairs walked again.
 - In dev5: the vehicles (free driving over the mesh, roads driven by bots, places they got stuck at learned from rounds),
   driving in Capture the Flag, and the fix for disappearing weapons (#390).
 - Played against the meshes from before (15 map and mode combinations, one to five rounds of 8 minutes each, sum of the averages):
@@ -51,7 +52,10 @@ Next, in this order:
    - [x] Narrow stairs: bots ran beside them or fell off the side. The way begins at their foot, they walk up: 49 instead of 75
      failures in 2,020 walks on seven maps, XP1_003 Squad Rush 2 instead of 14
    - [x] No connections into places bots don't get out of (XP5_001 Rush, a hall with 41 points)
-   - [ ] About 500 stairs and ramps left out or one way only because bots got stuck there before that: walk them again
+   - [x] Stairs and ramps left out or one way only because bots got stuck there before that, walked again: of 260, 171 work both
+     ways and 42 one way, back in the meshes. Six maps, one round each: stuck 40 against 39 times per 10 minutes, no gain shown
+   - [ ] The rest of them: seven layouts didn't load or stopped, their entries stay blocked (`check_overrides.json`)
+   - [ ] Squad Rush on XP3_Alborz and XP3_Desert: attackers never closer than 30 m to the MCOM (one round each)
    - [ ] Lines: straight across the map at equal distances, for ground, ways and breakable things the mesh misses (walking its
      connections never meets them). First rays, then bots only where the rays found something
    - [ ] Crowds: groups of 4 to 8 that meet on stairs, in doors and on narrow ways
