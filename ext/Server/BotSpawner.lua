@@ -1242,6 +1242,16 @@ end
 -- spawn was taken for a dead end by mistake.
 local DEAD_END_WAIT_TIME = 180.0
 
+---A bot that can't spawn now tries again after its respawn delay (Bot:_UpdateRespawn). One that never spawned doesn't
+---respawn yet: it counted as inactive and the next spawn-set took it instead of a new bot. Spawned by hand, 13 of 31 bots
+---came (XP1_004 conquest assault).
+---@param p_Bot Bot
+function BotSpawner:_WaitForSpawn(p_Bot)
+	if p_Bot:GetSpawnMode() == BotSpawnModes.NoRespawn then
+		p_Bot:SetVarsWay(nil, true, 0, 0, false)
+	end
+end
+
 ---@param p_Bot Bot
 --TODO: handle spawn-logic here as well (unify it?)
 ---@param p_Near Vec3|nil the capture point (or HQ) closest to this position (the vehicle the bot spawns for)
@@ -1264,6 +1274,7 @@ function BotSpawner:_ConquestSpawn(p_Bot, p_Near)
 		-- No error: the attackers of conquest assault without a flag have no spawn at all (no HQ), every bot tried again
 		-- every few seconds (70 log lines a minute, XP1_001).
 		m_Logger:Write("No valid spawn point found for team " .. tostring(p_Bot.m_Player.teamId))
+		self:_WaitForSpawn(p_Bot)
 		return
 	end
 
@@ -1277,6 +1288,7 @@ function BotSpawner:_ConquestSpawn(p_Bot, p_Near)
 		if not self:_SeatLeft(p_Bot) and (p_Bot._DeadEndSince == nil or s_Now - p_Bot._DeadEndSince < DEAD_END_WAIT_TIME)
 			and g_GameDirector:IsDeadEndSpawn(s_Position, p_Bot.m_Player.teamId, p_Bot.m_Player.squadId) then
 			p_Bot._DeadEndSince = p_Bot._DeadEndSince or s_Now
+			self:_WaitForSpawn(p_Bot)
 			return
 		end
 	end
