@@ -930,6 +930,7 @@ end
 
 ---The fields being built (_Rebuild), one piece per frame.
 function NavRoutes:OnEngineUpdate()
+	m_NavZones:OnEngineUpdate()
 	-- Another mesh or none (the level changes): the fields start anew (_Ensure).
 	if self._Version ~= m_NavZones:GetVersion() then
 		self._Builds = {}
@@ -1088,9 +1089,12 @@ end
 ---connections cost more, removed ones don't lead on). Kept per point until connections are removed.
 ---@param p_Point integer
 ---@param p_Reach number only the ones up to this far (metres), farther ones may be missing
+---@param p_Target? NavTarget only the ones on a way to it no longer than p_Reach in all: not the ones behind the bot
+---@param p_Left? table<integer, number> point -> metres from there to p_Target (_Field)
 ---@return table<integer, number> node -> metres
-function NavRoutes:_JunctionCosts(p_Point, p_Reach)
+function NavRoutes:_JunctionCosts(p_Point, p_Reach, p_Target, p_Left)
 	local s_Topology = m_NavZones:GetTopology()
+	local s_Kind = p_Target or 'all'
 	if self._JunctionCostTopology ~= s_Topology or self._JunctionCostCount >= JUNCTION_COST_CACHE then
 		self._JunctionCostCache = {}
 		self._JunctionCostExact = {}
@@ -1098,8 +1102,16 @@ function NavRoutes:_JunctionCosts(p_Point, p_Reach)
 		self._JunctionCostCount = 0
 		self._JunctionCostTopology = s_Topology
 	end
-	local s_Known = self._JunctionCostCache[p_Point]
-	if s_Known ~= nil and self._JunctionCostReach[p_Point] >= p_Reach then
+	if self._JunctionCostCache[s_Kind] == nil then
+		self._JunctionCostCache[s_Kind] = {}
+		self._JunctionCostExact[s_Kind] = {}
+		self._JunctionCostReach[s_Kind] = {}
+	end
+	local s_Cache = self._JunctionCostCache[s_Kind]
+	local s_Exact = self._JunctionCostExact[s_Kind]
+	local s_Reaches = self._JunctionCostReach[s_Kind]
+	local s_Known = s_Cache[p_Point]
+	if s_Known ~= nil and s_Reaches[p_Point] >= p_Reach then
 		return s_Known
 	end
 	local s_Mesh = m_NavZones:GetMesh()
@@ -1110,8 +1122,8 @@ function NavRoutes:_JunctionCosts(p_Point, p_Reach)
 	local s_Beside = s_Mesh.Neighbours[p_Point]
 	for l_Index = 1, #s_Beside do
 		local l_Edge = s_Beside[l_Index]
-		local s_Costs = self._JunctionCostExact[l_Edge.To]
-		if s_Costs ~= nil and self._JunctionCostReach[l_Edge.To] >= p_Reach and l_Edge.Cost <= JUNCTION_COST_BESIDE and l_Edge.Penalty == 0.0
+		local s_Costs = s_Exact[l_Edge.To]
+		if s_Costs ~= nil and s_Reaches[l_Edge.To] >= p_Reach and l_Edge.Cost <= JUNCTION_COST_BESIDE and l_Edge.Penalty == 0.0
 			and not l_Edge.Removed and not l_Edge.Against and not l_Edge.OneWay then
 			for l_Node, l_Cost in pairs(s_Costs) do
 				s_Result[l_Node] = l_Cost + l_Edge.Cost
@@ -1120,8 +1132,8 @@ function NavRoutes:_JunctionCosts(p_Point, p_Reach)
 			for l_Own = 1, #s_Nodes do
 				s_Result[s_Nodes[l_Own]] = 0.0
 			end
-			self._JunctionCostCache[p_Point] = s_Result
-			self._JunctionCostReach[p_Point] = p_Reach
+			s_Cache[p_Point] = s_Result
+			s_Reaches[p_Point] = p_Reach
 			self._JunctionCostCount = self._JunctionCostCount + 1
 			return s_Result
 		end
@@ -1134,7 +1146,8 @@ function NavRoutes:_JunctionCosts(p_Point, p_Reach)
 		if s_Distance > p_Reach then
 			break
 		end
-		if s_Distance <= s_Cost[s_Current] then
+		if s_Distance <= s_Cost[s_Current]
+			and (p_Left == nil or s_Distance + (p_Left[s_Current] or math.huge) <= p_Reach) then
 			local s_Nodes = self._JunctionNodes[s_Current]
 			if s_Nodes ~= nil then
 				for l_Index = 1, #s_Nodes do
@@ -1152,9 +1165,9 @@ function NavRoutes:_JunctionCosts(p_Point, p_Reach)
 			end
 		end
 	end
-	self._JunctionCostCache[p_Point] = s_Result
-	self._JunctionCostExact[p_Point] = s_Result
-	self._JunctionCostReach[p_Point] = p_Reach
+	s_Cache[p_Point] = s_Result
+	s_Exact[p_Point] = s_Result
+	s_Reaches[p_Point] = p_Reach
 	self._JunctionCostCount = self._JunctionCostCount + 1
 	return s_Result
 end
@@ -1199,12 +1212,13 @@ end
 ---@param p_Team TeamId|integer|nil
 ---@param p_Avoid integer|nil as Next
 ---@param p_Used table<NavZoneJunction, boolean>|nil as Next
+---@param p_Target? NavTarget only junctions towards it, p_Reach is the whole way then (_JunctionCosts)
 ---@return NavZoneJunction|nil, number cost of the whole way
-function NavRoutes:_BestExit(p_Point, p_Field, p_Reach, p_Seed, p_Team, p_Avoid, p_Used)
+function NavRoutes:_BestExit(p_Point, p_Field, p_Reach, p_Seed, p_Team, p_Avoid, p_Used, p_Target)
 	local s_Crowd = p_Team ~= nil and self:_Crowd(p_Team) or {}
 	local s_Exit = nil
 	local s_ExitCost = math.huge
-	for l_Node, l_Cost in pairs(self:_JunctionCosts(p_Point, p_Reach)) do
+	for l_Node, l_Cost in pairs(self:_JunctionCosts(p_Point, p_Reach, p_Target, p_Target ~= nil and p_Field.Mesh or nil)) do
 		local s_Entry = self._Nodes[l_Node]
 		local s_Path = s_Entry.Waypoint.PathIndex
 		local s_Out = math.huge
@@ -1273,7 +1287,7 @@ function NavRoutes:Next(p_Point, p_Objective, p_Seed, p_Team, p_Avoid, p_Used)
 	-- A junction farther than the whole way (with the spread) is not on a good way. The search over a wide mesh to all of
 	-- them took 50 ms.
 	local s_Reach = math.ceil((s_Field.Mesh[p_Point] * EXIT_REACH_FACTOR + EXIT_REACH_SLACK) / EXIT_REACH_STEP) * EXIT_REACH_STEP
-	local s_Exit, s_ExitCost = self:_BestExit(p_Point, s_Field, s_Reach, p_Seed, p_Team, p_Avoid, p_Used)
+	local s_Exit, s_ExitCost = self:_BestExit(p_Point, s_Field, s_Reach, p_Seed, p_Team, p_Avoid, p_Used, s_Target)
 
 	-- To a vehicle, an MCOM: the point closest to it (not to the bot, that one may be behind a wall).
 	local s_Towards = s_Action ~= nil and (s_Action.Stand or s_Action.Position) or s_Mesh.Points[p_Point].Position

@@ -110,6 +110,7 @@ local GRID_MAX_RINGS = 16
 ---@field PartSize table<integer, integer> part -> its points
 ---@field PathGround table<integer, boolean>|nil the points close to the recorded foot paths (_PathGround)
 ---@field PathGroundVersion integer|nil
+---@field Marks (number|false)[][]|nil the landmarks, metres to each point (_MeasureMarks)
 ---@field Core table<integer, boolean>|nil the points of the largest part that all lead to each other (IsCore)
 ---@field ByWaypoint table<string, NavZoneJunction> waypoint-ID -> junction, set by _LinkJunctions
 ---@field Mesh NavZone the mesh the zone is on
@@ -1755,6 +1756,130 @@ end
 
 -- How much longer than the straight line a way over the mesh is at least taken to be (NavZones:Route of a bot).
 local ROUTE_ESTIMATE = 0.25
+-- The same for a goal far away, more and more from the first to the second distance (metres).
+local ROUTE_ESTIMATE_FAR = 0.35
+local ROUTE_FAR = { 200.0, 600.0 }
+
+-- Landmarks: points at the rim of the mesh, the metres from them to all points are measured once in the background, MARK_PIECE
+-- steps per frame. Their difference between two points is at least the way from one to the other: round a building or a lake
+-- a better estimate than the straight line (_Marks). A way of 900 m took up to 110 ms at once before. Each search uses the
+-- MARKS_USED best ones.
+local MARKS = 8
+local MARKS_USED = 3
+local MARK_PIECE = 300
+
+---Measures the landmarks (in a coroutine).
+---@param p_Mesh NavZone
+local function _MeasureMarks(p_Mesh)
+	local s_Largest = 0
+	local s_Mark = nil
+	for l_Point = 1, #p_Mesh.Points do
+		local s_Size = p_Mesh.PartSize[p_Mesh.Part[l_Point]] or 0
+		if s_Size > s_Largest then
+			s_Largest = s_Size
+			s_Mark = l_Point
+		end
+	end
+	---point -> metres to the closest landmark
+	local s_Closest = {}
+	local s_Marks = {}
+	local s_Steps = 0
+	-- The first search only finds the point farthest away.
+	for l_Mark = 0, s_Mark ~= nil and MARKS or -1 do
+		local s_Cost = { [s_Mark] = 0.0 }
+		local s_Heap = m_Heap.New()
+		m_Heap.Push(s_Heap, 0.0, s_Mark)
+		local s_Next, s_Farthest = s_Mark, 0.0
+		while s_Heap.Size > 0 do
+			s_Steps = s_Steps + 1
+			if s_Steps % MARK_PIECE == 0 then
+				coroutine.yield()
+			end
+			local s_Distance, s_Current = m_Heap.Pop(s_Heap)
+			if s_Distance <= s_Cost[s_Current] then
+				local s_Rim = math.min(s_Closest[s_Current] or math.huge, s_Distance)
+				if l_Mark > 0 then
+					s_Closest[s_Current] = s_Rim
+				end
+				if s_Rim > s_Farthest then
+					s_Next, s_Farthest = s_Current, s_Rim
+				end
+				local s_Neighbours = p_Mesh.Neighbours[s_Current]
+				-- Also the removed connections and against the ones of one way: never more than the way really is.
+				for l_Index = 1, #s_Neighbours do
+					local s_To = s_Neighbours[l_Index].To
+					local s_There = s_Distance + s_Neighbours[l_Index].Cost
+					if s_There < (s_Cost[s_To] or math.huge) then
+						s_Cost[s_To] = s_There
+						m_Heap.Push(s_Heap, s_There, s_To)
+					end
+				end
+			end
+		end
+		if l_Mark > 0 then
+			-- As an array, a quarter of the memory.
+			local s_Metres = {}
+			for l_Point = 1, #p_Mesh.Points do
+				s_Metres[l_Point] = s_Cost[l_Point] or false
+			end
+			s_Marks[l_Mark] = s_Metres
+		end
+		s_Mark = s_Next
+	end
+	p_Mesh.Marks = s_Marks
+end
+
+---What the searches need to know about the mesh of the soldiers: the ground of the paths while the level loads, not when
+---the first bots spawn (80 ms), the landmarks one piece per frame until they are measured.
+function NavZones:OnEngineUpdate()
+	local s_Mesh = self._Mesh
+	if s_Mesh == nil then
+		return
+	end
+	if s_Mesh.PathGroundVersion ~= self._Version then
+		self:_PathGround(s_Mesh)
+	end
+	if s_Mesh.Marks ~= nil then
+		return
+	end
+	if self._MarkMesh ~= s_Mesh then
+		self._MarkMesh = s_Mesh
+		self._MarkRun = coroutine.create(_MeasureMarks)
+	end
+	if coroutine.status(self._MarkRun) == 'suspended' then
+		local s_Ok, s_Error = coroutine.resume(self._MarkRun, s_Mesh)
+		if not s_Ok then
+			m_Logger:Error('landmarks: ' .. tostring(s_Error))
+		end
+	end
+end
+
+---The landmarks that say most about the way between the two points.
+---@param p_Mesh NavZone
+---@param p_From integer
+---@param p_To integer
+---@return (number|false)[][] point -> metres, per landmark
+local function _Marks(p_Mesh, p_From, p_To)
+	local s_Best, s_Values = {}, {}
+	local s_Marks = p_Mesh.Marks or {}
+	for l_Mark = 1, #s_Marks do
+		local s_Cost = s_Marks[l_Mark]
+		if s_Cost[p_From] and s_Cost[p_To] then
+			local s_Value = math.abs(s_Cost[p_From] - s_Cost[p_To])
+			local s_Place = #s_Best + 1
+			while s_Place > 1 and s_Values[s_Place - 1] < s_Value do
+				s_Place = s_Place - 1
+			end
+			if s_Place <= MARKS_USED then
+				table.insert(s_Best, s_Place, s_Cost)
+				table.insert(s_Values, s_Place, s_Value)
+				s_Best[MARKS_USED + 1] = nil
+				s_Values[MARKS_USED + 1] = nil
+			end
+		end
+	end
+	return s_Best
+end
 
 -- Metres beside a recorded foot path that count as its ground (Registry.BOT.NAV_OFF_PATH), and up or down.
 local PATH_GROUND = 15.0
@@ -1826,7 +1951,12 @@ function NavZones:Route(p_Zone, p_From, p_To, p_Seed, p_Danger, p_OtherWays, p_T
 	local s_TrailCost = Registry.BOT.NAV_TRAIL
 	-- With the spread the ways are longer than the straight line by half of it on average: the estimate says so. Without,
 	-- a way of 500 m went over nearly all points of a wide mesh (50 ms).
-	local s_Weight = p_Seed ~= nil and 1.0 + ROUTE_ESTIMATE + Registry.BOT.NAV_ROUTE_SPREAD / 2.0 or 1.0
+	local s_Weight = 1.0
+	if p_Seed ~= nil then
+		local s_Far = math.sqrt((s_Points[p_From].X - s_GoalX) ^ 2 + (s_Points[p_From].Z - s_GoalZ) ^ 2)
+		s_Weight = 1.0 + Registry.BOT.NAV_ROUTE_SPREAD / 2.0 + ROUTE_ESTIMATE
+			+ (ROUTE_ESTIMATE_FAR - ROUTE_ESTIMATE) * math.max(0.0, math.min(1.0, (s_Far - ROUTE_FAR[1]) / (ROUTE_FAR[2] - ROUTE_FAR[1])))
+	end
 	-- Every second bot keeps to the ground of the recorded paths. Not in a deathmatch (p_OtherWays), nor a vehicle.
 	local s_OffPath = Registry.BOT.NAV_OFF_PATH
 	local s_PathGround = nil
@@ -1837,7 +1967,12 @@ function NavZones:Route(p_Zone, p_From, p_To, p_Seed, p_Danger, p_OtherWays, p_T
 	local s_Costs = { [p_From] = 0.0 }
 	local s_Came = {}
 	local s_Closed = {}
-	-- Points by their estimate (the straight way to the goal).
+	-- Kept for this search: the spread per region, the estimate per point.
+	local s_Spreads = {}
+	local s_Rest = {}
+	-- The mesh of a vehicle costs more uphill, there the landmarks don't hold.
+	local s_Marks = _Marks(p_Zone.Mesh, p_From, p_To)
+	-- Points by their estimate (the straight way to the goal, or the one by the landmarks).
 	local s_Heap = m_Heap.New()
 	m_Heap.Push(s_Heap, 0.0, p_From)
 
@@ -1870,7 +2005,13 @@ function NavZones:Route(p_Zone, p_From, p_To, p_Seed, p_Danger, p_OtherWays, p_T
 						s_Step = s_Step * p_OtherWays
 					end
 					if p_Seed ~= nil then
-						s_Step = s_Step * _RegionSpread(p_Seed, s_Point.X, s_Point.Z)
+						local s_Region = s_Point.X // SPREAD_REGION * 4096.0 + s_Point.Z // SPREAD_REGION
+						local s_Factor = s_Spreads[s_Region]
+						if s_Factor == nil then
+							s_Factor = _RegionSpread(p_Seed, s_Point.X, s_Point.Z)
+							s_Spreads[s_Region] = s_Factor
+						end
+						s_Step = s_Step * s_Factor
 						if s_PathGround ~= nil and not s_PathGround[s_To] then
 							s_Step = s_Step * s_OffPath
 						end
@@ -1886,9 +2027,17 @@ function NavZones:Route(p_Zone, p_From, p_To, p_Seed, p_Danger, p_OtherWays, p_T
 					if s_Cost < (s_Costs[s_To] or math.huge) then
 						s_Costs[s_To] = s_Cost
 						s_Came[s_To] = s_Current
-						local s_DeltaX, s_DeltaY, s_DeltaZ = s_Point.X - s_GoalX, s_Point.Y - s_GoalY, s_Point.Z - s_GoalZ
-						m_Heap.Push(s_Heap, s_Cost + s_Weight * math.sqrt(s_DeltaX * s_DeltaX + s_DeltaY * s_DeltaY + s_DeltaZ * s_DeltaZ),
-							s_To)
+						local s_Left = s_Rest[s_To]
+						if s_Left == nil then
+							local s_DeltaX, s_DeltaY, s_DeltaZ = s_Point.X - s_GoalX, s_Point.Y - s_GoalY, s_Point.Z - s_GoalZ
+							s_Left = math.sqrt(s_DeltaX * s_DeltaX + s_DeltaY * s_DeltaY + s_DeltaZ * s_DeltaZ)
+							for l_Mark = 1, #s_Marks do
+								s_Left = math.max(s_Left, math.abs((s_Marks[l_Mark][s_To] or 0.0) - s_Marks[l_Mark][p_To]))
+							end
+							s_Left = s_Weight * s_Left
+							s_Rest[s_To] = s_Left
+						end
+						m_Heap.Push(s_Heap, s_Cost + s_Left, s_To)
 					end
 				end
 			end
