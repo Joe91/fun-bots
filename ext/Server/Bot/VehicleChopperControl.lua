@@ -222,6 +222,7 @@ function VehicleChopperControl:UpdateYawChopperPilot(p_Bot, p_Attacking, p_Delta
 	local s_Transform = s_Vehicle.transform
 	local s_Yaw, s_Current_Pitch, s_Current_Roll = m_Utilities:GetYawPitchRoll(s_Transform)
 
+	p_Bot:CheckTargetAngles()
 	local s_DeltaYaw = s_Yaw - p_Bot._TargetYaw
 	local s_DeltaPitch = s_Current_Pitch - p_Bot._TargetPitch
 
