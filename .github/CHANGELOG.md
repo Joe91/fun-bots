@@ -25,6 +25,7 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 * Attackers guard an armed MCOM until it blows up, and half of the defenders hold the ground of a destroyed one
 * Attackers get through all stages on MP_011 and MP_Subway
 * Attackers come over the open ground on XP3_Desert Squad Rush
+* Attackers walk out of their spawn on XP5_004 Squad Rush
 * Attackers no longer wait on their ship on MP_017, they spawn at a teammate ashore
 * Attackers no longer get stuck at a barrier in the third stage of MP_001
 

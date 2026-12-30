@@ -36,8 +36,6 @@ history of this file (until 2026-12-30).
 - [ ] Stairs that weren't walked again: seven layouts didn't load or stopped (`check_overrides.json`)
 - [ ] Single places: XP2_Office glass door (-41, 1, -29) and pane (-36, 6, -28), XP1_001 Squad Deathmatch stairs (-194, 162, 60), Squad
       Rush MP_001, MP_017 Conquest pit at D (-499, 68, 151)
-- [ ] XP5_004 Squad Rush, not urgent: a wall between the spawn room of the attackers (-946, 141, -828) and the start of path 1 (-940, 141, -827),
-      every bot gets past it by the teleport for stuck ones only (16 of 16)
 - [ ] `census learn` over recorded rounds of the modes other than Conquest Large
 - [ ] Conquest Large on open meshes: XP1_002 and XP3_Shield (two more pairs), XP3_Desert, XP3_Valley, XP3_Alborz (smaller
       `--arena-radius`), XP4_Parl and XP5_004 (need a recorded path first). Conquest Small and Assault
@@ -89,4 +87,5 @@ To make a mesh better with new rounds: play and record, `census learn --level <L
 - [x] User interface: small fonts, 5 MB instead of 27 MB
 - [x] Long searches for ways cut (routes over 200 m, fields in the background)
 - [x] Garbage collector in small steps, meshes and fields with half the memory
+- [x] XP5_004 Squad Rush: the way from the spawn of the attackers to the MCOMs was missing in the mesh
 - [x] Bots search their ways in a queue, a few ms per frame, and walk on meanwhile (`NavRoutes:Search`)
