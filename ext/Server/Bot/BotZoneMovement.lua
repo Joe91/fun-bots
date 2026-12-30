@@ -1481,6 +1481,21 @@ function Bot:UpdateBorder()
 	end
 end
 
+---Whether the bot is in the zone it was sent to. Not while it only crosses the spawns or another zone on its way: on small
+---levels nearly the whole mesh is in some zone (MP_001 Rush, four of five points), the attackers walked to the first MCOM.
+---@param p_State BotZoneState
+---@return boolean
+function Bot:_ZoneArrived(p_State)
+	local s_Zone = p_State.Zone
+	if s_Zone.Kind == 'mesh' then
+		return true
+	end
+	if s_Zone.Kind == 'base' and self._Objective ~= '' then
+		return false
+	end
+	return s_Zone.InsideSet[p_State.Point] == true
+end
+
 ---Movement in the zone, instead of Bot:UpdateNormalMovement.
 ---@param p_DeltaTime number
 ---@return boolean true while the bot is in the zone
@@ -1608,7 +1623,7 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 		self.m_ActiveSpeedValue = BotMoveSpeeds.SlowCrouch
 		self._ZoneSpeedReason = 'crouch'
 	elseif s_Narrow or (s_State.Exit == nil and s_State.Action == nil and s_Target.Flags & NavZoneFlags.InZone ~= 0
-			and not s_ToMcom) then
+			and self:_ZoneArrived(s_State) and not s_ToMcom) then
 		-- Walking around in the zone. On the way out (to the next objective) and to arm or disarm the bot runs: the fuse is
 		-- 25 s (MP_013: 23 m in 18 s walking to disarm).
 		self.m_ActiveSpeedValue = BotMoveSpeeds.Normal
