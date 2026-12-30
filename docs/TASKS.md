@@ -22,7 +22,6 @@ history of this file (until 2026-12-30).
 
 ## To do: soldiers and meshes
 
-- [ ] Five connections on XP3_Alborz, XP3_Shield and XP5_003 are blocked in the game and still in the meshes
 - [ ] Crowds: groups of 4 to 8 that meet on stairs, in doors and on narrow ways. XP5_004 Rush MCOM 4 (-918, 150, -906), MP_013 Squad
       Rush second stage (14, 618, -132) and (19, 219, 85)
 - [ ] MP_001 Rush, not urgent: with a real client among the attackers the first stage held in 5 of 5 rounds (dev6 too), with bots only it
@@ -30,7 +29,6 @@ history of this file (until 2026-12-30).
 - [ ] Metro Rush: find what the old mesh did better, as a rule for the tools
 - [ ] The other 24 Squad Rush layouts with the open ground between, as XP3_Desert (`census run --arena --arena-fill 100`). XP3_Alborz has
       to learn from rounds first
-- [ ] XP3_Desert Team Deathmatch: no bot spawns
 - [ ] Steep steps on recorded paths where a person jumped (most of what is left on Metro)
 - [ ] Ways that work in one direction only are dropped in both when they lead past an obstacle (`tour.walked_ways`)
 - [ ] Walks over straight lines across the map, for ground, ways and breakable things the mesh misses
@@ -59,6 +57,10 @@ history of this file (until 2026-12-30).
 - [ ] Engine crash 0x63c80e on 30 Hz servers, within a minute after the map change (XP3_Alborz Conquest, XP4_FD Scavenger). In dev6 as
       well. All crashes together: about 1 to 2 of 100 map changes
 - [ ] `mod.db` out of the normal commits (R1): stays in for now, `tools/build_mod_db.py` is ready. 100 MB is the limit of GitHub
+
+## Ideas for 3.8
+
+- [ ] A more realistic view of the bots: bushes, smoke and the like hide a soldier from them
 
 To make a mesh better with new rounds: play and record, `census learn --level <Level> recordings.. --write`, `census shared <Level>
 --write`, then `census lint` ([README of the debug-server](../tools/debug-server/README.md)).
