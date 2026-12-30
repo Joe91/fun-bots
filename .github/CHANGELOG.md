@@ -23,6 +23,7 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 **Rush**
 * Attackers guard an armed MCOM until it blows up, and half of the defenders hold the ground of a destroyed one
 * Attackers get through all stages on MP_011 and MP_Subway
+* Attackers come over the open ground on XP3_Desert Squad Rush
 
 **Vehicles**
 * Drivers take the shortest way over the roads, and on many maps also drive freely over open ground

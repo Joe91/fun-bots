@@ -55,7 +55,12 @@ Next, in this order:
    - [x] Stairs and ramps left out or one way only because bots got stuck there before that, walked again: of 260, 171 work both
      ways and 42 one way, back in the meshes. Six maps, one round each: stuck 40 against 39 times per 10 minutes, no gain shown
    - [ ] The rest of them: seven layouts didn't load or stopped, their entries stay blocked (`check_overrides.json`)
-   - [ ] Squad Rush on XP3_Alborz and XP3_Desert: attackers never closer than 30 m to the MCOM (one round each)
+   - [x] XP3_Desert Squad Rush: only two roads led to the MCOM, attackers died on them. Now the open ground between is in the
+     mesh: first MCOM destroyed in 3 of 4 rounds, before in none of 3
+   - [ ] The other 24 Squad Rush layouts the same way (`census run --arena --arena-fill 100`, 1 to 2 minutes each, then build
+     and compare). XP3_Alborz tried: armed in 1 of 4 rounds, before in none of 3, but stuck 38 to 102 times per 10 minutes
+     instead of about 20. First let it learn from rounds
+   - [ ] XP3_Desert Team Deathmatch: no bot spawns, also before this
    - [ ] Lines: straight across the map at equal distances, for ground, ways and breakable things the mesh misses (walking its
      connections never meets them). First rays, then bots only where the rays found something
    - [ ] Crowds: groups of 4 to 8 that meet on stairs, in doors and on narrow ways
