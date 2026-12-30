@@ -137,6 +137,12 @@ function GameDirector:RegisterVars()
 	-- Whether there is a vehicle-path for a terrain (HasVehicleWay), with the paths it was found for.
 	self.m_VehicleWays = nil
 	self.m_EngineMcoms = nil
+	-- Rush: the team of each soldier-spawn of the level (false: none), by instanceId, and where each team can spawn
+	-- (_TeamSpawnPositions).
+	---@type table<integer, integer|false>
+	self.m_SpawnTeams = {}
+	---@type table<integer, { Time: number, Positions: Vec3[] }>
+	self.m_TeamSpawns = {}
 
 	self.m_SpawnableStationaryAas = {}
 	-- Owning team of each stationary AA, by instanceId.
@@ -1346,24 +1352,41 @@ function GameDirector:PassengersComing(p_Entity, p_TeamId)
 	return false
 end
 
+-- Rush: where a team can spawn is looked up at most this often (seconds). Every bot that spawns asks for it several times,
+-- and going through all spawns of the level took 12 to 19 ms: the server stood still when a wave of bots spawned.
+local TEAM_SPAWNS_TIME = 1.0
+
 ---Where the team can spawn now (ReserveVehicle): in rush the soldier-spawns of the team that are on (the stage), else
 ---the capture points and HQs the team holds.
 ---@param p_TeamId TeamId|integer
----@return Vec3[]
+---@return Vec3[] not to be changed
 function GameDirector:_TeamSpawnPositions(p_TeamId)
-	local s_Result = {}
 	if Globals.IsRush then
+		local s_Now = SharedUtils:GetTimeNS() / 1000000000
+		local s_Known = self.m_TeamSpawns[p_TeamId]
+		if s_Known ~= nil and s_Now - s_Known.Time < TEAM_SPAWNS_TIME then
+			return s_Known.Positions
+		end
+		local s_Positions = {}
 		local s_Iterator = EntityManager:GetIterator('ServerCharacterSpawnEntity')
 		local s_Entity = s_Iterator:Next()
 		while s_Entity ~= nil do
-			if s_Entity.data:Is('CharacterSpawnReferenceObjectData')
-				and CharacterSpawnReferenceObjectData(s_Entity.data).team == p_TeamId and SpawnEntity(s_Entity).enabled then
-				s_Result[#s_Result + 1] = SpawnEntity(s_Entity).transform.trans:Clone()
+			-- Its team doesn't change, and reading it is the slow part.
+			local s_Team = self.m_SpawnTeams[s_Entity.instanceId]
+			if s_Team == nil then
+				s_Team = s_Entity.data:Is('CharacterSpawnReferenceObjectData')
+					and CharacterSpawnReferenceObjectData(s_Entity.data).team or false
+				self.m_SpawnTeams[s_Entity.instanceId] = s_Team
+			end
+			if s_Team == p_TeamId and SpawnEntity(s_Entity).enabled then
+				s_Positions[#s_Positions + 1] = SpawnEntity(s_Entity).transform.trans:Clone()
 			end
 			s_Entity = s_Iterator:Next()
 		end
-		return s_Result
+		self.m_TeamSpawns[p_TeamId] = { Time = s_Now, Positions = s_Positions }
+		return s_Positions
 	end
+	local s_Result = {}
 	for _, l_List in ipairs({ self._AllBases or {}, self._AllCapturePoints or {} }) do
 		for l_Index = 1, #l_List do
 			local l_CapturePoint = l_List[l_Index]
@@ -1427,7 +1450,7 @@ function GameDirector:ForwardSpawn(p_TeamId, p_Position)
 	local s_Flags = RayCastFlags.DontCheckCharacter | RayCastFlags.DontCheckRagdoll | RayCastFlags.DontCheckWater
 	---@cast s_Flags RayCastFlags
 	local s_Hit = RaycastManager:CollisionRaycast(s_Spawn + Vec3(0, 1.0, 0), s_Spawn - Vec3(0, 60.0, 0), 1, 0, s_Flags)[1]
-	return s_Hit ~= nil and s_Hit.position + Vec3(0, 0.1, 0) or s_Spawn
+	return s_Hit ~= nil and s_Hit.position + Vec3(0, 0.1, 0) or s_Spawn:Clone()
 end
 
 ---Off the mesh a soldier walks a navigation path to its end, or the way to its objective (a vehicle, an MCOM to arm). If
@@ -1582,8 +1605,11 @@ function GameDirector:_CheckStranded(p_Bot)
 		return
 	end
 	p_Bot._StrandedTime = 0.0
-	-- Only with a squad mate away from here to spawn at (BotSpawner): else it would spawn right here again.
+	-- Only with a mate away from here to spawn at (BotSpawner): else it would spawn right here again.
 	local s_Mates = PlayerManager:GetPlayersBySquad(s_TeamId, p_Bot.m_Player.squadId)
+	s_Mates[#s_Mates + 1] = self:_TeamMateAway(s_TeamId, function(p_Position)
+		return p_Position:Distance(s_Here) > STRANDED_MATE_DISTANCE
+	end)
 	for l_Index = 1, #s_Mates do
 		local l_Mate = s_Mates[l_Index]
 		if l_Mate ~= p_Bot.m_Player and l_Mate.soldier ~= nil and l_Mate.isAllowedToSpawnOn
@@ -3331,6 +3357,28 @@ local function _ClosestFirst(p_Players, p_Position)
 	return s_Sorted
 end
 
+---A team mate of another squad to spawn at in Rush, for a bot where no way leads on (the ship of the attackers at
+---MP_017: with 32 attackers up to 18 waited there for a boat, nobody of their squads ashore): a bot on foot on the mesh.
+---@param p_TeamId TeamId|integer
+---@param p_IsGood fun(p_Position: Vec3): boolean
+---@return Player|nil
+function GameDirector:_TeamMateAway(p_TeamId, p_IsGood)
+	if not Globals.IsRush then
+		return nil
+	end
+	local s_Players = PlayerManager:GetPlayersByTeam(p_TeamId)
+	local s_Mates = {}
+	for l_Index = 1, #s_Players do
+		local l_Player = s_Players[l_Index]
+		local l_Bot = l_Player.soldier ~= nil and l_Player.isAllowedToSpawnOn and g_BotManager:GetBotByName(l_Player.name)
+		if l_Bot and l_Bot.m_Zone ~= nil and not l_Bot:IsSeated() and not l_Bot:IsStuck()
+			and p_IsGood(l_Player.soldier.worldTransform.trans) then
+			s_Mates[#s_Mates + 1] = l_Player
+		end
+	end
+	return #s_Mates > 0 and s_Mates[MathUtils:GetRandomInt(1, #s_Mates)] or nil
+end
+
 ---Spawn at a beacon or on a squad-mate (now and then). p_Stranded: the spawn of the game the bot is at leads nowhere
 ---(IsStranded), it spawns on a mate (or its beacon) away from there whenever there is one.
 ---@param p_TeamId TeamId|integer
@@ -3409,6 +3457,18 @@ function GameDirector:GetSpawnableBeaconOrMate(p_TeamId, p_SquadId, p_Stranded, 
 					end
 				end
 			end
+		end
+	end
+
+	if p_Stranded ~= nil then
+		local s_Mate = self:_TeamMateAway(p_TeamId, function(p_Position)
+			return _Away(p_Position) and not _InFight(p_Position)
+		end)
+		local s_Position = s_Mate and s_Mate.soldier.worldTransform.trans:Clone()
+		local s_Node = s_Position and self:FindClosestPath(s_Position, false, true)
+		if s_Node then
+			m_Logger:Write("spawn at team-mate " .. s_Mate.name)
+			return s_Node.PathIndex, s_Node.PointIndex, false, nil, s_Position
 		end
 	end
 end
