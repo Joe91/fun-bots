@@ -30,7 +30,7 @@ Language:add(code, "Original Damage from bots gets multiplied by this", "Ursprü
 Language:add(code, "Spawn Mode", "Spawn-Modus")
 Language:add(code, "Mode the bots spawn with", "Modus, mit dem die Bots spawnen")
 Language:add(code, "Balance Players Ignoring Bots", "Spieler balances, Bots ignorieren")
-Language:add(code, "Counts players in each team to decide which team a player joins", "Zählt die Spieler in jedem Team, um zu entscheiden, welchem ​​Team ein Spieler beitritt")
+Language:add(code, "Counts players in each team to decide which team a player joins", "Zählt die Spieler in jedem Team, um zu entscheiden, welchem Team ein Spieler beitritt")
 Language:add(code, "Team Switch Mode", "Team-Switch-Modus")
 Language:add(code, "Mode to switch the team", "Modus zum Wechseln des Teams")
 Language:add(code, "Spawn Bots in all teams", "Spawne Bots in allen Teams")

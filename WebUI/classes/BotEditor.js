@@ -50,6 +50,7 @@ class BotEditor {
 
     Hide() {
         this.hide("toolbar");
+        this.hide("settings");
     }
 
     bindMouseEvents() {

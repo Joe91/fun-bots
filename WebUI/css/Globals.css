@@ -24,27 +24,15 @@
 }
 
 @font-face {
-	font-family: 'Arial';
+	font-family: 'NotoSansCJK';
 	font-weight: normal;
-	src: url('../fonts/arial unicode ms.otf');
+	src: url('../fonts/NotoSansCJKsc-Regular.otf');
 }
 
 @font-face {
-	font-family: 'Arial';
+	font-family: 'NotoSansCJK';
 	font-weight: bold;
-	src: url('../fonts/arial unicode ms bold.otf');
-}
-
-@font-face {
-	font-family: 'NotoSans';
-	font-weight: normal;
-	src: url('../fonts/NotoSans-Regular.ttf');
-}
-
-@font-face {
-	font-family: 'NotoSans';
-	font-weight: bold;
-	src: url('../fonts/NotoSans-Bold.ttf');
+	src: url('../fonts/NotoSansCJKsc-Bold.otf');
 }
 
 @font-face {
@@ -74,7 +62,7 @@
 	box-sizing: border-box;
 	padding: 0;
 	margin: 0;
-	font-family: Purista, Arial, NotoSansSymbols2;
+	font-family: Purista, NotoSansCJK, NotoSansSymbols2;
 	border-radius: 0;
 	border: none;
 }

@@ -384,7 +384,7 @@ Language:add(code, "Bots will stay on captured objectives and defend them", "Los
 Language:add(code, "Enable vehicle paradrop", "Habilitar el salto en paracaídas del vehículo")
 Language:add(code, "Bots can spawn on vehicles inside C-130 gunship", "Los robots pueden aparecer en vehículos dentro de la cañonera C-130")
 Language:add(code, "Bot Team Names", "Nombres de los equipos de bots")
-Language:add(code, "If the bots shall have their names based on their team", "Si los bots tendrán sus nombres basados ​​en su equipo")
+Language:add(code, "If the bots shall have their names based on their team", "Si los bots tendrán sus nombres basados en su equipo")
 Language:add(code, "Explore", "Explorar")
 Language:add(code, "Max Shoot Distance Air Missiles", "Misiles de aire a distancia de brote máximo")
 Language:add(code, "Meters before bots will start shooting with stingers", "Los medidores antes de que Bots comience a disparar con Stingers")
