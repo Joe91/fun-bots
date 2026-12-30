@@ -811,6 +811,18 @@ function NavRoutes:_Caches(p_Team, p_Danger)
 	return s_Team.Fields, s_Team.MeshFields
 end
 
+---The costs of the points as an array: less than half the memory of a table filled in the order of the search.
+---@param p_Costs table<integer, number>
+---@param p_Count integer the points of the mesh
+---@return table<integer, number>
+local function _AsArray(p_Costs, p_Count)
+	local s_Result = {}
+	for l_Point = 1, p_Count do
+		s_Result[l_Point] = p_Costs[l_Point]
+	end
+	return s_Result
+end
+
 ---The metres over the mesh alone from every point to the target (the closest of its points), nil where the mesh
 ---doesn't lead there. Anew when connections were removed; with the danger of the team (p_Danger, its points cost more)
 ---also when that changed, at most every FIELD_REFRESH seconds.
@@ -876,7 +888,7 @@ function NavRoutes:_SolveMeshField(p_Target, p_Danger, p_Pieces)
 			end
 		end
 	end
-	return { Topology = s_Topology, Danger = s_DangerVersion, Time = s_Now, Cost = s_Cost }
+	return { Topology = s_Topology, Danger = s_DangerVersion, Time = s_Now, Cost = _AsArray(s_Cost, #s_Mesh.Points) }
 end
 
 ---A field is out of date (the danger or a penalty changed): builds it anew in the background, FIELD_PIECE steps per
@@ -1041,7 +1053,7 @@ function NavRoutes:_SolveField(p_Target, p_Danger, p_Pieces)
 				local s_Neighbours = s_Mesh.Neighbours[s_Id]
 				for l_Index = 1, #s_Neighbours do
 					local l_Edge = s_Neighbours[l_Index]
-					local s_Next = s_Cost + l_Edge.Cost + l_Edge.Penalty + (p_Danger ~= nil and p_Danger[l_Edge.To] or 0.0)
+					local s_Next = s_Cost + l_Edge.Cost + (l_Edge.Penalty or 0.0) + (p_Danger ~= nil and p_Danger[l_Edge.To] or 0.0)
 					-- The costs to get to the target: not up a jump down (OneWay: only from here to there).
 					if not l_Edge.Removed and not l_Edge.OneWay and s_Next < (s_MeshCost[l_Edge.To] or math.huge) then
 						s_MeshCost[l_Edge.To] = s_Next
@@ -1082,7 +1094,7 @@ function NavRoutes:_SolveField(p_Target, p_Danger, p_Pieces)
 	end
 
 	return { Topology = s_Topology, Penalties = s_Penalties, MeshPenalties = s_MeshPenalties,
-		Danger = s_DangerVersion, Time = s_Now, Mesh = s_MeshCost, Node = s_NodeCost }
+		Danger = s_DangerVersion, Time = s_Now, Mesh = _AsArray(s_MeshCost, #s_Mesh.Points), Node = s_NodeCost }
 end
 
 ---The metres over the mesh from the point to the junction-nodes in its part, the way the bots walk there (given-up
@@ -1123,7 +1135,7 @@ function NavRoutes:_JunctionCosts(p_Point, p_Reach, p_Target, p_Left)
 	for l_Index = 1, #s_Beside do
 		local l_Edge = s_Beside[l_Index]
 		local s_Costs = s_Exact[l_Edge.To]
-		if s_Costs ~= nil and s_Reaches[l_Edge.To] >= p_Reach and l_Edge.Cost <= JUNCTION_COST_BESIDE and l_Edge.Penalty == 0.0
+		if s_Costs ~= nil and s_Reaches[l_Edge.To] >= p_Reach and l_Edge.Cost <= JUNCTION_COST_BESIDE and l_Edge.Penalty == nil
 			and not l_Edge.Removed and not l_Edge.Against and not l_Edge.OneWay then
 			for l_Node, l_Cost in pairs(s_Costs) do
 				s_Result[l_Node] = l_Cost + l_Edge.Cost
@@ -1157,7 +1169,7 @@ function NavRoutes:_JunctionCosts(p_Point, p_Reach, p_Target, p_Left)
 			local s_Neighbours = s_Mesh.Neighbours[s_Current]
 			for l_Index = 1, #s_Neighbours do
 				local l_Edge = s_Neighbours[l_Index]
-				local s_Next = s_Distance + l_Edge.Cost + l_Edge.Penalty
+				local s_Next = s_Distance + l_Edge.Cost + (l_Edge.Penalty or 0.0)
 				if not l_Edge.Removed and not l_Edge.Against and s_Next < (s_Cost[l_Edge.To] or math.huge) then
 					s_Cost[l_Edge.To] = s_Next
 					m_Heap.Push(s_Heap, s_Next, l_Edge.To)

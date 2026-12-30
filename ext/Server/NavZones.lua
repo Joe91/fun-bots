@@ -67,13 +67,15 @@ local MCOM_DETOUR_MIN = 20.0
 local MCOM_PART_MARGIN = 5.0
 -- Parts of the mesh with fewer points get no junctions (_LinkJunctions).
 local MIN_PART = 10
+-- The corners of the connections without any. A big level has 80000 connections (each way one): most only have the fields To,
+-- Cost, Corners and Width, the others are nil where they don't say anything (a third of the memory).
+local NO_CORNERS = {}
 -- Metres of a cell of the grid of the points (Closest).
 local GRID_CELL = 8.0
 -- Closest searches the grid ring by ring up to this many rings for a point on the same floor, then all points.
 local GRID_MAX_RINGS = 16
 
 ---@class NavZonePoint
----@field Index integer
 ---@field Position Vec3
 ---@field X number the position as plain numbers: the searches read them often, an access of a Vec3 is a call into the
 ---engine
@@ -100,7 +102,9 @@ local GRID_MAX_RINGS = 16
 ---@field Center Vec3
 ---@field Radius number
 ---@field Points NavZonePoint[]
----@field Neighbours table<integer, { To: integer, Cost: number, Corners: Vec3[], Jumps: table<integer, boolean>|nil, Penalty: number, Recorded: boolean, Paths: integer[]|nil, Removed: boolean|nil, OneWay: boolean|nil, Against: boolean|nil }[]>
+---@field Neighbours table<integer, { To: integer, Cost: number, Corners: Vec3[], Width: integer|nil, Jumps: table<integer, boolean>|nil, Penalty: number|nil, Recorded: boolean|nil, Paths: integer[]|nil, Removed: boolean|nil, OneWay: boolean|nil, Against: boolean|nil }[]>
+---@field Widths string|nil the free ground beside the connections: Width of a connection is its first digit there, against
+---the direction they are saved in minus the last one (_Sides)
 ---@field Inside integer[] the points in the zone (the mesh itself: none)
 ---@field InsideSet table<integer, boolean>
 ---@field Goals integer[]|nil vehicles: those of Inside that aren't a dead end (_DeadEnds)
@@ -566,7 +570,6 @@ local function _ParseMesh(p_Data)
 		local l_Point = s_Points[l_Index]
 		local s_X, s_Y, s_Z = tonumber(l_Point[1]) or 0.0, tonumber(l_Point[2]) or 0.0, tonumber(l_Point[3]) or 0.0
 		s_Mesh.Points[l_Index] = {
-			Index = l_Index,
 			Position = Vec3(s_X, s_Y, s_Z),
 			X = s_X,
 			Y = s_Y,
@@ -588,6 +591,7 @@ local function _ParseMesh(p_Data)
 		s_Pieces = s_Pieces + #(s_Edges[l_Index][4] or {}) + 1
 	end
 	local s_Widths = type(p_Data.widths) == 'string' and #p_Data.widths == 2 * s_Pieces and p_Data.widths or nil
+	s_Mesh.Widths = s_Widths
 	local s_Digit = 0
 	for l_Index = 1, #s_Edges do
 		local l_Edge = s_Edges[l_Index]
@@ -596,14 +600,18 @@ local function _ParseMesh(p_Data)
 		local s_FirstDigit = s_Digit
 		s_Digit = s_Digit + 2 * #(l_Edge[4] or {}) + 2
 		if s_Mesh.Points[s_A] ~= nil and s_Mesh.Points[s_B] ~= nil then
-			local s_Corners = {}
-			local s_Reversed = {}
+			local s_Corners = NO_CORNERS
+			local s_Reversed = NO_CORNERS
 			local s_Raw = l_Edge[4] or {}
-			for l_Corner = 1, #s_Raw do
-				s_Corners[l_Corner] = _Vec(s_Raw[l_Corner])
-			end
-			for l_Corner = #s_Corners, 1, -1 do
-				s_Reversed[#s_Reversed + 1] = s_Corners[l_Corner]
+			if #s_Raw > 0 then
+				s_Corners = {}
+				s_Reversed = {}
+				for l_Corner = 1, #s_Raw do
+					s_Corners[l_Corner] = _Vec(s_Raw[l_Corner])
+				end
+				for l_Corner = #s_Corners, 1, -1 do
+					s_Reversed[#s_Reversed + 1] = s_Corners[l_Corner]
+				end
 			end
 			-- Corners to jump at, as indices of the corners in each direction.
 			local s_Jumps = nil
@@ -627,22 +635,28 @@ local function _ParseMesh(p_Data)
 				s_Cost = s_Cost + Registry.BOT.NAV_CORNERS * CORNER_COSTS[math.min(#s_Corners, #CORNER_COSTS)]
 			end
 			local s_Paths = type(l_Edge[8]) == 'table' and l_Edge[8] or nil
-			local s_Sides, s_SidesReversed = nil, nil
+			local s_Forward = { To = s_B, Cost = s_Cost, Corners = s_Corners }
+			local s_Back = { To = s_A, Cost = s_Cost, Corners = s_Reversed }
 			if s_Widths ~= nil then
-				s_Sides, s_SidesReversed = {}, {}
-				local s_Digits = 2 * #s_Corners + 2
-				for l_Side = 1, s_Digits do
-					s_Sides[l_Side] = (tonumber(s_Widths:sub(s_FirstDigit + l_Side, s_FirstDigit + l_Side), 36) or 0) / 2.0
-					s_SidesReversed[s_Digits + 1 - l_Side] = s_Sides[l_Side]
-				end
+				s_Forward.Width = s_FirstDigit + 1
+				s_Back.Width = -(s_FirstDigit + 2 * #s_Corners + 2)
 			end
-			table.insert(s_Mesh.Neighbours[s_A], { To = s_B, Cost = s_Cost, Corners = s_Corners, Jumps = s_Jumps, Penalty = 0.0,
-				Recorded = s_Recorded, Paths = s_Paths, OneWay = s_OneWay == 1 or nil, Against = s_OneWay == -1 or nil,
-				Sides = s_Sides })
-			table.insert(s_Mesh.Neighbours[s_B],
-				{ To = s_A, Cost = s_Cost, Corners = s_Reversed, Jumps = s_JumpsReversed, Penalty = 0.0,
-					Recorded = s_Recorded, Paths = s_Paths, OneWay = s_OneWay == -1 or nil, Against = s_OneWay == 1 or nil,
-					Sides = s_SidesReversed })
+			if s_Recorded then
+				s_Forward.Recorded, s_Back.Recorded = true, true
+			end
+			if s_Jumps ~= nil then
+				s_Forward.Jumps, s_Back.Jumps = s_Jumps, s_JumpsReversed
+			end
+			if s_Paths ~= nil then
+				s_Forward.Paths, s_Back.Paths = s_Paths, s_Paths
+			end
+			if s_OneWay == 1 then
+				s_Forward.OneWay, s_Back.Against = true, true
+			elseif s_OneWay == -1 then
+				s_Forward.Against, s_Back.OneWay = true, true
+			end
+			table.insert(s_Mesh.Neighbours[s_A], s_Forward)
+			table.insert(s_Mesh.Neighbours[s_B], s_Back)
 		end
 	end
 
@@ -1424,7 +1438,7 @@ end
 function NavZones:IsBlockedIn(p_Zone, p_Point)
 	local s_Neighbours = p_Zone.Neighbours[p_Point] or {}
 	for l_Index = 1, #s_Neighbours do
-		if s_Neighbours[l_Index].Penalty <= 0.0 and not s_Neighbours[l_Index].Against then
+		if s_Neighbours[l_Index].Penalty == nil and not s_Neighbours[l_Index].Against then
 			return false
 		end
 	end
@@ -1497,7 +1511,7 @@ function NavZones:BlockEdge(p_Zone, p_A, p_B)
 		for l_Index = 1, #s_Neighbours do
 			local l_Edge = s_Neighbours[l_Index]
 			if l_Edge.To == l_Pair[2] then
-				l_Edge.Penalty = l_Edge.Penalty + BLOCKED_PENALTY
+				l_Edge.Penalty = (l_Edge.Penalty or 0.0) + BLOCKED_PENALTY
 				-- Given up too often: no way at all, also not for goals and exits behind it (the parts change). Not
 				-- the only way between two parts of the mesh: bots crowding on stairs get stuck as well, and without
 				-- it no route would lead on (it stays expensive). Unless it only cuts off a few points (MIN_PART, no
@@ -1535,7 +1549,7 @@ function NavZones:IsKeptBlocked(p_Zone, p_A, p_B)
 	for l_Index = 1, #s_Neighbours do
 		local l_Edge = s_Neighbours[l_Index]
 		if l_Edge.To == p_B then
-			return not l_Edge.Removed and l_Edge.Penalty >= BLOCKED_PENALTY * REMOVE_AFTER
+			return not l_Edge.Removed and (l_Edge.Penalty or 0.0) >= BLOCKED_PENALTY * REMOVE_AFTER
 		end
 	end
 	return false
@@ -1846,10 +1860,13 @@ function NavZones:OnEngineUpdate()
 		self._MarkMesh = s_Mesh
 		self._MarkRun = coroutine.create(_MeasureMarks)
 	end
-	if coroutine.status(self._MarkRun) == 'suspended' then
+	if self._MarkRun ~= nil then
 		local s_Ok, s_Error = coroutine.resume(self._MarkRun, s_Mesh)
 		if not s_Ok then
 			m_Logger:Error('landmarks: ' .. tostring(s_Error))
+		end
+		if coroutine.status(self._MarkRun) == 'dead' then
+			self._MarkRun = nil
 		end
 	end
 end
@@ -2016,7 +2033,7 @@ function NavZones:Route(p_Zone, p_From, p_To, p_Seed, p_Danger, p_OtherWays, p_T
 							s_Step = s_Step * s_OffPath
 						end
 					end
-					local s_Cost = s_CurrentCost + s_Step + l_Edge.Penalty
+					local s_Cost = s_CurrentCost + s_Step + (l_Edge.Penalty or 0.0)
 					if p_Danger ~= nil then
 						s_Cost = s_Cost + (p_Danger[s_To] or 0.0)
 					end
@@ -2118,7 +2135,7 @@ function NavZones:Stroll(p_Zone, p_From, p_Stroll, p_Length, p_Seed, p_OtherWays
 		local s_Edges, s_Count, s_OwnCount = 0, 0, 0
 		for l_Index = 1, #s_Neighbours do
 			local l_Edge = s_Neighbours[l_Index]
-			if l_Edge.Paths ~= nil and not l_Edge.Removed and not l_Edge.Against and l_Edge.Penalty <= 0.0
+			if l_Edge.Paths ~= nil and not l_Edge.Removed and not l_Edge.Against and l_Edge.Penalty == nil
 				and l_Edge.To ~= p_Stroll.Came and not s_Seen[l_Edge.To] and not self:IsDeadly(l_Edge.To) then
 				s_Edges = s_Edges + 1
 				for l_Path = 1, #l_Edge.Paths do
@@ -2278,6 +2295,12 @@ local function _LaneRoom(p_From, p_To)
 	return s_Radius > 0.0 and s_Square > 0.0 and math.sqrt(s_Square) or 0.0
 end
 
+-- Digit (base 36, half metres) of the widths -> metres.
+local WIDTH_DIGITS = {}
+for l_Digit = 0, 35 do
+	WIDTH_DIGITS[(l_Digit < 10 and 48 or 87) + l_Digit] = l_Digit / 2.0
+end
+
 ---The free ground beside the straight pieces of the connection between two points: left, right, left, right, ... in
 ---metres. nil: not known (a mesh without the widths).
 ---@param p_Zone NavZone
@@ -2289,8 +2312,14 @@ local function _Sides(p_Zone, p_From, p_To)
 	for l_Edge = 1, #s_Neighbours do
 		local l_Neighbour = s_Neighbours[l_Edge]
 		if l_Neighbour.To == p_To then
-			if l_Neighbour.Sides ~= nil then
-				return l_Neighbour.Sides
+			local s_Width = l_Neighbour.Width
+			if s_Width ~= nil then
+				local s_Widths = p_Zone.Mesh.Widths
+				local s_Result = {}
+				for l_Side = 1, 2 * #l_Neighbour.Corners + 2 do
+					s_Result[l_Side] = WIDTH_DIGITS[s_Widths:byte(math.abs(s_Width + l_Side - 1))] or 0.0
+				end
+				return s_Result
 			elseif #l_Neighbour.Corners == 0 then
 				local s_Room = _LaneRoom(p_Zone.Points[p_From], p_Zone.Points[p_To])
 				return { s_Room, s_Room }
