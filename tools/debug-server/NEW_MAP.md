@@ -6,8 +6,9 @@ All you record in the game are paths between the areas of a level; the **Maps** 
 
 | Mode | Needed |
 |---|---|
-| Conquest (all layouts), Rush, Squad Rush, Tank Superiority, Domination | paths between the areas, then census and cut (below) |
-| Team / Squad Deathmatch, Gun Master, Scavenger, Capture the Flag | paths only, linked where they meet (CTF: no flag carrying yet) |
+| Conquest (all layouts), Rush, Squad Rush, Tank Superiority, Domination, Capture the Flag | paths between the areas, then census and cut (below) |
+| Team / Squad Deathmatch, Gun Master | nothing to record if the level gets a mesh (census, see *Deathmatch*), else paths, linked where they meet |
+| Scavenger | paths only, linked where they meet |
 | Air Superiority | nothing: the bots spawn in jets |
 
 On a level with a mesh the bots walk the mesh inside the areas (capture points, MCOMs, bases, spawns) and the recorded
@@ -58,6 +59,23 @@ A layout can get its paths from bots instead (first done for MP_012 Squad Rush):
 Vehicle paths: `census trace --from ... --to ... --vehicle NAME --test-vehicles ...`, or where another layout of the
 level has roads `census roads` (README; Alborz Tank Superiority from the conquest roads: some of them leave the
 combat-area of tank superiority, the drives show where).
+
+## Deathmatch: the whole arena
+
+In the deathmatch modes the census measures the whole combat area as one area (`arena`, its border is the smallest shape
+of the level that holds the spawns), so the mesh covers the level even without a single path and ends at the border.
+Recorded paths are worth it all the same: they are part of the mesh with their exact line and their jumps, and the bots
+walk along them most of the time (`NavZones:Stroll`), through the stairs, rooms and passages somebody chose. The rest of
+the mesh is for shortcuts, for the way back after a fight and for the ways to an enemy (`Registry.BOT.ROAM_*`).
+Without a mesh the bots only walk the paths. Per level, about three minutes:
+
+1. `python -m funbots_debug.census run --map "MP_018 TeamDeathMatch0" --apply`
+2. `python -m funbots_debug.census check MP_018_TeamDeathMatch0` finds connections through walls.
+3. The first command again, now without them.
+
+No cut is needed. Delete `navzones/<map>.json` and the table `<map>_navzones` of `mod.db` to go back to the paths. A
+level without a shape that holds the spawns (most of XP1) gets everything within 15 m of a recorded path or a spawn
+instead, without paths only areas around the spawns (*Report* lists the areas).
 
 ## More paths for a level that is cut already
 

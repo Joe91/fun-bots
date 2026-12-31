@@ -67,7 +67,8 @@ function StateAttacking:Update(p_Bot, p_DeltaTime)
 	if s_Action == BotActionFlags.ReviveActive or s_Action == BotActionFlags.EnterVehicleActive or
 		s_Action == BotActionFlags.RepairActive or s_Action == BotActionFlags.C4Active then
 		p_Bot._ChaseTime = p_Bot._ChaseTime + p_DeltaTime
-		if p_Bot._ChaseTime > CHASE_MAX then
+		-- Its own vehicle: as long as it gets better (_RepairAttackingAction).
+		if p_Bot._ChaseTime > CHASE_MAX and p_Bot._OwnRepairEntity == nil then
 			p_Bot._ChaseTime = 0.0
 			p_Bot._ChaseCooldown = SharedUtils:GetTime() + CHASE_COOLDOWN
 			p_Bot:_ResetActionFlag(s_Action)

@@ -320,8 +320,9 @@ function ChatCommands:Execute(p_Parts, p_Player)
 			_SendMessage('Usage: !serverraycasts [on|off]', p_Player)
 		end
 	elseif p_Parts[1] == '!debugbridge' then
-		if _HasPermission(p_Player, 'ChatCommands') == false then
-			_SendMessage('You have no permissions for this action (ChatCommands).', p_Player)
+		-- Its own permission: with the bridge on, the debug-server can run any RCON command.
+		if _HasPermission(p_Player, 'DebugBridge') == false then
+			_SendMessage('You have no permissions for this action (DebugBridge).', p_Player)
 			return
 		end
 

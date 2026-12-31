@@ -21,6 +21,10 @@
 ---@field Name string
 ---@field Type VehicleTypes|integer
 ---@field Terrain VehicleTerrains|integer
+---@field Climb number|nil Steepest slope it drives up off the roads (metres up per metre, over 10 m). Above it, one in ten to a third didn't get up within 15 seconds (476 rounds). Nil: any slope of the mesh.
+---@field Tracked boolean|nil Turns on the spot as fast as on the move (VehicleMovement:_TurnsOnTheSpot).
+---@field Bike boolean|nil Light enough for all others to push out of the way (VehicleMovement:UpdateTraffic).
+---@field SwingsWhenSteering boolean|nil Goes on turning by itself: its steering is damped (VehicleMovement:_Steer).
 ---@field Parts table<integer, integer|nil> Part that follows the gun. -1 = no aimable weapon (bots don't attack), -2 = aimed with the whole vehicle.
 ---@field Speed integer[]
 ---@field Drop number[]
@@ -39,6 +43,8 @@ VehicleData = {
 		Name = "[M1 ABRAMS]",
 		Type = VehicleTypes.Tank,
 		Terrain = VehicleTerrains.Land,
+		Tracked = true,
+		Climb = 0.33,
 		Parts = { { 13, 13 }, 12, -1 },
 		Speed = { { 200, 610 }, 600, 350 },
 		Drop = { { 9.81, 9.81 }, 9.81, 9.81 },
@@ -49,6 +55,8 @@ VehicleData = {
 		Name = "[M1 ABRAMS]",
 		Type = VehicleTypes.Tank,
 		Terrain = VehicleTerrains.Land,
+		Tracked = true,
+		Climb = 0.33,
 		Parts = { { 13, 13 }, 12, -1 },
 		Speed = { { 200, 610 }, 600, 350 },
 		Drop = { { 9.81, 9.81 }, 9.81, 9.81 },
@@ -59,6 +67,8 @@ VehicleData = {
 		Name = "[M1 ABRAMS]",
 		Type = VehicleTypes.Tank,
 		Terrain = VehicleTerrains.Land,
+		Tracked = true,
+		Climb = 0.33,
 		Parts = { { 13, 13 }, 12, -1 },
 		Speed = { { 200, 610 }, 600, 350 },
 		Drop = { { 9.81, 9.81 }, 9.81, 9.81 },
@@ -69,6 +79,8 @@ VehicleData = {
 		Name = "[M1 ABRAMS]",
 		Type = VehicleTypes.Tank,
 		Terrain = VehicleTerrains.Land,
+		Tracked = true,
+		Climb = 0.33,
 		Parts = { { 13, 13 }, 12, -1 },
 		Speed = { { 200, 610 }, 600, 350 },
 		Drop = { { 9.81, 9.81 }, 9.81, 9.81 },
@@ -79,6 +91,8 @@ VehicleData = {
 		Name = "[T-90A]",
 		Type = VehicleTypes.Tank,
 		Terrain = VehicleTerrains.Land,
+		Tracked = true,
+		Climb = 0.25,
 		Parts = { { 9, 9 }, 41, -1 },
 		Speed = { { 200, 610 }, 600, 350 },
 		Drop = { { 9.81, 9.81 }, 9.81, 9.81 },
@@ -89,6 +103,8 @@ VehicleData = {
 		Name = "[T-90A]",
 		Type = VehicleTypes.Tank,
 		Terrain = VehicleTerrains.Land,
+		Tracked = true,
+		Climb = 0.25,
 		Parts = { { 9, 9 }, 41, -1 },
 		Speed = { { 200, 610 }, 600, 350 },
 		Drop = { { 9.81, 9.81 }, 9.81, 9.81 },
@@ -99,6 +115,8 @@ VehicleData = {
 		Name = "[T-90A]",
 		Type = VehicleTypes.Tank,
 		Terrain = VehicleTerrains.Land,
+		Tracked = true,
+		Climb = 0.25,
 		Parts = { { 9, 9 }, 41, -1 },
 		Speed = { { 200, 610 }, 600, 350 },
 		Drop = { { 9.81, 9.81 }, 9.81, 9.81 },
@@ -151,6 +169,8 @@ VehicleData = {
 		Name = "[BMP-2M]",
 		Type = VehicleTypes.IFV,
 		Terrain = VehicleTerrains.Amphibious,
+		Tracked = true,
+		Climb = 0.25,
 		Parts = { { 37, 6 }, 49, -1, -1, -1, -1 },
 		Speed = { { 200, 20 }, 610, 350, 350, 350, 350 },
 		Drop = { { 4.9, 0.0 }, 9.81, 9.81, 9.81, 9.81, 9.81 },
@@ -161,6 +181,8 @@ VehicleData = {
 		Name = "[BMP-2M]",
 		Type = VehicleTypes.IFV,
 		Terrain = VehicleTerrains.Amphibious,
+		Tracked = true,
+		Climb = 0.25,
 		Parts = { { 37, 6 }, 49, -1, -1, -1, -1 },
 		Speed = { { 200, 20 }, 610, 350, 350, 350, 350 },
 		Drop = { { 4.9, 0.0 }, 9.81, 9.81, 9.81, 9.81, 9.81 },
@@ -171,6 +193,7 @@ VehicleData = {
 		Name = "[SPRUT-SD]",
 		Type = VehicleTypes.Tank,
 		Terrain = VehicleTerrains.Land,
+		Tracked = true,
 		Parts = { { 16, 16 }, -1, -1, -1, -1 },
 		Speed = { { 200, 610 }, 350, 350, 350, 350 },
 		Drop = { { 4.9, 9.81 }, 9.81, 9.81, 9.81, 9.81 },
@@ -180,6 +203,7 @@ VehicleData = {
 		Name = "[M1128]",
 		Type = VehicleTypes.Tank,
 		Terrain = VehicleTerrains.Land,
+		Climb = 0.25,
 		Parts = { { 26, 26 }, -1, -1, -1, -1 },
 		Speed = { { 200, 610 }, 350, 350, 350, 350 },
 		Drop = { { 4.9, 9.81 }, 9.81, 9.81, 9.81, 9.81 },
@@ -200,6 +224,7 @@ VehicleData = {
 		Name = "[LAV-AD]",
 		Type = VehicleTypes.AntiAir,
 		Terrain = VehicleTerrains.Land,
+		Climb = 0.25,
 		Parts = { 1 },
 		Speed = { 900 },
 		Drop = { 0.0 },
@@ -209,6 +234,8 @@ VehicleData = {
 		Name = "[9K22 TUNGUSKA-M]",
 		Type = VehicleTypes.AntiAir,
 		Terrain = VehicleTerrains.Land,
+		Tracked = true,
+		Climb = 0.25,
 		Parts = { 35 },
 		Speed = { 900 },
 		Drop = { 0.0 },
@@ -218,6 +245,8 @@ VehicleData = {
 		Name = "[9K22 TUNGUSKA-M]",
 		Type = VehicleTypes.AntiAir,
 		Terrain = VehicleTerrains.Land,
+		Tracked = true,
+		Climb = 0.25,
 		Parts = { 35 },
 		Speed = { 900 },
 		Drop = { 0.0 },
@@ -249,6 +278,7 @@ VehicleData = {
 		Name = "[AAV-7A1 AMTRAC]",
 		Type = VehicleTypes.AMTRAC,
 		Terrain = VehicleTerrains.Amphibious,
+		Tracked = true,
 		Parts = { -1, 23, -1, -1, -1, -1 },
 		Speed = { 600, 80, 600, 600, 600, 600 },
 		Drop = { 9.81, 7.0, 9.81, 9.81, 9.81, 9.81 },
@@ -347,7 +377,7 @@ VehicleData = {
 		Type = VehicleTypes.Plane,
 		Terrain = VehicleTerrains.Air,
 		Parts = { { -2, -2 } },
-		Speed = { { 880, 10000 } },
+		Speed = { { 880, 540 } }, -- Gun, rocket pods (recorded: 495 m/s over 400 m, 640 m/s over 1100 m).
 		Drop = { { 0.0, 0.0 } },
 		Offset = { { Vec3(0.0, 1.534, 5.110), Vec3(0.0, 1.534, 5.110) } }
 	},
@@ -356,7 +386,7 @@ VehicleData = {
 		Type = VehicleTypes.Plane,
 		Terrain = VehicleTerrains.Air,
 		Parts = { { -2, -2 } },
-		Speed = { { 880, 10000 } },
+		Speed = { { 880, 540 } }, -- Gun, rocket pods (recorded: 495 m/s over 400 m, 640 m/s over 1100 m).
 		Drop = { { 0.0, 0.0 } },
 		Offset = { { Vec3(0.0, 1.534, 5.110), Vec3(0.0, 1.534, 5.110) } }
 	},
@@ -365,7 +395,7 @@ VehicleData = {
 		Type = VehicleTypes.Plane,
 		Terrain = VehicleTerrains.Air,
 		Parts = { { -2, -2 } },
-		Speed = { { 880, 10000 } },
+		Speed = { { 880, 540 } }, -- Gun, rocket pods (recorded: 495 m/s over 400 m, 640 m/s over 1100 m).
 		Drop = { { 0.0, 0.0 } },
 		Offset = { { Vec3(0.0, 0.880, 6.540), Vec3(0.0, 0.880, 6.540) } }
 	},
@@ -374,7 +404,7 @@ VehicleData = {
 		Type = VehicleTypes.Plane,
 		Terrain = VehicleTerrains.Air,
 		Parts = { { -2, -2 } },
-		Speed = { { 880, 10000 } },
+		Speed = { { 880, 540 } }, -- Gun, rocket pods (recorded: 495 m/s over 400 m, 640 m/s over 1100 m).
 		Drop = { { 0.0, 0.0 } },
 		Offset = { { Vec3(0.0, 0.880, 6.540), Vec3(0.0, 0.880, 6.540) } }
 	},
@@ -383,7 +413,7 @@ VehicleData = {
 		Type = VehicleTypes.Plane,
 		Terrain = VehicleTerrains.Air,
 		Parts = { { -2, -2 } },
-		Speed = { { 880, 10000 } },
+		Speed = { { 880, 540 } }, -- Gun, rocket pods (recorded: 495 m/s over 400 m, 640 m/s over 1100 m).
 		Drop = { { 0.0, 0.0 } },
 		Offset = { { Vec3(0.0, 1.031, 3.853), Vec3(0.0, 1.031, 3.853) } }
 	},
@@ -392,7 +422,7 @@ VehicleData = {
 		Type = VehicleTypes.Plane,
 		Terrain = VehicleTerrains.Air,
 		Parts = { { -2, -2 } },
-		Speed = { { 880, 10000 } },
+		Speed = { { 880, 540 } }, -- Gun, rocket pods (recorded: 495 m/s over 400 m, 640 m/s over 1100 m).
 		Drop = { { 0.0, 0.0 } },
 		Offset = { { Vec3(0.0, 1.549, 8.190), Vec3(0.0, 1.549, 8.190) } }
 	},
@@ -401,7 +431,7 @@ VehicleData = {
 		Type = VehicleTypes.Plane,
 		Terrain = VehicleTerrains.Air,
 		Parts = { { -2, -2 } },
-		Speed = { { 880, 10000 } },
+		Speed = { { 880, 540 } }, -- Gun, rocket pods (recorded: 495 m/s over 400 m, 640 m/s over 1100 m).
 		Drop = { { 0.0, 0.0 } },
 		Offset = { { Vec3(0.0, 1.549, 8.190), Vec3(0.0, 1.549, 8.190) } }
 	},
@@ -410,7 +440,7 @@ VehicleData = {
 		Type = VehicleTypes.Plane,
 		Terrain = VehicleTerrains.Air,
 		Parts = { { -2, -2 } },
-		Speed = { { 880, 10000 } },
+		Speed = { { 880, 540 } }, -- Gun, rocket pods (recorded: 495 m/s over 400 m, 640 m/s over 1100 m).
 		Drop = { { 0.0, 0.0 } },
 		Offset = { { Vec3(-0.001, 1.025, 5.963), Vec3(-0.001, 1.025, 5.963) } }
 	},
@@ -420,7 +450,8 @@ VehicleData = {
 		Type = VehicleTypes.Chopper,
 		Terrain = VehicleTerrains.Air,
 		Parts = { { -2, -2 }, { 14, 14 } },
-		Speed = { { 300, 10000 }, { 600, 999 } },
+		Speed = { { 420, 10000 }, { 600, 999 } },
+		AimOffset = { { Vec3(-0.006, -0.021, 0), Vec3(0, 0, 0) } }, -- The rockets leave 1.2 degrees above the nose.
 		Drop = { { 0.0, 0.0 }, { 0.0, 0.0 } },
 		FirstPassengerSeat = 3,
 		Offset = { { Vec3(3.374, 0.258, 1.802), Vec3(3.374, 0.258, 1.802) }, { Vec3(0.0, 0.0, 0.345), Vec3(0.0, 0.0, 0.345) } }
@@ -430,7 +461,8 @@ VehicleData = {
 		Type = VehicleTypes.Chopper,
 		Terrain = VehicleTerrains.Air,
 		Parts = { { -2, -2 }, { 14, 14 } },
-		Speed = { { 300, 10000 }, { 600, 999 } },
+		Speed = { { 420, 10000 }, { 600, 999 } },
+		AimOffset = { { Vec3(-0.006, -0.021, 0), Vec3(0, 0, 0) } }, -- The rockets leave 1.2 degrees above the nose.
 		Drop = { { 0.0, 0.0 }, { 0.0, 0.0 } },
 		FirstPassengerSeat = 3,
 		Offset = { { Vec3(3.374, 0.258, 1.802), Vec3(3.374, 0.258, 1.802) }, { Vec3(0.0, 0.0, 0.345), Vec3(0.0, 0.0, 0.345) } }
@@ -470,7 +502,8 @@ VehicleData = {
 		Type = VehicleTypes.Chopper,
 		Terrain = VehicleTerrains.Air,
 		Parts = { { -2, -2 }, { 6, 6 } },
-		Speed = { { 300, 10000 }, { 600, 999 } },
+		Speed = { { 420, 10000 }, { 600, 999 } },
+		AimOffset = { { Vec3(-0.006, -0.021, 0), Vec3(0, 0, 0) } }, -- The rockets leave 1.2 degrees above the nose.
 		Drop = { { 0.0, 0.0 }, { 0.0, 0.0 } },
 		FirstPassengerSeat = 3,
 		Offset = { { Vec3(0.006, 0.499, 1.427), Vec3(0.006, 0.499, 1.427) }, { Vec3(0, -0.018, 0.427), Vec3(0, -0.018, 0.427) } }
@@ -570,9 +603,9 @@ VehicleData = {
 	["TechnicalTruck_Restricted"] = { Name = "[TECHNICAL TRUCK]", Type = VehicleTypes.NoArmorVehicle, Terrain = VehicleTerrains.Land, Parts = {} },
 
 	["Villa_SUV"] = { Name = "[SUV]", Type = VehicleTypes.NoArmorVehicle, Terrain = VehicleTerrains.Land, Parts = {} },
-	["QuadBike"] = { Name = "[QUAD BIKE]", Type = VehicleTypes.NoArmorVehicle, Terrain = VehicleTerrains.Land, Parts = {} },
-	["KLR650"] = { Name = "[DIRTBIKE]", Type = VehicleTypes.NoArmorVehicle, Terrain = VehicleTerrains.Land, Parts = {} },
-	["SkidLoader"] = { Name = "[SKID LOADER]", Type = VehicleTypes.NoArmorVehicle, Terrain = VehicleTerrains.Land, Parts = {} },
+	["QuadBike"] = { Name = "[QUAD BIKE]", Type = VehicleTypes.NoArmorVehicle, Terrain = VehicleTerrains.Land, Parts = {}, Bike = true },
+	["KLR650"] = { Name = "[DIRTBIKE]", Type = VehicleTypes.NoArmorVehicle, Terrain = VehicleTerrains.Land, Parts = {}, Bike = true },
+	["SkidLoader"] = { Name = "[SKID LOADER]", Type = VehicleTypes.NoArmorVehicle, Terrain = VehicleTerrains.Land, Parts = {}, SwingsWhenSteering = true },
 
 	["C130"] = {
 		Name = "[UNARMED_GUNSHIP]",

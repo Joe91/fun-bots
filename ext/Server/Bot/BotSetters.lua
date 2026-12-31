@@ -60,6 +60,16 @@ function Bot:SetShoot(p_Shoot)
 	self._Shoot = p_Shoot
 end
 
+---The direction the bot drives on its road: a new objective behind it counts the turn. Nil: on foot, or not started yet.
+---@param p_Point Waypoint
+---@return { x: number, z: number }|nil
+function Bot:_DrivingDirection(p_Point)
+	if self._VehicleStart == nil or self.m_Player.controlledEntryId ~= 0 then
+		return nil
+	end
+	return m_NodeCollection:VehicleHeading(p_Point, self._InvertPathDirection)
+end
+
 function Bot:SetObjectiveIfPossible(p_Objective, p_ObjectiveMode)
 	if self._Objective ~= p_Objective and p_Objective ~= '' then
 		-- On the mesh: if a route leads there (NavRoutes), e.g. to the path of a vehicle.
@@ -71,7 +81,8 @@ function Bot:SetObjectiveIfPossible(p_Objective, p_ObjectiveMode)
 		local s_Point = m_NodeCollection:Get(self._CurrentWayPoint, self._PathIndex)
 
 		if s_Point ~= nil then
-			local s_Direction, s_BestWaypoint = m_NodeCollection:ObjectiveDirection(s_Point, p_Objective, g_BotStates:IsInVehicleState(self.m_ActiveState))
+			local s_Direction, s_BestWaypoint = m_NodeCollection:ObjectiveDirection(s_Point, p_Objective, g_BotStates:IsInVehicleState(self.m_ActiveState),
+				self:_DrivingDirection(s_Point))
 			if s_BestWaypoint then
 				self._Objective = p_Objective
 				self._ObjectiveMode = p_ObjectiveMode
@@ -107,7 +118,8 @@ function Bot:SetObjective(p_Objective, p_ObjectiveMode)
 		local s_Point = m_NodeCollection:Get(self._CurrentWayPoint, self._PathIndex)
 
 		if s_Point ~= nil then
-			local s_Direction = m_NodeCollection:ObjectiveDirection(s_Point, self._Objective, g_BotStates:IsInVehicleState(self.m_ActiveState))
+			local s_Direction = m_NodeCollection:ObjectiveDirection(s_Point, self._Objective, g_BotStates:IsInVehicleState(self.m_ActiveState),
+				self:_DrivingDirection(s_Point))
 			if s_Direction then
 				self._InvertPathDirection = (s_Direction == 'Previous')
 			end
@@ -211,6 +223,7 @@ function Bot:ResetSpawnVars()
 	self._WayWaitTimer = 0.0
 	self._VehicleWaitTimer = 0.0
 	self._VehicleWaited = 0.0
+	self._OwnRepairEntity = nil
 	self._VehicleLookAroundTimer = 0.0
 	self._LookAroundYawOffset = 0.0
 	self._LookAroundYawGoal = 0.0
@@ -232,7 +245,6 @@ function Bot:ResetSpawnVars()
 	self._MeleeCooldownTimer = 0.0
 	self._ShootTraceTimer = 0.0
 	self._ActionTimer = 0.0
-	self._BrakeTimer = 0.0
 	self._DefendTimer = 0.0
 	self._SidewardsTimer = 0.0
 	self._KillYourselfTimer = 0.0
@@ -247,6 +259,7 @@ function Bot:ResetSpawnVars()
 	self._BreachKey = nil
 	self._BreachCount = 0
 	self._MeshAfterExit = false
+	self._ExitedAt = nil
 	self._MeshRetryTimer = 0.0
 	-- The node of the paths the bot decided at last (NavRoutes:Step): it doesn't go straight back there.
 	self._NavCame = nil
@@ -256,7 +269,10 @@ function Bot:ResetSpawnVars()
 	self._GroundAhead = nil
 	self._GroundProbeTime = 0.0
 	self._ChopperRecoverTime = 0.0
+	self._ChopperWedgedTime = 0.0
+	self._ChopperBackOffTime = 0.0
 	self._PassengerExitTime = nil
+	self._FlagDrive = nil
 	self._LeftVehicle = nil
 	self._LeftVehicleUntil = 0.0
 	self._StrandedTime = 0.0
@@ -264,6 +280,18 @@ function Bot:ResetSpawnVars()
 	self._VehicleAnchor = nil
 	self._VehicleGoal = nil
 	self._VehicleStart = nil
+	self._StartTurn = nil
+	self._StartWait = nil
+	self._TrafficDetour = nil
+	self._TrafficWait = 0.0
+	self._TrafficBraking = false
+	self._TurnPlan = nil
+	self._DrivingTurn = 0.0
+	self._Pivot = nil
+	self._PivotBraking = false
+	self._BendLimit = nil
+	self._RouteAhead = nil
+	self._TrafficState = nil
 	self._VehicleGoalBest = 0.0
 	self._VehicleGoalTime = 0.0
 	self._LowSpeedTimer = 0.0
@@ -289,8 +317,9 @@ function Bot:ResetSpawnVars()
 	self._ActiveAction = BotActionFlags.NoActionActive
 	self._KnifeWayPositions = {}
 
-	-- New side for the path-offset every life. Starts centered and fades in.
-	self.m_PathSide = nil
+	-- New lane for the path-offset every life. Starts centered and fades in.
+	self.m_PathLane = nil
+	self.m_OffsetDistance = 0.0
 	self.m_OffsetFactor = 0.0
 	self.m_OffsetCenterTimer = 0.0
 	self.m_PathOffsetCache = {}
@@ -315,6 +344,7 @@ function Bot:ResetSpawnVars()
 	self.m_DelayedInputs = {}
 
 	self._Pid_Drv_Yaw:Reset()
+	self._Pid_Drv_YawSwinging:Reset()
 	self._Pid_Drv_Throttle:Reset()
 	self._Pid_Drv_YawChopper:Reset()
 	self._Pid_Drv_Height:Reset()

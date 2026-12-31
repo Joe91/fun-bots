@@ -44,6 +44,12 @@ end
 ---the vehicle can get destroyed or left while repairing.
 ---@return ControllableEntity|nil
 function Bot:UpdateRepairVehicleEntity()
+	-- Its own, it got out to repair it (_CheckOwnRepair).
+	if self._OwnRepairEntity ~= nil then
+		local s_Ok, s_Alive = pcall(function() return PhysicsEntity(self._OwnRepairEntity).internalHealth > 0.0 end)
+		self._RepairVehicleEntity = s_Ok and s_Alive and self._OwnRepairEntity or nil
+		return self._RepairVehicleEntity
+	end
 	local s_ShootPlayer = self._ShootPlayer
 	local s_Controllable = s_ShootPlayer ~= nil and s_ShootPlayer.soldier ~= nil and s_ShootPlayer.controlledControllable or nil
 
@@ -289,6 +295,16 @@ function Bot:ShootAt(p_Player, p_IgnoreYaw)
 	return false
 end
 
+---The health of a vehicle the crew gets out at (of its full health, not of what it had when the bot got in), and what
+---it has now.
+---@param p_Entity ControllableEntity
+---@return number
+---@return number
+local function _ExitHealth(p_Entity)
+	local s_Health = PhysicsEntity(p_Entity).internalHealth
+	return g_GameDirector:NoteVehicleHealth(p_Entity, s_Health).Full * Registry.VEHICLES.VEHICLE_EXIT_HEALTH / 100.0, s_Health
+end
+
 ---@param p_Entity ControllableEntity|nil
 ---@param p_PlayerIsDriver boolean
 ---@return integer
@@ -305,6 +321,11 @@ function Bot:_EnterVehicleEntity(p_Entity, p_PlayerIsDriver)
 		return -2
 	end
 
+	-- Launchers (TOW, Kornet) are not for the bots.
+	if m_Vehicles:IsVehicleType(s_VehicleData, VehicleTypes.StationaryLauncher) then
+		return -2
+	end
+
 	if not Config.UseAirVehicles and m_Vehicles:IsAirVehicle(s_VehicleData) then
 		return -3 -- Not allowed to use.
 	end
@@ -317,9 +338,26 @@ function Bot:_EnterVehicleEntity(p_Entity, p_PlayerIsDriver)
 		return -2
 	end
 
+	-- Its driver repairs it and gets back in.
+	if not p_PlayerIsDriver and g_GameDirector:IsRepairedByOther(p_Entity, self.m_Id) then
+		return -2
+	end
+
 	-- Nothing for a bot to drive it on: it would stand there with its crew.
 	if not p_PlayerIsDriver and not g_GameDirector:HasVehicleWay(s_VehicleData, p_Entity) then
 		return -3
+	end
+
+	-- A real player runs for the empty vehicle: theirs, the bot doesn't snatch the driver's seat.
+	if not p_PlayerIsDriver and p_Entity:GetPlayerInEntry(0) == nil and s_VehicleData.Type ~= VehicleTypes.Gunship
+		and g_GameDirector:PlayerComing(p_Entity, self.m_Player.teamId) then
+		return -2
+	end
+
+	-- Burnt down that far: the crew gets out, nobody gets in.
+	local s_ExitHealth, s_Health = _ExitHealth(p_Entity)
+	if not p_PlayerIsDriver and s_Health <= s_ExitHealth then
+		return -2
 	end
 
 	local s_MaxEntries = m_Vehicles:GetBotSeatCount(p_Entity, s_VehicleData, p_PlayerIsDriver)
@@ -337,17 +375,13 @@ function Bot:_EnterVehicleEntity(p_Entity, p_PlayerIsDriver)
 			if not self:IsSeated() then
 				goto next_seat
 			end
-			self._ExitVehicleHealth = PhysicsEntity(p_Entity).internalHealth * (Registry.VEHICLES.VEHICLE_EXIT_HEALTH / 100.0)
+			self._ExitVehicleHealth = s_ExitHealth
 			-- Get ID.
 			self.m_ActiveVehicle = s_VehicleData
 			self._ActiveVehicleWeaponSlot = 0
 			self:UpdateVehicleMovableId()
 			if s_SeatIndex == 0 then
-				if m_Vehicles:IsVehicleType(s_VehicleData, VehicleTypes.StationaryLauncher) then
-					-- Nothing to wait for: the timer only runs down while driving (UpdateNormalMovementVehicle), never in a
-					-- launcher, and while it runs the bot isn't checked for getting out (GameDirector:_CheckVehicleProgress).
-					self._VehicleWaitTimer = 0.0
-				elseif s_SeatIndex == s_MaxEntries - 1 then
+				if s_SeatIndex == s_MaxEntries - 1 then
 					self._VehicleWaitTimer = 0.5 -- Always wait a short time to check for free start.
 					if Globals.IsAirSuperiority then
 						self._VehicleTakeoffTimer = 0.0
@@ -360,7 +394,6 @@ function Bot:_EnterVehicleEntity(p_Entity, p_PlayerIsDriver)
 				else
 					self._VehicleWaitTimer = Config.VehicleWaitForPassengersTime
 					self._VehicleWaited = 0.0
-					self._BrakeTimer = 0.0
 				end
 			else
 				self._VehicleWaitTimer = 0.0
@@ -420,7 +453,7 @@ function Bot:_EnterPassengerSeat(p_Entity)
 	if not self:IsSeated() then
 		return -2
 	end
-	self._ExitVehicleHealth = PhysicsEntity(p_Entity).internalHealth * (Registry.VEHICLES.VEHICLE_EXIT_HEALTH / 100.0)
+	self._ExitVehicleHealth = _ExitHealth(p_Entity)
 	self.m_ActiveVehicle = s_VehicleData
 	self._ActiveVehicleWeaponSlot = 0
 	self:UpdateVehicleMovableId()

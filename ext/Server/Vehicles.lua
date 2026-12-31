@@ -15,7 +15,7 @@ local s_VehicleNameByDataGuid = {}
 
 ---Name of the vehicle (key of VehicleData) of a vehicle-entity.
 ---@param p_Entity ControllableEntity|Entity
----@return string
+---@return string|nil nil: no vehicle (any more)
 function Vehicles:GetVehicleNameOfEntity(p_Entity)
 	local s_Data = p_Entity.data
 	local s_Guid = s_Data.instanceGuid
@@ -23,6 +23,10 @@ function Vehicles:GetVehicleNameOfEntity(p_Entity)
 	local s_Name = s_Key and s_VehicleNameByDataGuid[s_Key]
 
 	if s_Name == nil then
+		-- The entity of a destroyed vehicle, its place taken by a soldier in the meantime.
+		if not s_Data:Is('VehicleEntityData') then
+			return nil
+		end
 		s_Name = (VehicleEntityData(s_Data).controllableType:gsub(".+/.+/", ""))
 		if s_Key then
 			s_VehicleNameByDataGuid[s_Key] = s_Name
@@ -67,6 +71,19 @@ function Vehicles:GetVehicle(p_Player)
 	end
 	m_Logger:Write("s_VehicleName: " .. s_VehicleName)
 	return VehicleData[s_VehicleName]
+end
+
+---Damage to a vehicle as from a hit (its internalHealth can only be read, the game takes no other value).
+---@param p_Entity ControllableEntity
+---@param p_Damage number
+function Vehicles:Damage(p_Entity, p_Damage)
+	local s_Info = DamageInfo()
+	s_Info.position = p_Entity.transform.trans:Clone()
+	s_Info.origin = p_Entity.transform.trans:Clone()
+	s_Info.direction = Vec3(0.0, -1.0, 0.0)
+	s_Info.damage = p_Damage
+	s_Info.shouldForceDamage = true
+	PhysicsEntity(p_Entity):ApplyDamage(s_Info)
 end
 
 ---@param p_Entity ControllableEntity | Entity
@@ -296,6 +313,13 @@ function Vehicles:IsPassengerSeat(p_VehicleData, p_Index)
 	return p_Index > 0;
 end
 
+---Drives on land: the ones that swim as well.
+---@param p_VehicleData VehicleDataInner|nil
+---@return boolean
+function Vehicles:IsLandVehicle(p_VehicleData)
+	return p_VehicleData ~= nil and (p_VehicleData.Terrain == VehicleTerrains.Land or p_VehicleData.Terrain == VehicleTerrains.Amphibious)
+end
+
 ---@param p_VehicleData VehicleDataInner
 ---@param p_VehicleTerrain VehicleTerrains
 function Vehicles:IsNotVehicleTerrain(p_VehicleData, p_VehicleTerrain)
@@ -369,6 +393,14 @@ function Vehicles:IsArmoredVehicleType(p_VehicleType)
 		or p_VehicleType == VehicleTypes.IFV
 		or p_VehicleType == VehicleTypes.MobileArtillery
 		or p_VehicleType == VehicleTypes.LightAA
+end
+
+---Vehicles an engineer of the crew gets out of to repair them (Bot:_CheckOwnRepair), bots spawn into them as engineers.
+---@param p_VehicleData VehicleDataInner|nil
+---@return boolean
+function Vehicles:IsRepairedByCrew(p_VehicleData)
+	local s_Type = self:VehicleType(p_VehicleData)
+	return self:IsArmoredVehicleType(s_Type) or s_Type == VehicleTypes.AntiAir
 end
 
 ---@param p_VehicleType VehicleTypes

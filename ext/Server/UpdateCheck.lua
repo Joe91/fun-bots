@@ -127,14 +127,15 @@ end
 -- Callback for updateCheck async request.
 ---@param httpRequest HttpResponse|nil
 local function updateCheckCB(httpRequest)
-	if httpRequest == nil then
+	-- No answer or an error of GitHub (the rate limit: 60 requests an hour per address).
+	if httpRequest == nil or httpRequest.status ~= 200 then
 		UpdateFinished(-1, nil, nil, nil, nil)
 		return
 	end
 	-- Parse JSON.
 	local s_EndpointJSON = json.decode(httpRequest.body)
 
-	if s_EndpointJSON == nil then
+	if type(s_EndpointJSON) ~= 'table' then
 		UpdateFinished(-1, nil, nil, nil, nil)
 		do return end
 	end
@@ -151,11 +152,17 @@ local function updateCheckCB(httpRequest)
 		s_RemoteTimestamp = s_EndpointJSON['published_at']
 		s_RemoteUrl = s_EndpointJSON['html_url']
 	elseif Registry.VERSION.UPDATE_CHANNEL == VersionType.Stable then
-		s_RemoteVersion = s_EndpointJSON[1]['tag_name']
-		s_RemoteTimestamp = s_EndpointJSON[1]['published_at']
-		s_RemoteUrl = s_EndpointJSON[1]['html_url']
+		local s_Latest = s_EndpointJSON[1] or {}
+		s_RemoteVersion = s_Latest['tag_name']
+		s_RemoteTimestamp = s_Latest['published_at']
+		s_RemoteUrl = s_Latest['html_url']
 	elseif Registry.VERSION.UPDATE_CHANNEL == VersionType.DevBuild then
-		s_RemoteVersion = s_EndpointJSON[1]['name']
+		s_RemoteVersion = (s_EndpointJSON[1] or {})['name']
+	end
+
+	if type(s_RemoteVersion) ~= 'string' or type(s_CurrentVersion) ~= 'string' then
+		UpdateFinished(-1, nil, nil, nil, nil)
+		return
 	end
 
 	local s_Result = CompareVersion(s_CurrentVersion, s_RemoteVersion)

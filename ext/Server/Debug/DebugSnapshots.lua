@@ -160,6 +160,8 @@ function DebugSnapshots.CollectBots()
 				s_Entry.speedWhy = l_Bot._ZoneSpeedReason
 			end
 			s_Entry.speed = l_Bot.m_ActiveSpeedValue
+			-- Other vehicles in the way of the driver (VehicleMovement:UpdateTraffic).
+			s_Entry.traffic = l_Bot._TrafficState
 			-- Rush: left the combat area, waits at the border (Bot:OnCombatAreaLeft).
 			s_Entry.border = l_Bot.m_Border ~= nil or nil
 

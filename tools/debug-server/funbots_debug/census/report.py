@@ -469,16 +469,19 @@ def _check_spawns(entities: dict, nodes: _Nodes, issues: list[Issue], summary: d
 
 # --- grids around the objectives -----------------------------------------------------------------------------------
 
-def area_graph(area: dict) -> tuple[dict[tuple[int, int, int], tuple[float, float, int, float]],
+def area_graph(area: dict, first_row: int = 0, first_column: int = 0) -> tuple[dict[tuple[int, int, int], tuple[float, float, int, float]],
                                     dict[tuple[int, int, int], list[tuple[int, int, int]]]]:
     """Walkable surfaces of a grid and their connections. A surface is (row, column, layer) -> (y, normal-y, edges,
     headroom). Two surfaces of neighbour-cells are connected if the height step is small and no ray between them hit
     at chest height (or at knee height without a step), in either direction (bits 16-128: the rays back, from censuses
     that have them). A lower floor needs LAYER_GAP below the one above: the vertical rays also find the ground inside
-    of rocks and buildings, where the headroom-ray (from inside) hits nothing."""
+    of rocks and buildings, where the headroom-ray (from inside) hits nothing. first_row, first_column: numbers of the first
+    ones (level.py: the ones of the lattice)."""
     surfaces = {}
-    for row, cells in enumerate(area.get("cells") or []):
-        for column, cell in enumerate(as_list(cells)):
+    for row, cells in enumerate(area.get("cells") or [], first_row):
+        for column, cell in enumerate(as_list(cells), first_column):
+            if not cell:
+                continue
             values = as_list(cell)
             above = None
             for layer in range(len(values) // 4):
@@ -491,21 +494,21 @@ def area_graph(area: dict) -> tuple[dict[tuple[int, int, int], tuple[float, floa
                     edges = (edges | (edges >> 4)) & 0xF
                     surfaces[(row, column, layer)] = (y, normal, edges, headroom)
 
-    by_cell: dict[tuple[int, int], list[tuple[int, tuple]]] = defaultdict(list)
-    for (row, column, layer), surface in surfaces.items():
-        by_cell[(row, column)].append((layer, surface))
+    # The same objects as keys everywhere: a level has a million of them.
+    by_cell: dict[tuple[int, int], list[tuple[tuple, float]]] = defaultdict(list)
+    for key, surface in surfaces.items():
+        by_cell[(key[0], key[1])].append((key, surface[0]))
 
     links: dict[tuple[int, int, int], list[tuple[int, int, int]]] = defaultdict(list)
-    for (row, column, layer), (y, _, edges, _) in surfaces.items():
+    for key, (y, _, edges, _) in surfaces.items():
         # +x: bits 1 (knee) and 2 (chest), +z: bits 4 and 8. The rays start at this surface.
         for d_row, d_column, knee, chest in ((0, 1, 1, 2), (1, 0, 4, 8)):
-            for other_layer, (other_y, _, _, _) in by_cell.get((row + d_row, column + d_column), []):
+            for other, other_y in by_cell.get((key[0] + d_row, key[1] + d_column), ()):
                 step = abs(other_y - y)
                 if step > STEP_HEIGHT or edges & chest or (edges & knee and step < 0.3):
                     continue
-                a, b = (row, column, layer), (row + d_row, column + d_column, other_layer)
-                links[a].append(b)
-                links[b].append(a)
+                links[key].append(other)
+                links[other].append(key)
     return surfaces, links
 
 

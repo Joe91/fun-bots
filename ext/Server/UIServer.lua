@@ -92,9 +92,9 @@ function FunBotUIServer:_onBotEditorEvent(p_Player, p_Data)
 		return
 	end
 
-	local request = json.decode(p_Data)
+	local request = type(p_Data) == 'string' and json.decode(p_Data) or nil
 
-	if request == nil or type(request.action) ~= 'string' then
+	if type(request) ~= 'table' or type(request.action) ~= 'string' then
 		return
 	end
 
@@ -421,7 +421,11 @@ function FunBotUIServer:_onUIRequestSaveSettings(p_Player, p_Data)
 		return
 	end
 
-	local request = json.decode(p_Data)
+	local request = type(p_Data) == 'string' and json.decode(p_Data) or nil
+
+	if type(request) ~= 'table' then
+		return
+	end
 
 	self:_writeSettings(p_Player, request)
 end

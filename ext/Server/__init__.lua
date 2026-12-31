@@ -29,6 +29,8 @@ require('__shared/Settings/SettingsDefinition')
 require('__shared/WeaponList')
 require('__shared/EbxEditUtils')
 require('__shared/Utils/Logger')
+---@type GarbageCollector
+local m_GarbageCollector = require('__shared/Utils/GarbageCollector')
 require('Vehicles')
 require('UIServer')
 require('BotStates/BotStates')
@@ -73,6 +75,8 @@ local m_NavZones = require('NavZones')
 require('NavRoutes')
 ---@type AimEvaluation
 local m_AimEvaluation = require('AimEvaluation')
+---@type AimProbe
+local m_AimProbe = require('Debug/AimProbe')
 ---@type ServerRaycasts
 local m_ServerRaycasts = require('ServerRaycasts')
 ---@type DebugBridge
@@ -103,9 +107,6 @@ end
 
 ---VEXT Shared Extension:Loaded Event
 function FunBotServer:OnExtensionLoaded()
-	if Registry.COMMON.USE_GENERATIONAL_GC then
-		collectgarbage("generational")
-	end
 	-- destroy all still existing bot-players first
 	m_BotManager:DestroyAllOldBotPlayers()
 	m_SettingsManager:OnExtensionLoaded()
@@ -168,6 +169,7 @@ end
 function FunBotServer:RegisterCustomEvents()
 	Events:Subscribe('NodeCollection:FinishedLoading', self, self.OnFinishedLoading)
 	NetEvents:Subscribe("Botmanager:RaycastResults", self, self.OnClientRaycastResults)
+	NetEvents:Subscribe('Debug:ClientRayStats', self, self.OnClientRayStats)
 	Events:Subscribe('Bot:AbortWait', self, self.OnBotAbortWait)
 	Events:Subscribe('Bot:ExitVehicle', self, self.OnBotExitVehicle)
 	NetEvents:Subscribe('Client:RequestSettings', self, self.OnRequestClientSettings)
@@ -276,6 +278,10 @@ end
 ---@param p_DeltaTime number
 ---@param p_SimulationDeltaTime number
 function FunBotServer:OnEngineUpdate(p_DeltaTime, p_SimulationDeltaTime)
+	if Registry.COMMON.GC_IN_STEPS then
+		m_GarbageCollector:Update(p_DeltaTime)
+	end
+	g_NavRoutes:OnEngineUpdate()
 	m_GameDirector:OnEngineUpdate(p_DeltaTime)
 	m_BotSpawner:OnEngineUpdate(p_DeltaTime, p_SimulationDeltaTime)
 	m_NodeEditor:OnEngineUpdate(p_DeltaTime, p_SimulationDeltaTime)
@@ -475,10 +481,16 @@ function FunBotServer:_UpdateRoundStats(p_DeltaTime)
 		return s_Count
 	end
 
-	local s_ConnectionChecks = 0
-	for _ in pairs(m_BotManager._ConnectionCheckState) do
-		s_ConnectionChecks = s_ConnectionChecks + 1
-	end
+	-- Rounds over all bot-bot pairs: every pair gets one sight-check per round (far pairs every second round).
+	local s_BotBotRounds = m_BotManager._BotBotRound - (self._StatsLastBotBotRound or m_BotManager._BotBotRound)
+	self._StatsLastBotBotRound = m_BotManager._BotBotRound
+	local s_BotBotRays = m_BotManager._StatsBotBotRays or 0
+	m_BotManager._StatsBotBotRays = 0
+	print(string.format("[RoundStats] BotBot: %d rounds over all pairs (%.2f s/round), %.1f sight-checks/s",
+		s_BotBotRounds, s_BotBotRounds > 0 and s_StatsElapsed / s_BotBotRounds or -1,
+		s_BotBotRays / math.max(s_StatsElapsed, 0.001)))
+
+	local s_ConnectionChecks = m_BotManager._BotBotPairsChecked
 
 	local s_Beacons = 0
 	for _ in pairs(m_GameDirector.m_Beacons) do
@@ -675,6 +687,7 @@ function FunBotServer:OnFinishedLoading()
 	-- The zones first: the GameDirector takes the MCOMs from them.
 	m_NavZones:OnLoadFinished()
 	m_GameDirector:OnLoadFinished()
+	m_GarbageCollector:CollectAll()
 end
 
 function FunBotServer:DestroyObstacles(p_LevelName, p_GameMode)
@@ -710,7 +723,7 @@ function FunBotServer:OnLevelDestroy()
 	m_ServerRaycasts:OnLevelDestroy()
 	m_DebugBridge:OnLevelDestroy()
 	local s_OldMemory = math.floor(collectgarbage("count") / 1024)
-	collectgarbage('collect')
+	m_GarbageCollector:CollectAll()
 	m_Logger:Write("*Collecting Garbage on Level Destroy: " ..
 		math.floor(collectgarbage("count") / 1024) .. " MB | Old Memory: " .. s_OldMemory .. " MB")
 end
@@ -777,6 +790,7 @@ function FunBotServer:OnPlayerKilled(p_Player, p_Inflictor, p_Position, p_Weapon
 	local s_Victim = m_BotManager:GetBotById(p_Player.id)
 	if s_Victim ~= nil then
 		s_Victim:NoteDeath()
+		m_BotSpawner:SettleLastTicket(s_Victim)
 	end
 	-- Killed for leaving the combat area (rush: the defenders in the area of the stage that fell) is no hazard.
 	if p_Weapon == 'DamageArea' and not self.m_OutsideCombatArea[p_Player.id] then
@@ -947,6 +961,9 @@ function FunBotServer:OnBulletEntityCollision(p_HookCtx, p_Entity, p_Hit, p_Give
 	if m_AimEvaluation:IsEnabled() then
 		m_AimEvaluation:OnBulletCollision(p_Entity, p_Hit, p_GiverInfo)
 	end
+	if m_AimProbe.m_Enabled then
+		m_AimProbe:OnBulletCollision(p_Hit, p_GiverInfo)
+	end
 
 	if Registry.COMMON.USE_BUGGED_HITBOXES then
 		return
@@ -975,6 +992,30 @@ end
 
 function FunBotServer:OnClientRaycastResults(p_Player, p_RaycastResults)
 	m_BotManager:OnClientRaycastResults(p_Player, p_RaycastResults)
+end
+
+---Debug: the raycast-costs of a client (ClientBotManager:_UpdateRayStats).
+---@param p_Player Player
+---@param p_Stats table
+function FunBotServer:OnClientRayStats(p_Player, p_Stats)
+	if Registry.DEBUG.ROUND_STATS_INTERVAL <= 0 or type(p_Stats) ~= 'table' then
+		return
+	end
+	local s_Seconds = math.max(tonumber(p_Stats.Seconds) or 1, 0.001)
+	local s_Rays = math.max(tonumber(p_Stats.Rays) or 0, 1)
+	print(string.format("[RoundStats] Client %s: %.1f frames/s | rays %.1f/s, %.3f ms/ray avg, max %.2f ms, max %.2f ms in one frame, %.3f ms/frame | bot-bot received %.1f/s done %.1f/s visible %d dropped %d queue max %d | enemy-check rays %.1f/s | tick-scale %.2f",
+		p_Player.name, (p_Stats.Frames or 0) / s_Seconds, (p_Stats.Rays or 0) / s_Seconds,
+		(p_Stats.RayMs or 0) / s_Rays, p_Stats.RayMaxMs or 0, p_Stats.FrameRayMaxMs or 0,
+		(p_Stats.RayMs or 0) / math.max(p_Stats.Frames or 1, 1),
+		(p_Stats.BotBotReceived or 0) / s_Seconds, (p_Stats.BotBotDone or 0) / s_Seconds, p_Stats.BotBotVisible or 0,
+		p_Stats.Dropped or 0, p_Stats.QueueMax or 0, (p_Stats.EnemyRays or 0) / s_Seconds,
+		tonumber(p_Stats.TickScale) or 0))
+	print(string.format("[RoundStats] Client %s: render %.1f fps, longest frame %.1f ms, %d frames > 25 ms | update %.3f ms avg, max %.2f ms (with GC %d, max %.2f ms, without max %.2f ms) | rays > 2 ms: %d (GC inside %d) | player list max %.2f ms, send max %.2f ms, %.1f sends/s %.3f ms avg | pair lookup max %.2f ms, rest of the update max %.2f ms",
+		p_Player.name, (p_Stats.RenderFrames or 0) / s_Seconds, p_Stats.RenderMaxMs or 0, p_Stats.Hitches or 0,
+		(p_Stats.UpdateMs or 0) / math.max(p_Stats.Frames or 1, 1), p_Stats.UpdateMaxMs or 0, p_Stats.GcUpdates or 0,
+		p_Stats.GcMaxMs or 0, p_Stats.NoGcMaxMs or 0, p_Stats.SlowRays or 0, p_Stats.SlowRaysGc or 0,
+		p_Stats.PlayersMaxMs or 0, p_Stats.SendMaxMs or 0, (p_Stats.Sends or 0) / s_Seconds,
+		(p_Stats.SendMs or 0) / math.max(p_Stats.Sends or 1, 1), p_Stats.PairMaxMs or 0, p_Stats.OtherMaxMs or 0))
 end
 
 function FunBotServer:OnBotAbortWait(p_BotId)
@@ -1026,6 +1067,9 @@ function FunBotServer:OnSpawnGrenade(p_Player, p_Args)
 end
 
 function FunBotServer:OnDestroyObstaclesTest(p_Player, p_Args)
+	if type(p_Args) ~= 'table' then
+		return
+	end
 	self:DestroyObstacles(p_Args[1], p_Args[2])
 end
 
@@ -1290,7 +1334,11 @@ function FunBotServer:SetGameMode(p_GameMode, p_LevelName)
 		Globals.IsConquest = false
 	end
 
-	-- Counts as conquest (tickets), but no objectives on its paths and no mesh: the bots walk the paths as in deathmatch.
+	-- A mod: conquest small of MP_001 around B, with its own waypoint-file (MP_001_BFLAG, NodeEditor:OnLevelLoaded).
+	Globals.IsBflag = p_GameMode == 'BFLAG0' or p_GameMode == 'BFLAG'
+
+	-- Counts as conquest (the stands of the flags are HQs). With a mesh the flags are the objectives
+	-- (GameDirector:_InitFlags), without one the bots walk the paths as in deathmatch.
 	Globals.IsCtf = p_GameMode == 'CaptureTheFlag0'
 
 	if p_GameMode == 'AirSuperiority0' then

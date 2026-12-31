@@ -39,6 +39,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .backups import backup
+from .census import shared
 from .census.navpaths import MESH_ROW, is_cut, write_db
 from .paths.mapfile import HEADER, MapData
 
@@ -52,7 +53,8 @@ CENSUS = DEBUG_SERVER / "census"
 STEPS = ("export", "label", "import", "census", "cut", "check", "report")
 # Modes whose bots go for objectives: they need the census, the mesh and the cut. The others only walk the paths.
 MESH_MODES = ("ConquestLarge0", "ConquestSmall0", "ConquestAssaultLarge0", "ConquestAssaultSmall0",
-              "ConquestAssaultSmall1", "RushLarge0", "SquadRush0", "TankSuperiority0", "Domination0")
+              "ConquestAssaultSmall1", "RushLarge0", "SquadRush0", "TankSuperiority0", "Domination0",
+              "CaptureTheFlag0")
 PATH_MODES = ("TeamDeathMatch0", "TeamDeathMatchC0", "SquadDeathMatch0", "GunMaster0", "Scavenger0")
 # Close Quarters levels: their floors and walls are detail-meshes, the rays of the census see them only with
 # --detail-mesh (XP2_Office Domination: 325 points without, 522 with). Their storeys fit into the floors per cell of
@@ -105,10 +107,11 @@ def export_map(db: Path, name: str) -> MapData:
     return MapData.parse(text)
 
 
-def import_map(db: Path, name: str, data: MapData, networks: dict | None) -> None:
-    """The waypoints (and the mesh, if any) into mod.db. Without mesh only the waypoints, the mesh-table stays."""
+def import_map(db: Path, name: str, data: MapData, networks: dict | None, navzones: Path = NAVZONES) -> None:
+    """The waypoints (and the mesh, if any) into mod.db. Without mesh only the waypoints, the mesh-table stays. navzones:
+    the folder of the meshes, for a section its shared part goes in as well (shared.py)."""
     if networks is not None:
-        write_db(db, name, data, networks)
+        write_db(db, name, data, networks, navzones)
         return
     connection = sqlite3.connect(db, timeout=30.0)
     try:
@@ -176,7 +179,7 @@ def level_states(mapfiles: Path = MAPFILES, navzones: Path = NAVZONES, census: P
             mesh = None
             if zones_file.is_file():
                 try:
-                    networks = json.loads(zones_file.read_text(encoding="utf-8"))
+                    networks = shared.load(zones_file)
                     mesh = {"zones": len(networks.get("zones") or []), "points": len(networks.get("points") or []),
                             "junctions": len(networks.get("attach") or [])}
                 except (OSError, ValueError):
@@ -395,7 +398,7 @@ class MapWorkbench:
             zones_file = self.navzones / f"{name}.json"
             networks = json.loads(zones_file.read_text(encoding="utf-8")) if zones_file.is_file() else None
             self._backup(job, "import", [], self.db)
-            import_map(self.db, name, data, networks)
+            import_map(self.db, name, data, networks, self.navzones)
             job.log.append(f"written {name} into {self.db}" + (" with its mesh" if networks else ""))
             return True
         if job.step == "label":

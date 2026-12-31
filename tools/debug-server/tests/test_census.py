@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -121,6 +122,41 @@ class CensusTest(unittest.TestCase):
             self.assertEqual(merge(dict(new, mode="ConquestLarge0"), file)["nodes"], {})
             self.assertEqual(merge(dict(new, parts=["entities", "nodes", "areas"]), file)["nodes"], {})
 
+    def test_new_census_keeps_the_recorded_paths(self):
+        # The paths are cut at the mesh by now: the ones of the census before stay, also over the census after that.
+        import gzip
+        import json
+        from funbots_debug.census.store import merge
+        level = {"level": "Levels/MP_001/MP_001", "mode": "RushLarge0", "parts": ["entities", "nodes", "areas", "rooms"]}
+        long = {"1": {"points": [[x, 0, 0] for x in range(30)]}, "2": {"points": [[0, 0, 0]] * 50, "vehicles": ["land"]}}
+        cut = {"1": {"points": [[x, 0, 0] for x in range(5)]}}
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "MP_001_RushLarge0.json.gz"
+            for round_ in range(2):
+                with gzip.open(file, "wt", encoding="utf-8") as stream:
+                    json.dump(dict(level, nodes=long) if round_ == 0 else merged, stream)
+                merged = merge(dict(level, nodes=cut), file)
+                self.assertEqual(merged["nodes"], cut)
+                self.assertEqual(merged["recorded"], {"1": long["1"]})
+            self.assertNotIn("recorded", merge(dict(level, nodes=long, mode="ConquestLarge0"), file))
+
+    def test_unknown_part_keeps_the_file(self):
+        # A debug-server older than the mod: a census of a part it doesn't know overwrote the file with an empty one.
+        import gzip
+        import json
+        from funbots_debug.census.store import merge
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "MP_001_ConquestLarge0.json.gz"
+            old = {"level": "Levels/MP_001/MP_001", "mode": "ConquestLarge0", "parts": ["entities", "nodes", "areas"],
+                   "entities": {"mcoms": []}, "nodes": {"1": {}}, "links": [], "areas": [{"name": "a"}]}
+            with gzip.open(file, "wt", encoding="utf-8") as stream:
+                json.dump(old, stream)
+            data = merge({"level": old["level"], "mode": old["mode"], "parts": ["something"], "areas": [], "nodes": {}}, file)
+            self.assertEqual((data["areas"], data["nodes"]), (old["areas"], old["nodes"]))
+            data = merge({"level": old["level"], "mode": old["mode"], "parts": ["rooms"], "areas": [], "nodes": {},
+                          "rooms": {"1": {"left": [2], "right": [0], "sum": 1.0}}}, file)
+            self.assertEqual((data["areas"], data["rooms"]["1"]["left"]), (old["areas"], [2]))
+
     def test_out_of_area(self):
         # Each team gets the smallest shape around its HQ, the big one (aircraft) counts for nobody.
         big = {"points": [[-500, 0, -500], [500, 0, -500], [500, 0, 500], [-500, 0, 500]]}
@@ -184,6 +220,20 @@ class CensusTest(unittest.TestCase):
         self.assertEqual([(area["name"], area["radius"]) for area in hub._census_areas()], [("a", 45.0)])
 
 
+def _stairs_area() -> dict:
+    """Level ground, 10 x 10 m (0.5 m cells). Stairs 1.5 m wide (columns 9 to 11) up from row 8 to a landing 2.7 m above the
+    ground, from row 15 on; beside them the ground goes on."""
+    rows = []
+    for row in range(21):
+        cells = []
+        for column in range(21):
+            height = 0.35 * min(8, row - 7) if 9 <= column <= 11 and row >= 8 else 0.0
+            cells.append([height, 1.0, 0, -1])
+        rows.append(cells)
+    return {"name": "a", "kind": "capturepoint", "center": [5.0, 0.0, 5.0], "radius": 30.0, "x0": 0.0,
+            "z0": 0.0, "step": 0.5, "columns": 21, "rows": 21, "layers": 1, "cells": rows}
+
+
 def _rooms_area(door: bool) -> dict:
     """Two flat 10 x 10 m rooms side by side (0.5 m cells), a wall between them at column 20, with a door or not."""
     rows = []
@@ -234,6 +284,23 @@ class NavzonesTest(unittest.TestCase):
                     t = (10.0 - p[0]) / (q[0] - p[0])
                     self.assertTrue(4.0 <= p[2] + t * (q[2] - p[2]) <= 6.0)
 
+    def test_way_onto_stairs_begins_at_their_foot(self):
+        from funbots_debug.census import navzones
+        grid = navzones._Area(_stairs_area())
+        clearance = navzones._clearance(grid)
+
+        def key(row, column):
+            return next(other for other in grid.surfaces if other[:2] == (row, column))
+
+        # From the side onto the first step: first to the foot of the stairs, level and in line with them.
+        way = [key(8, 17), key(8, 10), key(15, 10)]
+        found = navzones._onto_stairs(grid, clearance, way)
+        self.assertEqual(found, [way[0], key(6, 10), *way[1:]])
+        self.assertEqual(navzones._onto_stairs(grid, clearance, way[::-1]), found[::-1])
+        # Coming about straight, or past them over level ground: as it is.
+        for way in ([key(2, 10), key(8, 10), key(15, 10)], [key(8, 17), key(6, 10), key(3, 4)]):
+            self.assertEqual(navzones._onto_stairs(grid, clearance, way), way)
+
     def test_corner_in_the_middle_of_a_door(self):
         # A 2.5 m door (rows 8-12): the simplified way leads past the end of the wall (row 11), its corner is moved to
         # where the way through the door has the most room (MP_Subway conquest: a corner 0.1 m from the end of a
@@ -256,6 +323,27 @@ class NavzonesTest(unittest.TestCase):
         self.assertTrue(crossings)
         for z in crossings:
             self.assertTrue(4.75 <= z <= 5.25, z)
+
+    def test_free_ground_beside_a_connection(self):
+        # From z = 2 m to 8 m in the left room, the wall at x = 10 m is on its right.
+        from funbots_debug.census import navzones
+        grid = navzones._Merged([_rooms_area(True)])
+        clearance = navzones._clearance(grid)
+
+        def widths(x):
+            a, b = (grid.by_cell[(row, round(x / 0.5))][0] for row in (4, 16))
+            return [navzones._side_width(grid, clearance, a, b, side) * navzones.WIDTH_STEP for side in (-1, 1)]
+
+        left, right = widths(7.0)
+        self.assertTrue(1.0 <= right <= 2.5, right)
+        self.assertTrue(5.0 <= left <= navzones.WIDTH_MAX, left)
+        # Right at the wall: nothing on that side, but the ground on the other one.
+        left, right = widths(9.5)
+        self.assertEqual(right, 0)
+        self.assertGreaterEqual(left, 4.0)
+        # Two digits for each straight piece, from corner to corner.
+        zone = self._build(door=True)
+        self.assertEqual(len(zone["widths"]), sum(2 * len(edge[3]) + 2 for edge in zone["edges"]))
 
     def test_connection_blocked_with_moved_corners_gets_the_census_corners(self):
         from funbots_debug.census import navzones
@@ -335,6 +423,35 @@ class NavzonesTest(unittest.TestCase):
         self.assertTrue(climbing)
         self.assertTrue(any(len(edge) > 4 and edge[4] == 1 for edge in climbing))
 
+    def test_drop_leads_down_only_without_corners_in_the_air(self):
+        from funbots_debug.census import navzones
+        # XP2_Office: over the railing of the upper floor, 4 m down. The proven way didn't tell that it leads down only.
+        line = [[31.0, 10.8, -14.5], [30.0, 10.8, -13.0], [30.8, 12.6, -17.4], [30.8, 11.2, -18.2], [30.9, 9.7, -19.0],
+                [30.9, 7.4, -19.9], [31.0, 6.4, -19.0], [31.0, 6.4, -19.5]]
+        for way in (1, -1):
+            points = [[*line[0], 1, 0, 0], [*line[-1], 1, 0, 0]][::way]
+            network = navzones._drops({"points": points, "edges": [[0, 1, 15.0, line[1:-1][::way]], [0, 1, 5.0, []]]})
+            edge = network["edges"][0]
+            self.assertEqual(edge[3][::way], [[30.0, 10.8, -13.0], [30.8, 11.6, -17.4], [31.0, 6.4, -19.0]])
+            self.assertEqual((edge[5], edge[6]), ([1], way))
+        # Stairs stay as they are.
+        stairs = [[0, 1, 9.0, [[1.0, 0.8, 0], [4.0, 3.2, 0]]]]
+        self.assertEqual(navzones._drops({"points": [[0, 0, 0], [5.0, 4.0, 0]], "edges": stairs})["edges"], stairs)
+
+    def test_junction_not_back_past_its_waypoint(self):
+        from funbots_debug.census import navzones
+        # The path ends at (0, 0, 0) on the connection from the dead end 0 to 1.
+        def network(more=()):
+            return {"points": [[-4.0, 0, 0, 1, 0, 0], [6.0, 0, 2.0, 1, 0, 0], [-4.0, 0, 8.0, 1, 0, 0]],
+                    "edges": [[0, 1, 11.0, [[0.5, 0, 0], [4.0, 0, 0]]], *more], "attach": [[5, 9, 0, 4.0, [0.0, 0.0, 0.0], []]]}
+        moved = navzones._not_back(network())["attach"][0]
+        self.assertEqual((moved[2], moved[5]), (1, [[4.0, 0, 0]]))
+        self.assertAlmostEqual(moved[3], 6.8, places=1)
+        # Another way on from there: it stays. So does it where the game's rays found the new one blocked.
+        self.assertEqual(navzones._not_back(network([[0, 2, 8.0, []]]))["attach"][0][2], 0)
+        blocked = {"blockedJunctions": [[6.0, 0, 2.0, 0.0, 0.0, 0.0]]}
+        self.assertEqual(navzones._not_back(network(), blocked)["attach"][0][2], 0)
+
     def test_loose_end_past_a_blocked_point(self):
         # The checks blocked the way to the only point within LOOSE_RANGE: the next one, 17 m away, is taken instead
         # of cutting the path back (MP_001 Squad Rush: spawn us 1 was cut off). Not one beyond LOOSE_FALLBACK.
@@ -380,6 +497,9 @@ class DriverTest(unittest.TestCase):
         meta["paths"] = "MP_012_RushLarge0"
         self.assertTrue(_level_matches(meta, "MP_012", "RushLarge0"))
         self.assertTrue(_level_matches({"level": "Levels/MP_001/MP_001", "mode": "RushLarge0"}, "MP_001", "RushLarge0"))
+        # The close quarters: TeamDeathMatchC0 in the game, played on the waypoints of TeamDeathMatch0.
+        meta = {"level": "Levels/XP2_Office/XP2_Office", "mode": "TeamDeathMatchC0", "paths": "XP2_Office_TeamDeathMatch0"}
+        self.assertTrue(_level_matches(meta, "XP2_Office", "TeamDeathMatch0"))
 
     def test_quiet_bots_keeps_the_settings_before(self):
         from funbots_debug.census import __main__ as driver
@@ -402,18 +522,61 @@ class DriverTest(unittest.TestCase):
         self.assertEqual(server.config, {"BotsAttackBots": "true", "UseVehicles": "true"})
 
 
+class LeadAroundTest(unittest.TestCase):
+    def test_no_straight_line_through_a_wall_to_the_first_waypoint(self):
+        """XP5_004 Rush: from the point to the first waypoint of the stairs through their handrail."""
+        from funbots_debug.census import navzones
+        grid = navzones._Merged([_rooms_area(True)])
+        clearance = navzones._clearance(grid)
+        first, second = grid.surface_at([8.0, 0.0, 2.0]), grid.surface_at([18.0, 0.0, 5.0])
+        points = [first, second]
+        owner, _ = navzones._regions(grid, points, clearance, set(grid.surfaces))
+        behind = [14.0, 0.0, 2.0]    # the door between the rooms is at z 5
+        self.assertFalse(navzones._straight(grid, clearance, first, grid.surface_at(behind)))
+        walked = [0, 1, 11.0, [behind, [16.0, 0.0, 4.0]], 1, [1]]
+        plain = [0, 1, 10.4, []]
+        edges = [walked, plain]
+        self.assertEqual(navzones._lead_around(grid, clearance, owner, points, edges, navzones.SOLDIER), 1)
+        self.assertEqual(plain, [0, 1, 10.4, []])
+        self.assertGreater(len(walked[3]), 2)
+        self.assertEqual(walked[3][-2:], [behind, [16.0, 0.0, 4.0]])
+        self.assertEqual(walked[5], [len(walked[3]) - 1])    # the jump stays at its waypoint
+        self.assertGreater(walked[2], 11.0)
+        way = [grid.pos(first), *walked[3]]
+        for a, b in zip(way, way[1:]):
+            self.assertTrue(navzones._straight(grid, clearance, grid.surface_at(a), grid.surface_at(b)))
+        self.assertEqual(navzones._lead_around(grid, clearance, owner, points, edges, navzones.SOLDIER), 0)
+
+
 class DeadPartsTest(unittest.TestCase):
     def test_part_without_zone_or_navigation_path_is_dropped(self):
-        from funbots_debug.census.navzones import IN_ZONE, _drop_dead_parts
+        from funbots_debug.census import navzones
         # Part 0-1: a zone. Part 2-3: the end of navigation path 5. Part 4-5: only the junction of a beacon path 7.
-        points = [[0, 0, 0, 1, 0, IN_ZONE], [5, 0, 0, 1, 0, 0], [50, 0, 0, 1, 0, 0], [55, 0, 0, 1, 0, 0],
+        points = [[0, 0, 0, 1, 0, navzones.IN_ZONE], [5, 0, 0, 1, 0, 0], [50, 0, 0, 1, 0, 0], [55, 0, 0, 1, 0, 0],
                   [90, 0, 0, 1, 0, 0], [95, 0, 0, 1, 0, 0]]
         network = {"points": points, "edges": [[0, 1, 5.0, []], [2, 3, 5.0, []], [4, 5, 5.0, []]],
                    "attach": [[5, 1, 2, 1.0, [50, 0, 1], []], [7, 1, 5, 1.0, [95, 0, 1], []]], "stats": {}}
-        result = _drop_dead_parts(network, {5})
-        self.assertEqual([point[0] for point in result["points"]], [0, 5, 50, 55])
-        self.assertEqual([entry[0] for entry in result["attach"]], [5])
-        self.assertEqual(result["edges"], [[0, 1, 5.0, []], [2, 3, 5.0, []]])
+        spawn = [[93.0, 0.5, 0.0]]
+        with unittest.mock.patch.object(navzones, "CLOSED_PART", 2):
+            result = navzones._drop_dead_parts(network, {5})
+            self.assertEqual([point[0] for point in result["points"]], [0, 5, 50, 55])
+            self.assertEqual([entry[0] for entry in result["attach"]], [5])
+            self.assertEqual(result["edges"], [[0, 1, 5.0, []], [2, 3, 5.0, []]])
+            # Soldiers spawn on part 4-5 (the deck of a ship): it stays.
+            self.assertEqual(len(navzones._drop_dead_parts(network, {5}, spawn)["points"]), 6)
+        # Too small to stay without a way out, in a zone and with a spawn or not: the bots take the path beside it.
+        result = navzones._drop_dead_parts(network, {5}, spawn)
+        self.assertEqual([point[0] for point in result["points"]], [50, 55])
+
+    def test_ground_at_the_end_of_a_path_stays(self):
+        # A ladder path ends 2 m before the second room, nothing walks in it: its ground stays. Not if it ends elsewhere.
+        from funbots_debug.census import navzones
+        for end, kept in (([10.5, 0.0, 5.0], True), ([10.5, 30.0, 5.0], False)):
+            walk = [[2.0, 0.0, 5.0], [4.0, 0.0, 5.0]]
+            census = {"paths": "MP_001_ConquestLarge0", "areas": [dict(_rooms_area(False), kind="spawn")], "entities": {},
+                      "nodes": {"3": _nodes_event(3, walk), "4": _nodes_event(4, [[30.0, 0.0, 30.0], end])}}
+            zone = navzones.build(census)
+            self.assertEqual(any(point[0] > 11.0 for point in zone["points"]), kept, end)
 
 
 class RecordedTraceTest(unittest.TestCase):

@@ -25,17 +25,23 @@ DebugCommands = class('DebugCommands')
 --                                               owners: the blueprints it is part of and their partitions (the layer
 --                                               of the mode, e.g. which layout an MCOM belongs to)
 --   navzones_apply  { map, mesh, save }         the walking mesh and its zones (NavZones.lua), save: into mod.db
+--   vehicle_damage  { id, damage }              damage to the vehicle with that instance id -> { health } before
 --   rcon            { command, args }           any RCON-command (also the vanilla ones) -> { lines }
 --   chat            { message, player }         a chat-command, as the player with that id or (no player) as
 --                                               ChatCommands.CONSOLE with all permissions -> { lines }
 --   walk            see BotWalker               a bot walks given points, answers where it got (stuck)
 --   drive           see BotWalker               a bot drives a vehicle along given points, answers as walk
 --   walk_stop       {}                          stops it (also drive)
+--   tour            { tours, add }              all bots walk the mesh along given points (Debug/MeshTour.lua)
 --   tdm_bots        { on }                      bots in TDM without a real player (DebugCommands.TdmBots)
 --   registry        { section, key, value }     a value of the Registry at runtime (A/B tests), -> { value }
+--   aim_probe       { on }                      where the bullets of the bots on foot go (Debug/AimProbe), -> the report
+--   profile_functions {}                        wraps the functions of Debug/FunctionProfiler (round-stats), -> { wrapped }
 
 ---@type DebugBridge
 local m_DebugBridge = require('Debug/DebugBridge')
+---@type Vehicles
+local m_Vehicles = require('Vehicles')
 ---@type Utilities
 local m_Utilities = require('__shared/Utilities')
 ---@type MapScanner
@@ -46,6 +52,7 @@ local m_MapCensus = require('Debug/MapCensus')
 local m_ZoneProbe = require('Debug/ZoneProbe')
 ---@type BotWalker
 local m_BotWalker = require('Debug/BotWalker')
+local m_MeshTour = require('Debug/MeshTour')
 ---@type NavZones
 local m_NavZones = require('NavZones')
 ---@type ServerRaycasts
@@ -154,11 +161,102 @@ function DebugCommands:__init()
 	m_DebugBridge:RegisterCommand('walk', self.Walk)
 	m_DebugBridge:RegisterCommand('drive', self.Drive)
 	m_DebugBridge:RegisterCommand('walk_stop', self.WalkStop)
+	m_DebugBridge:RegisterCommand('tour', self.Tour)
 	m_DebugBridge:RegisterCommand('navzones_apply', self.NavZonesApply)
+	m_DebugBridge:RegisterCommand('vehicle_damage', self.VehicleDamage)
 	m_DebugBridge:RegisterCommand('rcon', self.Rcon)
 	m_DebugBridge:RegisterCommand('chat', self.Chat)
 	m_DebugBridge:RegisterCommand('tdm_bots', self.TdmBots)
 	m_DebugBridge:RegisterCommand('registry', self.Registry)
+	m_DebugBridge:RegisterCommand('aim_probe', self.AimProbe)
+	m_DebugBridge:RegisterCommand('raybench', self.RayBench)
+	m_DebugBridge:RegisterCommand('profile_functions', self.ProfileFunctions)
+end
+
+---Where the bullets of the bots on foot go: { on = true } starts over, without "on" it returns the report so far.
+---@param p_Args table
+function DebugCommands.AimProbe(p_Args)
+	if p_Args.on ~= nil then
+		g_AimProbe:SetEnabled(p_Args.on == true)
+	end
+	return { enabled = g_AimProbe.m_Enabled, report = g_AimProbe:GetReport() }
+end
+
+---Damage to a vehicle, to test fires, repairs and extinguishers.
+function DebugCommands.VehicleDamage(p_Args)
+	local s_Iterator = EntityManager:GetIterator('ServerVehicleEntity')
+	local s_Entity = s_Iterator:Next()
+	while s_Entity ~= nil do
+		if s_Entity.instanceId == tonumber(p_Args.id) then
+			local s_Vehicle = ControllableEntity(s_Entity)
+			local s_Health = PhysicsEntity(s_Vehicle).internalHealth
+			m_Vehicles:Damage(s_Vehicle, tonumber(p_Args.damage) or 0.0)
+			return { health = s_Health }
+		end
+		s_Entity = s_Iterator:Next()
+	end
+	error('no vehicle ' .. tostring(p_Args.id))
+end
+
+---Profiles single functions from now on (printed with the round-stats), without loading the mod with the stats on.
+function DebugCommands.ProfileFunctions()
+	return { wrapped = g_FunctionProfiler:Enable() }
+end
+
+---Costs of the sight-raycasts of the server: { n = rays, maxDistance = m } casts n rays between random pairs of living
+---enemy bots (eye to eye, as ServerRaycasts:CheckSight) within maxDistance and times them in one frame.
+function DebugCommands.RayBench(p_Args)
+	local s_Count = math.max(1, math.min(tonumber(p_Args.n) or 200, 5000))
+	local s_MaxDistance = tonumber(p_Args.maxDistance) or 1000
+	local s_Eyes = {}
+	for _, l_Bot in ipairs(m_BotManager:GetBots()) do
+		local s_Soldier = l_Bot.m_Player.soldier
+		if s_Soldier ~= nil then
+			local s_Eye = s_Soldier.worldTransform.trans:Clone()
+			s_Eye.y = s_Eye.y + 1.6
+			s_Eyes[#s_Eyes + 1] = { Eye = s_Eye, Team = l_Bot.m_Player.teamId }
+		end
+	end
+	local s_Pairs = {}
+	for i = 1, #s_Eyes do
+		for j = i + 1, #s_Eyes do
+			if s_Eyes[i].Team ~= s_Eyes[j].Team and s_Eyes[i].Eye:Distance(s_Eyes[j].Eye) <= s_MaxDistance then
+				s_Pairs[#s_Pairs + 1] = { s_Eyes[i].Eye, s_Eyes[j].Eye }
+			end
+		end
+	end
+	if #s_Pairs == 0 then
+		error('no enemy pairs')
+	end
+	local s_PassThrough = MaterialFlags.MfSeeThrough | MaterialFlags.MfPenetrable | MaterialFlags.MfClientDestructible
+	---@cast s_PassThrough MaterialFlags
+	local s_Result = { pairs = #s_Pairs, n = s_Count }
+	for _, l_Variant in ipairs({ 'collision', 'detailmesh', 'insight' }) do
+		local s_Flags = RayCastFlags.DontCheckWater | RayCastFlags.DontCheckCharacter | RayCastFlags.DontCheckRagdoll
+		if l_Variant == 'detailmesh' then
+			s_Flags = s_Flags | RayCastFlags.CheckDetailMesh
+		end
+		---@cast s_Flags RayCastFlags
+		local s_Visible = 0
+		local s_Length = 0
+		local s_Start = SharedUtils:GetTimeNS()
+		for l_Index = 1, s_Count do
+			local l_Pair = s_Pairs[(l_Index - 1) % #s_Pairs + 1]
+			local s_Hits = RaycastManager:CollisionRaycast(l_Pair[1], l_Pair[2], 5, s_PassThrough, s_Flags)
+			if l_Variant == 'insight' then
+				if m_Utilities:IsInSight(s_Hits, s_PassThrough, l_Pair[2], false) then
+					s_Visible = s_Visible + 1
+				end
+			elseif #s_Hits == 0 then
+				s_Visible = s_Visible + 1
+			end
+			s_Length = s_Length + l_Pair[1]:Distance(l_Pair[2])
+		end
+		local s_Ms = (SharedUtils:GetTimeNS() - s_Start) / 1000000
+		s_Result[l_Variant] = { ms = s_Ms, usPerRay = s_Ms * 1000 / s_Count, visible = s_Visible,
+			avgLength = s_Length / s_Count }
+	end
+	return s_Result
 end
 
 ---TDM without a real player: bots anyway (BotSpawner:UpdateBotAmountAndTeam leaves them out there, a crash of the
@@ -166,6 +264,13 @@ end
 function DebugCommands.TdmBots(p_Args, p_Bridge)
 	p_Bridge.m_TdmBots = p_Args.on ~= false
 	return { on = p_Bridge.m_TdmBots }
+end
+
+---The walking test: { tours = { { point, ... }, ... } } (Debug/MeshTour.lua), without tours it stops.
+---@param p_Args table
+---@param p_Bridge DebugBridge
+function DebugCommands.Tour(p_Args, p_Bridge)
+	return m_MeshTour:Start(p_Bridge, p_Args.tours or {}, p_Args.add == true)
 end
 
 function DebugCommands.Ping()
@@ -192,7 +297,8 @@ end
 ---level with and without a change (A/B). { section, key, value } sets Registry[section][key] (a number or a boolean,
 ---as it is), without value it only reads it.
 function DebugCommands.Registry(p_Args)
-	local s_Section = Registry[p_Args.section]
+	-- section "Config": a value of the Config (not saved, the clients keep theirs).
+	local s_Section = p_Args.section == 'Config' and Config or Registry[p_Args.section]
 	if type(s_Section) ~= 'table' or s_Section[p_Args.key] == nil then
 		error('no Registry.' .. tostring(p_Args.section) .. '.' .. tostring(p_Args.key))
 	end
@@ -201,6 +307,15 @@ function DebugCommands.Registry(p_Args)
 			error('Registry.' .. p_Args.section .. '.' .. p_Args.key .. ' is a ' .. type(s_Section[p_Args.key]))
 		end
 		s_Section[p_Args.key] = p_Args.value
+		-- The clients have their own Registry (e.g. the raycast-budgets of ClientBotManager).
+		if s_Section ~= Config then
+			NetEvents:BroadcastLocal('Debug:Registry', p_Args.section, p_Args.key, p_Args.value)
+		end
+		-- Derived at level start (BotManager:ConfigGlobals).
+		if p_Args.key == 'MAX_RAYCASTS_PER_PLAYER_BOT_BOT' then
+			m_BotManager._RaycastsPerActivePlayer = math.floor(Registry.GAME_RAYCASTING.BOT_BOT_CHECK_INTERVAL *
+				math.max(SharedUtils:GetTickrate(), 60) * p_Args.value - 0.1)
+		end
 	end
 	return { value = s_Section[p_Args.key] }
 end
@@ -271,7 +386,8 @@ local MAX_RAYS = 4000
 
 ---Many rays at once, e.g. to check the connections of the mesh: args.rays = { {x1, y1, z1, x2, y2, z2}, ... },
 ---args.flags = names of RayCastFlags (default DontCheckCharacter, DontCheckRagdoll, DontCheckWater, as the census).
----Returns per ray the distance to the first hit, -1 without hit.
+---Returns per ray the distance to the first hit, -1 without hit. args.materials: also what it hit, per ray { flags of the
+---material (MaterialFlags), type of the entity } or false.
 function DebugCommands.Rays(p_Args)
 	local s_Rays = type(p_Args.rays) == 'table' and p_Args.rays or {}
 	if #s_Rays > MAX_RAYS then
@@ -289,14 +405,28 @@ function DebugCommands.Rays(p_Args)
 	end
 	---@cast s_Flags RayCastFlags
 	local s_Result = {}
+	local s_Materials = p_Args.materials == true and {} or nil
 	for l_Index = 1, #s_Rays do
 		local l_Ray = s_Rays[l_Index]
 		local s_From = Vec3(l_Ray[1], l_Ray[2], l_Ray[3])
 		local s_To = Vec3(l_Ray[4], l_Ray[5], l_Ray[6])
 		local s_Hit = RaycastManager:CollisionRaycast(s_From, s_To, 1, 0, s_Flags)[1]
 		s_Result[l_Index] = s_Hit ~= nil and math.floor(s_Hit.position:Distance(s_From) * 100 + 0.5) / 100 or -1
+		if s_Materials ~= nil then
+			s_Materials[l_Index] = s_Hit ~= nil and {
+				s_Hit.material ~= nil and s_Hit.material:Is('MaterialContainerPair')
+					and MaterialContainerPair(s_Hit.material).flagsAndIndex or 0,
+				s_Hit.rigidBody ~= nil and s_Hit.rigidBody.typeInfo.name or '' } or false
+		end
 	end
-	return { hits = s_Result }
+	-- The values of the flags by name, to read the ones of the materials.
+	local s_Values = s_Materials ~= nil and {} or nil
+	if s_Values ~= nil then
+		for _, l_Name in ipairs(MATERIAL_FLAG_NAMES) do
+			s_Values[l_Name] = tonumber(MaterialFlags[l_Name])
+		end
+	end
+	return { hits = s_Result, materials = s_Materials, flags = s_Values }
 end
 
 function DebugCommands.Bot(p_Args)

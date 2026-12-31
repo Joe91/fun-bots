@@ -17,15 +17,16 @@ local TARGETS = {
 		'_GetPathOffsetEntry', 'ApplyPathOffset', 'LookAround', 'UpdateObjective', 'ShootAt',
 		'DeployIfPossible', 'UpdateDontAttackFlag', 'FindVehiclePath', '_UpdateRespawn', 'GetAttackDistance',
 		'UpdateZoneMovement', '_CheckForZoneEntry', '_CheckForVehicleZoneEntry', 'TryEnterZoneAt', 'CanReach',
-		'_ZoneDecide', '_ZoneRejoin', '_ZoneReplan', '_ZoneRouteTo', '_ZoneBestExit', '_ZoneSmooth', '_ZoneAction',
+		'_ZoneDecide', '_ZoneRejoin', '_ZoneReplan', '_ZoneRouteTo', '_ZoneDriveTo', '_ZoneBestExit', '_ZoneSmooth', '_ZoneAction',
 		'UpdateBorder', '_TryBreach',
 	} },
-	{ 'NavRoutes', 'g_NavRoutes', { '_Ensure', '_MeshField', '_Field', '_JunctionCosts', '_Crowd', 'Next', 'Step' } },
+	{ 'NavRoutes', 'g_NavRoutes', { '_Ensure', '_MeshField', '_Field', '_JunctionCosts', '_Crowd', 'Next', 'Step', 'OnEngineUpdate' } },
 	{ 'NavZones', 'g_NavZones', { 'Closest', 'ZoneAtVisible', 'Route' } },
 	{ 'PathSwitcher', 'g_PathSwitcher', { 'GetNewPath' } },
 	{ 'VehicleMovement', 'g_VehicleMovement', {
 		'UpdateNormalMovementVehicle', 'UpdateShootMovementVehicle', 'UpdateSpeedOfMovementVehicle',
 		'UpdateTargetMovementVehicle', 'UpdateYawVehicle', '_DetectObstacle', 'UpdateVehicleLookAround',
+		'_StraightenDrive', '_BendSpeed',
 	} },
 	{ 'VehicleAiming', 'g_VehicleAiming', { 'UpdateAimingVehicle' } },
 	{ 'VehicleAttacking', 'g_VehicleAttacking', { 'UpdateAttackingVehicle', 'UpdateAttackStationaryAAVehicle' } },
@@ -89,9 +90,19 @@ local function _Wrap(p_Name, p_Function)
 end
 
 function FunctionProfiler:__init()
-	if Registry.DEBUG.ROUND_STATS_INTERVAL <= 0 then
-		return
+	self._Enabled = false
+	if Registry.DEBUG.ROUND_STATS_INTERVAL > 0 then
+		self:Enable()
 	end
+end
+
+---Wraps the functions (once, until the mod is loaded again). Also via the debug-bridge command profile_functions.
+---@return integer @wrapped functions
+function FunctionProfiler:Enable()
+	if self._Enabled then
+		return 0
+	end
+	self._Enabled = true
 
 	local s_Count = 0
 	for l_Index = 1, #TARGETS do
@@ -126,6 +137,7 @@ function FunctionProfiler:__init()
 	end
 
 	print('[FunctionProfiler] ' .. s_Count .. ' functions wrapped')
+	return s_Count
 end
 
 if g_FunctionProfiler == nil then

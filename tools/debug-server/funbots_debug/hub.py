@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import math
 import queue
+import secrets
 import threading
 import time
 from pathlib import Path
@@ -14,7 +15,7 @@ from typing import Any, Callable
 from .analyzers import Analyzer, Finding
 from .backups import backup
 from .census.report import Report, build_report
-from .census import check, navzones
+from .census import check, navzones, shared
 from .census.store import Census, CensusStore, load
 from .census.zones import ZoneEstimator
 from .commands import Command, CommandQueue
@@ -52,6 +53,8 @@ CENSUS_BASE_NAMES = {1: "base us", 2: "base ru"}
 
 class LabelError(Exception):
     """The labeler can't run, or its result can't be applied."""
+# Seconds between two tries to give the mod the secret.
+UNLOCK_INTERVAL = 5.0
 
 
 class Subscriber:
@@ -75,7 +78,8 @@ class Subscriber:
 
 class Hub:
     def __init__(self, analyzers: list[Analyzer], recorder: Recorder | None = None, accept_commands: bool = True,
-                 rcon: RconClient | None = None, mapfiles: Path | None = None, census: Path | None = None):
+                 rcon: RconClient | None = None, mapfiles: Path | None = None, census: Path | None = None,
+                 secret: str | None = None):
         self.lock = threading.RLock()
         self.state = WorldState()
         self.commands = CommandQueue()
@@ -85,6 +89,11 @@ class Hub:
         self.accept_commands = accept_commands
         # Direct connection to the RCON-port of the game-server, None without password.
         self.rcon = rcon
+        # The mod runs the commands only from answers with this secret. It gets it over RCON, or both have it from the
+        # start (--secret, Registry.DEBUG.DEBUG_BRIDGE_SECRET).
+        self.secret = secret or secrets.token_hex(16)
+        self._locked_requests = 0
+        self._unlocked_at = -UNLOCK_INTERVAL
         self._subscribers: set[Subscriber] = set()
         self._subscribers_lock = threading.Lock()
         self._last_request = 0.0
@@ -190,10 +199,32 @@ class Hub:
                 self._last_analysis = now
                 messages.append(("analysis", self._analysis()))
 
-            answer = {"commands": self.commands.take_pending() if self.accept_commands else []}
+            # The first answer shows the mod the secret, it may know it already. Commands wait until it does.
+            locked = self.accept_commands and bool(payload.get("locked"))
+            self._locked_requests = self._locked_requests + 1 if locked else 0
+            unlock = self._locked_requests > 1 and now - self._unlocked_at >= UNLOCK_INTERVAL
+            if unlock:
+                self._unlocked_at = now
+            answer = {"commands": self.commands.take_pending() if self.accept_commands and not locked else [],
+                      "secret": self.secret}
 
+        if unlock:
+            threading.Thread(target=self._send_secret, name="secret", daemon=True).start()
         self._publish(messages)
         return answer
+
+    def _send_secret(self) -> None:
+        """Sets the secret in the mod over RCON (funbots.debugBridgeSecret)."""
+        if self.rcon is None:
+            print("the mod refuses commands: without RCON, start with --secret and the same Registry.DEBUG."
+                  "DEBUG_BRIDGE_SECRET", flush=True)
+            return
+        try:
+            answer = self.rcon.command(["funbots.debugBridgeSecret", self.secret], quiet=True)
+        except RconError as error:
+            answer = [str(error)]
+        if answer[0] != "OK":
+            print(f"the mod refuses commands, setting the secret over RCON failed: {' '.join(answer)}", flush=True)
 
     def add_game_log(self, events: list[dict]) -> None:
         """Lines of the console of the game-server (gamelog.py): into the recording, also while the mod hangs or after
@@ -218,7 +249,7 @@ class Hub:
         if not file.is_file():
             return
         try:
-            self.navzones = json.loads(file.read_text(encoding="utf-8"))
+            self.navzones = shared.load(file)
             self.navzones_census = None
         except (OSError, ValueError) as error:
             print(f"navzones {file}: {error}")
@@ -372,7 +403,9 @@ class Hub:
         if census is None:
             return
         kind = event.get("type")
-        if kind == "census_area":
+        if census.strip and kind in ("census_area", "census_area_row"):
+            pass    # As big as the level, not for the browsers.
+        elif kind == "census_area":
             # Shown like a scan of the mod (several layers), so the grid can be checked on the map.
             scan = CENSUS_SCAN_BASE + 100 * census.id + int(event["area"])
             self.state.scans[scan] = ScanGrid(scan=scan, x0=float(event["x0"]), z0=float(event["z0"]),
@@ -398,6 +431,8 @@ class Hub:
     def _finish_census(self, census: Census) -> None:
         try:
             file = self.census.save(census)
+            if census.strip:
+                return
             report = build_report(census.to_json())
         except Exception as error:  # noqa: BLE001 - shown in the terminal, the server keeps running
             print(f"census {census.name}: {error!r}")
@@ -431,6 +466,8 @@ class Hub:
             built_from = self.navzones_census
         if data is None:
             raise LabelError("no zone networks: run a census or load them first")
+        # The mod saves whole meshes: no longer a section of a shared one.
+        data = {key: value for key, value in data.items() if key != "base"}
         if census is not None and built_from != census:
             raise LabelError(f"the networks of the census {census} aren't built yet")
         if not self.accept_commands:

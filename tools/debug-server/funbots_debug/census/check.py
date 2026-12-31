@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections import Counter
 from pathlib import Path
 
 RAY_FLAGS = ["DontCheckCharacter", "DontCheckRagdoll", "DontCheckWater", "CheckDetailMesh"]
@@ -68,13 +69,67 @@ def checks_file(census_file: Path) -> Path:
 
 
 def load_checks(census_file: Path) -> dict | None:
+    """The checks of the level with the overrides set by hand (check_overrides.json)."""
     file = checks_file(census_file)
-    if not file.is_file():
-        return None
+    checks = None
+    if file.is_file():
+        try:
+            checks = json.loads(file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            checks = None
+    return apply_overrides(census_file.name.split(".")[0], checks)
+
+
+OVERRIDES = Path(__file__).with_name("check_overrides.json")
+# A place bots got into but not out of, deeper than this below the way in: nobody climbs out (open_traps).
+TRAP_RISE = 1.2
+# oneWay: from the first point to the second only (census learn: a ledge the bots only get down).
+FINDINGS = ("blockedEdges", "blockedCentered", "blockedTraces", "blockedJunctions", "lowPoints", "insidePoints", "oneWay")
+
+
+def walked_file(level: str) -> Path:
+    return Path(__file__).with_name("walked") / f"{level}.json"
+
+
+def walked(level: str) -> list[list[list[float]]]:
+    """The lines right past an obstacle the bots walked every time in the walking test (tour.py --learn)."""
+    file = walked_file(level)
+    return json.loads(file.read_text(encoding="utf-8")) if file.is_file() else []
+
+
+def obstacles(level: str, key: str = "obstacles") -> list[list[float]]:
+    """Where bots got stuck at something the census didn't see (census tour --learn), for all modes of the level. "frames":
+    what stays of a pane once it is broken (fit.py leads beside it, the build doesn't know them)."""
     try:
-        return json.loads(file.read_text(encoding="utf-8"))
+        overrides = json.loads(OVERRIDES.read_text(encoding="utf-8")).get("maps") or {}
     except (OSError, ValueError):
-        return None
+        return []
+    return ((overrides.get(level) or {}).get("add") or {}).get(key) or []
+
+
+def apply_overrides(name: str, checks: dict | None, overrides: dict | None = None) -> dict | None:
+    """The findings set by hand for the level (check_overrides.json): 'add' entries are blocked, 'remove' entries are
+    not, whatever the rays found. A new check of the level writes its file anew, these stay."""
+    if overrides is None:
+        try:
+            overrides = json.loads(OVERRIDES.read_text(encoding="utf-8")).get("maps") or {}
+        except (OSError, ValueError):
+            overrides = {}
+    entry = overrides.get(name)
+    if not entry:
+        return checks
+    result = dict(checks or {"version": VERSION})
+    for key in FINDINGS:
+        current = list(result.get(key) or [])
+        for removed in (entry.get("remove") or {}).get(key) or []:
+            current = [found for found in current if len(found) != len(removed)
+                       or any(abs(a - b) > MATCH for a, b in zip(found, removed))]
+        for added in (entry.get("add") or {}).get(key) or []:
+            if not any(len(found) == len(added) and all(abs(a - b) <= MATCH for a, b in zip(found, added))
+                       for found in current):
+                current.append(added)
+        result[key] = current
+    return result
 
 
 def _across_corners(way: list[list[float]]) -> list[tuple[list[float], list[float]]]:
@@ -291,7 +346,7 @@ def both(first: dict, second: dict) -> dict:
     for a moment (XP1_003 rush: 3 of 5 connections blocked once were free in the running round): the check casts its
     rays twice, a while apart, and a block has to hold."""
     result = dict(second)
-    for key in ("blockedEdges", "blockedCentered", "blockedTraces", "blockedJunctions", "lowPoints", "insidePoints"):
+    for key in FINDINGS:
         seen = {tuple(entry) for entry in first.get(key) or []}
         result[key] = [entry for entry in second.get(key) or [] if tuple(entry) in seen]
     return result
@@ -302,7 +357,7 @@ def merge(old: dict | None, new: dict) -> dict:
     if not old:
         return new
     merged = dict(new)
-    for key in ("blockedEdges", "blockedCentered", "blockedTraces", "blockedJunctions", "lowPoints", "insidePoints"):
+    for key in FINDINGS:
         seen = {tuple(entry) for entry in old.get(key) or []}
         merged[key] = list(old.get(key) or []) + [entry for entry in new.get(key) or [] if tuple(entry) not in seen]
     return merged
@@ -341,6 +396,82 @@ class _Positions:
         return False
 
 
+def _regions(ways: dict) -> dict:
+    """Node -> the number of its region: every node of a region can be walked to from every other one (Kosaraju)."""
+    order, seen = [], set()
+    for start in ways:
+        if start in seen:
+            continue
+        seen.add(start)
+        stack = [(start, iter(ways[start]))]
+        while stack:
+            node, others = stack[-1]
+            other = next((other for other in others if other not in seen), None)
+            if other is None:
+                order.append(node)
+                stack.pop()
+            else:
+                seen.add(other)
+                stack.append((other, iter(ways[other])))
+    against: dict = {node: [] for node in ways}
+    for node, others in ways.items():
+        for other in others:
+            against[other].append(node)
+    region: dict = {}
+    for start in reversed(order):
+        if start in region:
+            continue
+        region[start] = start
+        stack = [start]
+        while stack:
+            for other in against[stack.pop()]:
+                if other not in region:
+                    region[other] = start
+                    stack.append(other)
+    return region
+
+
+def open_traps(points: list, edges: list, attach: list, learned: set[int]) -> list:
+    """The edges without traps. A connection bots only got along one way (learned: their indices) into a place nobody gets back
+    from to the rest of the mesh, over it or a recorded path: both ways again (two of them were the only ways to a hall on
+    XP5_001, whoever went in never came out), or left out if it is a jump down of more than TRAP_RISE. The ways out of a
+    place nobody gets back to stay as they are: a ledge."""
+    ways: dict = {}
+    for edge in edges:
+        way = edge[6] if len(edge) > 6 else 0
+        for start, end, against in ((int(edge[0]), int(edge[1]), -1), (int(edge[1]), int(edge[0]), 1)):
+            ways.setdefault(start, [])
+            if way != against:
+                ways[start].append(end)
+    for entry in attach:
+        path, point = ("path", int(entry[0])), int(entry[2])
+        ways.setdefault(path, []).append(point)
+        ways.setdefault(point, []).append(path)
+    region = _regions(ways)
+    sizes = Counter(region.values())
+    against: dict = {}
+    for node, others in ways.items():
+        for other in others:
+            against.setdefault(other, []).append(node)
+    # Everything that gets to the largest region.
+    main = {node for node in region if sizes[region[node]] == max(sizes.values())}
+    todo = list(main)
+    while todo:
+        for other in against.get(todo.pop(), ()):
+            if other not in main:
+                main.add(other)
+                todo.append(other)
+    result = []
+    for index, edge in enumerate(edges):
+        first, second = (int(edge[0]), int(edge[1])) if index not in learned or edge[6] > 0 else (int(edge[1]), int(edge[0]))
+        if index in learned and first in main and second not in main:
+            if points[first][1] - points[second][1] > TRAP_RISE:
+                continue
+            edge = list(edge[:6]) + [0] + list(edge[7:])
+        result.append(edge)
+    return result
+
+
 def apply(network: dict, checks: dict | None, spawns: list | None = None) -> dict:
     """The network (points, edges, attach of navzones._network) without the blocked connections and the bad points,
     and without the parts of the mesh no junction or spawn of the game (spawns: positions on the ground) leads to
@@ -373,6 +504,16 @@ def apply(network: dict, checks: dict | None, spawns: list | None = None) -> dic
     edges = [edge for edge in network["edges"] if int(edge[0]) not in removed and int(edge[1]) not in removed
              and (not is_blocked(points[int(edge[0])], points[int(edge[1])]) if not _along_waypoints(edge)
                   else not trace_blocked(points[int(edge[0])], points[int(edge[1])]))]
+    # One way only: 7th entry, 1 from the first point of the connection to the second, -1 back.
+    learned = set()
+    for entry in checks.get("oneWay") or []:
+        for index, edge in enumerate(edges):
+            a, b = points[int(edge[0])], points[int(edge[1])]
+            for first, second, way in ((a, b, 1), (b, a, -1)):
+                if math.dist(entry[:3], first[:3]) <= MATCH and math.dist(entry[3:], second[:3]) <= MATCH:
+                    edges[index] = (list(edge) + [[], 0, []][len(edge) - 3:] if len(edge) < 6 else list(edge[:6])) \
+                        + [way] + list(edge[7:])
+                    learned.add(index)
     junctions = [tuple(entry) for entry in checks.get("blockedJunctions") or []]
 
     def junction_blocked(entry: list) -> bool:
@@ -381,6 +522,7 @@ def apply(network: dict, checks: dict | None, spawns: list | None = None) -> dic
                    for blocked_entry in junctions)
 
     attach = [entry for entry in network["attach"] if int(entry[2]) not in removed and not junction_blocked(entry)]
+    edges = open_traps(points, edges, attach, learned)
 
     # Only the parts a junction leads to.
     neighbours: dict[int, list[int]] = {}

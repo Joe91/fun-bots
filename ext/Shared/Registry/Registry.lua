@@ -38,10 +38,8 @@ Registry = {
 		MAX_NUMBER_OF_NODES_PER_CYCLE = 1024,
 		-- experimental nametags
 		USE_EXPERIMENTAL_NAMETAGS = false,
-		-- Generational garbage-collection of Lua on the server instead of incremental. Each GC-cycle has to go through
-		-- all waypoints (50000 on big maps): with it, about half as many frames take longer than 50 ms there.
-		-- Set to false if the server gets unstable.
-		USE_GENERATIONAL_GC = true,
+		-- Garbage-collection of Lua in small steps, one per frame (Utils/GarbageCollector.lua), else when Lua wants to.
+		GC_IN_STEPS = true,
 	},
 	-- Version and Release related variables.
 	-- Variables related to the current build version, version and the type of version.
@@ -50,15 +48,15 @@ Registry = {
 		-- Major version.
 		VERSION_MAJ = 3,
 		-- Minor version.
-		VERSION_MIN = 6,
+		VERSION_MIN = 7,
 		-- Patch version.
 		VERSION_PATCH = 0,
 		-- Additional label for pre-releases and build metadata.
-		VERSION_LABEL = "",
+		VERSION_LABEL = "dev7",
 		-- Current version type of this build.
-		VERSION_TYPE = VersionType.Release,
+		VERSION_TYPE = VersionType.DevBuild,
 		-- The Version used for the Update-Check.
-		UPDATE_CHANNEL = VersionType.Stable,
+		UPDATE_CHANNEL = VersionType.DevBuild,
 		-- Prints current version in console.
 		CLIENT_SHOW_VERSION_ON_JOIN = false,
 		-- compatibility version for traces
@@ -72,12 +70,26 @@ Registry = {
 		MAX_CHECKS_PER_CYCLE = 10,
 		-- Time bots will not attack a player when spawned.
 		SPAWN_PROTECTION = 1.5,
+		-- Raycasts of a client towards enemy bots per enemy-check (every GAME_RAYCASTING.RAYCAST_INTERVAL_ENEMY_CHECK).
+		-- With 32 enemy bots in range every bot is checked every 32 / 2 * 0.03 s = 0.5 s.
+		ENEMY_RAYCASTS_PER_CYCLE = 2,
+		-- Seconds between rebuilds of the list of enemy bots for the enemy-check (going through all players costs about
+		-- as much as the raycasts themselves when done on every check).
+		ENEMY_LIST_INTERVAL = 1.0,
 	},
 	-- Variables related to raycasting.
 	GAME_RAYCASTING = {
-		MAX_RAYCASTS_PER_PLAYER_PER_CYCLE = 3,
-		-- Max Raycasts for Bot-Bot Attack per player and cycle. Needs to be smaller than max_raycasts.
-		MAX_RAYCASTS_PER_PLAYER_BOT_BOT = 2,
+		-- Max raycasts of a client per update (the update runs with the tickrate of the server; below 60 Hz the budget
+		-- grows, so it is at least this * 60 per second). One ray costs the client 0.04-0.09 ms (measured 2026-11-12):
+		-- with 6 bot-bot + 2 enemy rays the whole update takes ~0.5 ms, the frame rate of the client did not change.
+		MAX_RAYCASTS_PER_PLAYER_PER_CYCLE = 8,
+		-- Bot-bot-raycasts the server sends to every client per update of the client (sent every BOT_BOT_CHECK_INTERVAL).
+		-- Must not be bigger than MAX_RAYCASTS_PER_PLAYER_PER_CYCLE - CLIENT.ENEMY_RAYCASTS_PER_CYCLE, else the queue of
+		-- the client overflows. One player on MP_011 CQL with 64 bots: 4 → 0.8 s, 6 → 0.42 s for a round over all pairs.
+		MAX_RAYCASTS_PER_PLAYER_BOT_BOT = 6,
+		-- Bot-bot-raycasts a client keeps queued: more are dropped (requests that old are useless). At 120 Hz the server
+		-- sends 35 per check (every 0.05 s), the queue must hold them.
+		MAX_QUEUED_RAYCASTS_BOT_BOT = 60,
 		-- How often get the nodes calculated.
 		UPDATE_INTERVAL_NODEEDITOR = 0.03,
 		-- Raycast Interval of client for different raycasts.
@@ -88,8 +100,9 @@ Registry = {
 		BOT_BOT_INFO_MAX_AGE = 0.25,
 		-- Hof often Bot-Revive-Bot-Raycast-chcks are done (costs server performance)
 		BOT_BOT_REVIVE_INTERVAL = 0.5,
-		-- Max checks per cycle.
-		BOT_BOT_MAX_CHECKS = 30,
+		-- Max pairs of enemy bots checked (distance) per bot-bot-check. With 30 a round over all pairs of 64 bots took
+		-- 1.4 s, with 120 0.35-0.4 s (measured 2026-11-12, the raycasts are the limit then).
+		BOT_BOT_MAX_CHECKS = 120,
 		-- Pairs of bots farther apart than this (m) are checked only in every second round over all pairs: the close ones
 		-- more often (a round took up to 5 s on crowded levels, half of the rays went to pairs farther than 75 m).
 		BOT_BOT_FAR_DISTANCE = 75.0,
@@ -100,7 +113,8 @@ Registry = {
 		-- Costs server performance. Toggle ingame with "!serverraycasts on|off" or RCON "funbots.serverRaycasts".
 		USE_SERVER_RAYCASTS = false,
 		-- Max server-raycasts per bot-bot-check (every BOT_BOT_CHECK_INTERVAL).
-		SERVER_RAYCASTS_BOT_BOT = 6,
+		-- 24: ~30 ms/s Lua and raycasts on the server with 64 bots (6: 10 ms/s, 60: 90 ms/s with spikes of 30 ms).
+		SERVER_RAYCASTS_BOT_BOT = 24,
 		-- Max server-raycasts per real player and update for the bot-player- and revive-checks.
 		SERVER_RAYCASTS_PER_PLAYER = 1,
 	},
@@ -142,11 +156,17 @@ Registry = {
 		WEIGHT_ATTACK_OBJECTIVE = 4.0,
 		--- Weight for defending objectives
 		WEIGHT_DEFEND_OBJECTIVE = 1.0,
+		--- Rush: one MCOM of the stage is destroyed: this share of the defenders holds the ground there, the others the
+		--- MCOM that is left. 0 = all of them at that one.
+		RUSH_FALLEN_MCOM_SHARE = 0.5,
 		--- Levels without a mesh: probability (%) that a bot switches to another path at a link. Vehicles: between
 		--- paths of the same priority.
 		PROBABILITY_SWITCH_SAME_PRIO = 20,
 	},
 	VEHICLES = {
+		-- Percent of the trips of land vehicles that leave the roads and go over the vehicle-mesh to the objective,
+		-- where it leads there (Bot:_StartFreeDrive).
+		FREE_DRIVE = 50,
 		-- Distance for the "enter vehicle" command.
 		MIN_DISTANCE_VEHICLE_ENTER = 10.0,
 		-- Maximum distance for Jet-Attack
@@ -204,12 +224,24 @@ Registry = {
 		-- JET_PULL_OUT_TIME (s) at its current sink-rate levels its wings and pulls up, whatever it does.
 		JET_MIN_ALTITUDE = 120.0,
 		JET_PULL_OUT_TIME = 3.0,
+		-- Strafing runs of jets at ground vehicles: how often (%) the jet looks for one before it looks for aircraft (else the
+		-- other way round), at what distance (m) and angle from its nose (rad), how close to it the shots have to pass (m),
+		-- how close it has to be to fire (the rockets scatter by 0.7 degrees), and the height above the ground and the time for
+		-- the pull-out (JET_MIN_ALTITUDE, JET_PULL_OUT_TIME otherwise).
+		JET_GROUND_ATTACK_PROBABILITY = 60,
+		JET_GROUND_ATTACK_MIN_DISTANCE = 500.0,
+		JET_GROUND_ATTACK_MAX_DISTANCE = 1400.0,
+		JET_GROUND_ATTACK_ANGLE = 0.8,
+		JET_GROUND_FIRE_HIT_RADIUS = 6.0,
+		JET_GROUND_FIRE_DISTANCE = 600.0,
+		JET_GROUND_ATTACK_MIN_ALTITUDE = 50.0,
+		JET_GROUND_ATTACK_PULL_OUT_TIME = 2.0,
 		-- Target height for choppers.
 		CHOPPER_TARGET_HEIGHT = 110,
 		-- Percentage of vehicle health to leave vehicle with (currently no passive events for bot-only vehicles)
-		VEHICLE_EXIT_HEALTH = 12,
+		VEHICLE_EXIT_HEALTH = 20,
 		-- Probability to exit on low health.
-		VEHICLE_PROBABILITY_EXIT_LOW_HEALTH = 60,
+		VEHICLE_PROBABILITY_EXIT_LOW_HEALTH = 90,
 		-- Probability to use 2nd best air-target.
 		VEHICLE_PROBABILITY_SECOND_AIRTARGET = 40,
 		-- Probability to use 3nd best air-target.
@@ -221,6 +253,9 @@ Registry = {
 	},
 	-- Bot related.
 	BOT = {
+		-- The game can only handle 16 camouflages of one soldier model, two are kept in reserve. With more, first person
+		-- weapons go missing (#342).
+		MAX_CAMOUFLAGES = 14,
 		-- Distance a bot tries to revive another bot (CLIENT.REVIVE_DISTANCE: a real player).
 		REVIVE_DISTANCE = 15.0,
 		-- Revive probabilities
@@ -264,12 +299,40 @@ Registry = {
 		MAX_STUCK_REROUTES = 2,
 		-- Drivers of land vehicles also drive the vehicle-networks of the capture points (experimental).
 		USE_VEHICLE_ZONE_NETWORKS = true,
+		-- Drivers take the roads (vehicle-paths and their links) to their objective. false: from road to road by the
+		-- objectives written on them.
+		VEHICLE_ROUTES = true,
 		-- On the mesh: turn towards the next point before reaching one, as far as there is room around it (smoother
 		-- ways instead of walking from point to point and turning there).
 		ZONE_SMOOTHING = true,
 		-- Share by which a navigation path may seem longer to a bot (random per bot and life): the bots spread over
 		-- the routes to their objective instead of all taking the shortest one. 0: all take the shortest.
 		NAV_ROUTE_SPREAD = 0.25,
+		-- Metres a way over a point of the mesh seems longer while a mate walks there or did a few seconds ago (fading):
+		-- the bots go next to each other and take other ways, not one behind the other. 0: off.
+		NAV_TRAIL = 2.5,
+		-- Half of the bots keep to the ground around the recorded foot paths (up to 15 m beside them): the mesh farther
+		-- away seems this many times as long to them. A person chose those ways, around the field of fire of the
+		-- defenders. The other half walks straight on. 1: all of them.
+		NAV_OFF_PATH = 1.3,
+		-- Metres a bot walks beside the points of the mesh at most, to its own side, as far as there is room: they don't
+		-- walk in the tracks of each other. 0: all over the points.
+		ZONE_LANES = 4.0,
+
+		-- Mesh: a bot beside the free ground of its way (it overshot a turn, strafed) goes back onto the line first, and
+		-- after a fight back to the closest point it can walk to straight, not to one behind a wall.
+		ZONE_BACK_ON_WAY = true,
+
+		-- Mesh: how much longer connections that wind around obstacles count for the routes (NavZones CORNER_COSTS, 0: as
+		-- long as they are). The bots go straight where that is only a little longer, and get stuck less often.
+		NAV_CORNERS = 1.0,
+		-- Deathmatch on a mesh with recorded paths (Bot:_ZoneRoam): probabilities (%) that a bot next goes to an enemy
+		-- (ROAM_HUNT), else that it walks on along the recorded paths (ROAM_RECORDED), else to any point of the arena.
+		-- ROAM_OTHER_WAYS: on the way to a point the ways off the recorded paths seem this many times as long (1: the
+		-- shortest way).
+		ROAM_HUNT = 12,
+		ROAM_RECORDED = 85,
+		ROAM_OTHER_WAYS = 1.5,
 		-- Seconds a bot tries to free a stuck ground-vehicle before they exit it and continue on foot.
 		VEHICLE_STUCK_EXIT_TIME = 30.0,
 		-- Trace delta, a bot uses when they are off a trace path to find his way back to the best path.
@@ -312,6 +375,9 @@ Registry = {
 		-- Kick of the aim when the bot gets hit and its decay-time.
 		AIM_FLINCH = 0.01,
 		AIM_FLINCH_TIME = 0.2,
+		-- The part of the recoil (Config.BotRecoilControl...) and spread a bot doesn't compensate at once it pulls back
+		-- with this delay (s, for an average bot). 0: never, the shots of a burst go high.
+		AIM_SIGHT_CORRECTION_TIME = 0.3,
 		-- Share of the weapon spread the bots compensate. Bots can't aim down sights, this emulates it (0 = hip-fire spread).
 		-- Players fire from the hip on short distances: NEAR up to NEAR_DISTANCE, rising to FAR from FAR_DISTANCE on.
 		AIM_SPREAD_COMPENSATION_NEAR = 0.4,
@@ -350,6 +416,8 @@ Registry = {
 		-- Rush: those up to this far (m) get the job to disarm it at once, not only once they are in the zone of the MCOM
 		-- (they got it 10 s after the arm, median; disarms in A/B rounds 22 % instead of 11 %).
 		RUSH_DISARM_JOB_DISTANCE = 40.0,
+		-- Rush: attackers on foot up to this far (m) from an armed MCOM guard it until it blows up. 0 = off.
+		RUSH_GUARD_ARMED_DISTANCE = 60.0,
 		-- Seconds a bot keeps shooting at one target at least (on foot, in a vehicle). Below 2.5 in a vehicle the bots
 		-- switch targets too often.
 		MIN_TIME_SHOOT_AT_PLAYER = 0.7,
@@ -390,6 +458,9 @@ Registry = {
 		DELAY_DIRECT_SPAWN = 6.0,
 		-- Probability of a bot spawning on a member of the same squad.
 		PROBABILITY_SQUADMATE_SPAWN = 20,
+		-- Capture the flag: the same for the squad mate closest to the flag of the other team (then the next one). From the
+		-- base it's 500 to 800 m to there, nearly nobody arrived.
+		PROBABILITY_SQUADMATE_SPAWN_CTF = 70,
 		-- Conquest: probability (%) that a spawning bot takes a free vehicle of its team: it spawns at the capture
 		-- point (or HQ) next to it and goes there. Else at the capture point closest to the front.
 		PROBABILITY_SPAWN_FOR_VEHICLE = 50,
@@ -420,6 +491,8 @@ Registry = {
 		-- Seconds between prints of Lua memory, bot-update times, GC and table sizes. 0 = off.
 		-- Used to find what grows or stutters over long rounds.
 		ROUND_STATS_INTERVAL = 0.0,
+		-- With the round-stats: time and memory of every bot call and section (costs some time on every call).
+		ROUND_STATS_PROFILE = true,
 		-- Prints every single call of a mod-function that takes longer than this (ms), with its callers. 0 = off.
 		SPIKE_TRACE_MS = 0,
 		-- Streams the game-state to the external debug-server (tools/debug-server) and executes its commands.
@@ -427,6 +500,9 @@ Registry = {
 		DEBUG_BRIDGE = false,
 		-- Address of the debug-server.
 		DEBUG_BRIDGE_URL = "http://127.0.0.1:8765",
+		-- Commands of the debug-server only run with this secret in its answers. '': the one it sets itself over RCON
+		-- ("funbots.debugBridgeSecret"). Only needed for a debug-server without RCON (its option --secret).
+		DEBUG_BRIDGE_SECRET = "",
 		-- Seconds between two snapshots sent to the debug-server.
 		DEBUG_BRIDGE_INTERVAL = 0.2,
 	},
@@ -440,12 +516,11 @@ Registry = {
 			VersionType.Release then
 			return "V" .. Registry.VERSION.VERSION_MAJ .. "." .. Registry.VERSION.VERSION_MIN .. "." .. Registry.VERSION.VERSION_PATCH;
 		else
-			MAJ_MIN_PATCH_LABEL = Registry.VERSION.VERSION_MAJ .. "." .. Registry.VERSION.VERSION_MIN .. "." .. Registry.VERSION.VERSION_PATCH .. "-" .. Registry.VERSION.VERSION_LABEL
+			local s_MajMinPatchLabel = Registry.VERSION.VERSION_MAJ .. "." .. Registry.VERSION.VERSION_MIN .. "." .. Registry.VERSION.VERSION_PATCH .. "-" .. Registry.VERSION.VERSION_LABEL
 			if Registry.VERSION.VERSION_TYPE == VersionType.DevBuild then
-				return "v" .. MAJ_MIN_PATCH_LABEL
-			elseif Registry.VERSION.VERSION_TYPE == VersionType.Stable then
-				return "V" .. MAJ_MIN_PATCH_LABEL
+				return "v" .. s_MajMinPatchLabel
 			end
+			return "V" .. s_MajMinPatchLabel
 		end
 	end
 }

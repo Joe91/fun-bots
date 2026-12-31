@@ -82,14 +82,15 @@ class RconClient:
     def address(self) -> str:
         return f"{self.host}:{self.port}"
 
-    def command(self, words: list[str]) -> list[str]:
-        """Sends one command and returns the words of the answer, e.g. ["OK"] or ["UnknownCommand"]."""
+    def command(self, words: list[str], quiet: bool = False) -> list[str]:
+        """Sends one command and returns the words of the answer, e.g. ["OK"] or ["UnknownCommand"]. quiet: not into the
+        terminal (a secret)."""
         if not words or not words[0]:
             raise RconError("no command")
         with self._lock:
             self._ensure_connected()
             try:
-                return self._request(words, self.log)
+                return self._request(words, self.log and not quiet)
             except OSError as error:
                 self._fail(f"RCON {self.address}: {error}")
                 raise RconError(self.state) from error

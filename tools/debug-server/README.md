@@ -22,13 +22,16 @@ mod (ext/Server/Debug)  ── POST /api/ingest (snapshots + events) ──▶  
    ```
 2. Turn on the bridge in the mod. Use any of these:
    - `Registry.DEBUG.DEBUG_BRIDGE = true` in `ext/Shared/Registry/Registry.lua`, which is on from the start
-   - `!debugbridge on` in the chat (needs the `ChatCommands` permission)
+   - `!debugbridge on` in the chat (needs the `DebugBridge` permission)
    - RCON `funbots.debugBridge on [url]`, which works without a client in the game
 3. Open http://127.0.0.1:8765.
 
 If the game server runs on another machine, start with `--host 0.0.0.0` and set `DEBUG_BRIDGE_URL` (or pass the URL
 to the RCON command). There is no authentication, and everyone who reaches the debug-server can run any RCON command on
 the game server (see *Console*), so only do this in a trusted network.
+
+The mod only runs the commands of the debug-server that gave it its secret. The debug-server does that itself, over RCON.
+Without RCON (`--no-rcon`) start it with `--secret <secret>` and set the same `Registry.DEBUG.DEBUG_BRIDGE_SECRET`.
 
 To work on the server or the UI without the game, use the simulator. It speaks the same protocol:
 ```
@@ -97,7 +100,7 @@ The **Live** tab:
 
 ## Labeling and linking paths
 
-On levels with a mesh (conquest, rush, squad rush, tank superiority, see below) the soldiers find their way over the
+On levels with a mesh (conquest, rush, squad rush, tank superiority, domination, capture the flag, see below) the soldiers find their way over the
 mesh and the paths between its areas, without names: the trim drops them from the foot paths, and the ways to vehicles,
 to arm an MCOM, to place a beacon (the bots do that on the mesh). Vehicle-paths keep all their objectives, the vehicles
 still switch paths by them. The labeling below
@@ -461,6 +464,7 @@ zone it walks in, `@mesh` outside of the zones) and `zoneExit` on its way out.
   get into at most 8 s per target (a vehicle that drives on, a launcher on a ledge it can't get to), then it uses no
   C4 for 20 s (`StateAttacking`). An aim that can't
   be solved (NaN) keeps the view (`Bot:UpdateYaw`): the bot spun around its axis without end.
+- Event `missile`: a homing missile at a vehicle of a bot, `delay` until its flares.
 - **MCOMs behind walls**: without a point of the mesh in sight of the MCOM the closest ones are taken (up to 25 m),
   the bots shoot their way through what can be shot away (Subway MCOM 7). Only points on the floor of the MCOM (at
   most 2 m above its interaction point, 2.5 m below): from a floor or rubble above it the bots interacted in vain
@@ -522,7 +526,7 @@ zone it walks in, `@mesh` outside of the zones) and `zoneExit` on its way out.
   leaves over the vehicle-junction that suits its next objective. When it doesn't get along it reverses, after three
   times it takes another way.
 
-**In git** the meshes are `navzones/<level>_<mode>.json` (the debug-server writes them when it applies them with
+**In git** the meshes are `navzones/<level>_<mode>.json`, with `navzones/shared/<level>.json` if the modes share one (the debug-server writes them when it applies them with
 `save`). The fun-bots-helper imports them into `mod.db` with the traces (`import_traces`) and exports them with
 `export_traces`.
 
@@ -575,12 +579,146 @@ one taken on the paths as recorded, before the cut. It measures the floors anew 
 probe, no spawn areas of its own): a capture zone measured a few metres smaller left path ends outside of the mesh.
 The measured capture zones of the file are kept, and used when the zone probe of a new census measures nothing.
 
+**Free ground beside the ways** (the bots walk in their own lanes, not one behind the other): the mesh holds how far each
+of its connections can be moved to the left and right (`widths`, from the areas of the census). The part `rooms` measures
+the same beside the recorded waypoints, about 30 s per level. `census ground` puts both into a mesh as it is:
+
+```
+python -m funbots_debug.census run --parts rooms --no-probe --map "MP_018 ConquestSmall0"
+python -m funbots_debug.census ground MP_018_ConquestSmall0 --write
+```
+
+After an update of the mod restart the debug-server before a census: an older one doesn't know new parts.
+
+**A mesh over open ground** in Rush and Conquest (otherwise it covers the objectives and spawns, recorded paths lead between
+them): `census run --arena` measures 30 m to each side of the foot paths (`--arena-radius`) and 15 m along the roads,
+`--arena-fill 100` also the ground between the paths where the gap is up to 200 m wide. Nothing outside of the paths: Rush
+has no shape of its combat area. In Conquest the scan stays inside the combat areas of both teams (each can have its own).
+5 to 40 minutes per level (XP3_Alborz Conquest Large wasn't done after 57). The waypoints stay the same, only the
+mesh grows:
+
+```
+python -m funbots_debug.census run --no-probe --arena --map "MP_007 ConquestLarge0" --timeout 3400
+python -m funbots_debug.census navpaths MP_007_ConquestLarge0 --write --db ../../mod.db
+```
+
+Play both meshes against each other before keeping a wide one, two pairs of rounds at least: on about half of the
+Rush levels and a third of the Conquest ones the old one was better. A single round says little, the captures differ by up to a factor of two.
+
+**Learning from played rounds**: bots that get stuck give the connection up for the rest of the round, in the next one they
+run into it again. `census learn` counts in recordings (`--record`) how often they failed on each connection and how often
+soldiers got past it. The bad ones are left out, the ones that work in one direction only (ledges) become one-way, a spot
+without another way is only reported. It goes into `check_overrides.json` (for each later build) and into the mesh as it is.
+At least two rounds, played on that very mesh; bots alone are enough. Six find clearly more: on a wide mesh the places are
+spread over many connections (XP5_004 Conquest Large: 14 connections and 5 barriers after six rounds):
+
+```
+python -m funbots_debug.census learn recordings/*XP5_001*.jsonl.gz            # shows what it found
+python -m funbots_debug.census learn recordings/*XP5_001*.jsonl.gz --write
+```
+
+All rounds of a level at once, of all modes and on whatever mesh they were played (`--level`): where bots get stuck is a matter
+of the ground. A round on the mesh as it is now counts by the connection the event names, one on an older mesh by the place and
+the direction. For each connection the closest rounds with at least 8 tries decide: the mode's own on this mesh, then those of
+all modes on it, then older meshes. `--build` names the meshes of another build with the same points. About a minute per 100 recordings with
+3 processes (`--jobs`), faster with `orjson` installed:
+
+```bash
+python -m funbots_debug.census learn --level XP5_001 recordings/*XP5_001*.jsonl.gz --write
+```
+
+The other way round, `census learn --free` takes back what the check found blocked although bots walk there (at least three
+times from end to end): the rays called the gangways of the ship of MP_018 Rush blocked, without them the attackers were
+stranded there. About one in 25 findings of that level. For the next build, recordings of any mesh of the level will do:
+
+```
+python -m funbots_debug.census learn recordings/*MP_018*.jsonl.gz --free -v   # shows what it found, --write keeps it
+```
+
+**One mesh for all modes of a level** (`census/shared.py`): the points and connections are in
+`navzones/shared/<Level>.json` (table `<Level>_navzones`), `navzones/<Level>_<Mode>.json` only has the section of the mode:
+which of them it uses, its zones and junctions. A mode only gets ground its own census measured and its own check found
+free. Built from the censuses and checks of all modes, never mode by mode (`census navpaths` refuses such a level). Where
+the new mesh loses ground of the one from before, it takes over its points. Then check every mode, build again, and play
+it against the mesh from before:
+
+```
+python -m funbots_debug.census level MP_018 --servers http://127.0.0.1:8766,http://127.0.0.1:8767
+python -m funbots_debug.census shared MP_018 --fresh --write
+python -m funbots_debug.census check MP_018_RushLarge0 --server http://127.0.0.1:8766         # every mode
+python -m funbots_debug.census learn recordings/*MP_018*.jsonl.gz --free --write --map MP_018_RushLarge0
+python -m funbots_debug.census shared MP_018 --write --db ../../mod.db                       # again after each check
+```
+
+- `census level` (`census/level.py`) measures the ground of all modes once, on one lattice, into `census/<Level>.json.gz`:
+  the censuses of two modes disagree on 3 to 5 % of the floors they share. The rows are split between the servers. The
+  censuses of the modes are still needed: objectives, spawns, waypoints, zones, and which of the ground is theirs. Ground
+  only one mode has (a carrier, containers) is taken from its own census.
+- What stands in one mode only (sandbags around an MCOM) is missing in the census of the level: where the census of the mode
+  has a wall and the level none, the ground isn't the mode's. A gap one cell wide in a wall no census of a mode has is a ray
+  that missed: no connection leads through.
+- Small parts of the mesh (up to `CLOSED_PART` points) no navigation path leads out of are left out, also with a spawn on them:
+  the bots there come onto the mesh next to it instead.
+- The ends of a connection along waypoints, from the point to the path, lead around what stands in between (`_lead_around`).
+- The points are the same in every build without `--fresh`: `census learn --level` can use the rounds of earlier builds.
+- `census/<mode>.json.gz` has to be the census the mesh of the mode is meant to be built from. A wide scan that was tried and
+  not taken over must not stay there: the shared mesh would open that mode again.
+- `--fresh` looks again for ground of the mesh from before that got lost (after a new census or new waypoints), the points it
+  takes over are kept in `census/<Level>.proven.json`; without it those stay.
+- Where the mesh of a mode falls apart, it gets connections over its own ground, and where a connection of the mesh from before
+  (`--proven`) is 20 m shorter than the way in the new one (`WAY_AROUND`), it stays (kept in `census/<Level>.proven.json` as
+  well). A junction whose point only leads back past its waypoint goes on to the next point. The new ones haven't seen the rays of
+  the game, and many of them are blocked: check those modes and build again until the check finds nothing new (4 builds for all
+  maps). `census lint` shows what is still cut off.
+- Each mode gets the points on the recorded paths of all modes. The paths share their points up to 3.5 m apart
+  (`ANCHOR_SHARE`), and new points move up to 1 m away from a wall (`ANCHOR_ROOM`).
+
 `check --junctions` casts only the rays of the junctions (seconds instead of minutes): a cut attaches the loose ends of
 the paths after the check (`navzones._attach_loose`), those were never checked. Repeat check and cut until nothing new is
 blocked; what can't be freed stays a `blocked-junction` warning of the lint. Hits within 4.5 m of a parked vehicle (9 m
 of an aircraft, from the state of the debug-server, and of the vehicle-spawns of the census: the state may not list a
 vehicle yet) don't count, the stationary weapons do: the roads start at the vehicle-spawns, and their junctions were
 all "blocked" by the vehicles standing there.
+
+### Walking test
+
+Rounds of the same version differ by 30 % in how often bots get stuck, and most connections are never walked in them. In
+the walking test (`census/tour.py`) all bots of a server walk every connection of a mesh once in each direction, without a
+fight, with the movement of a round. It takes one to two minutes on a small map and finds the same places every time:
+
+```
+python -m funbots_debug.census.tour XP2_Office Domination0 --server http://127.0.0.1:8766 --out walk1.json   # three times
+python -m funbots_debug.census.tour XP2_Office Domination0 --learn walk1.json walk2.json walk3.json
+python -m funbots_debug.census shared XP2_Office --write
+```
+
+- `--learn`: first what the stuck bots stood in front of (rays from them) goes into `check_overrides.json` as an *obstacle*: the
+  next build takes the ground 0.45 m around it away and leads the way past it. Only a connection bots still fail on with that
+  known is left out, or one way only where the other way works. Always kept: connections through things that break, ones
+  without another way (unless only a dead end of a few points nobody ever got to lies behind), and ones right past an obstacle
+  that were walked every time (`census/walked/<Level>.json`).
+- Then build and walk again, two rounds are enough. Failures per walk with the released mesh and after: the four XP2 maps 55 and
+  13 to 15 of about 4,800, MP_Subway Rush 25 and 15 (one round) of 7,471.
+- `--suspects`, for large maps: rays first, bots only walk the tenth of the way where something stands beside the line.
+- `--only 18-51,250-236` walks only these connections. Every walk starts the level again: what bots broke is whole.
+
+### Exact ways through narrow places
+
+The ground of the census has cells of half a metre, a door is hardly wider than a soldier. `census/fit.py` finds the places with
+less than 0.5 m of room beside a connection and makes a map of them with cells of 5 cm from short rays (a few minutes on a small
+map, ten on a large one). The way goes over it again, in the middle of doors and gaps. Panes count as open but dearer.
+
+```
+python -m funbots_debug.census shared XP2_Office --write
+python -m funbots_debug.census.fit XP2_Office Domination0 --server http://127.0.0.1:8766
+python -m funbots_debug.census shared XP2_Office --write      # puts the lines of census/fits/<Level>.json in
+```
+
+Large maps: `--quick` only looks at connections without free ground beside them (a tenth to a quarter, with nine of ten narrow
+places), `--apply` puts the lines into finished meshes, the same as another build.
+
+A soldier needs **0.4 m to each side**: bots that got stuck stood 0.39 to 0.42 m from what held them. Connections it finds no way
+for ("closed") stay and are listed. After another build only the connections with a new line are measured again.
 
 ### Recording missing ways with a bot
 
@@ -636,6 +774,50 @@ python -m funbots_debug.census roads XP3_Alborz_TankSuperiority0 --refs XP3_Albo
     --from 553,548,-88 --to 450.5,420.4,442.6 --team 1 --vehicles M1Abrams,M1128 --objectives "base us,a" --write
 ```
 
+The same without giving any positions, `census autoroads`: it compares the vehicle spawns and objectives of a layout with
+its vehicle paths and lists what is missing. Rush: a road from the attackers' vehicles to the MCOMs of stage 1, from
+there to stage 2 and so on; capture points and flags: a road between neighbours; then a way from every vehicle spawn that
+is more than 40 m off, or beside a road with something in between (the ground of the census): there the vehicle tries it
+straight first, only if it gets stuck it needs a road. Each road is composed over the other layouts, driven with a tank and a light vehicle and, with
+`--write`, added to the waypoint-file, linked where it meets the others. The drives run in the conquest layout of the
+level, where the whole area is open (rush opens stage by stage). Where the roads of the other layouts don't lead, the way goes
+over the vehicle-mesh of the level, then it is planned with the rays of the game. The mapfile goes into `mod.db` with
+`tools/build_mod_db.py`:
+```
+python -m funbots_debug.census autoroads --plan                      # all layouts, what is missing (no game needed)
+python -m funbots_debug.census autoroads MP_007_RushLarge0 --write
+python -m funbots_debug.census autoroads --links --write             # only links where roads cross (no game needed)
+python -m funbots_debug.census autoroads MP_017_ConquestLarge0 --shortcuts --write
+```
+`--shortcuts` (`census/shortcuts.py`, needs numpy) looks for straight connections of 10 to 45 m between the roads that save the
+vehicles at least 100 m on the way to an objective, and adds the ones a tank and a light vehicle get through in both directions.
+With `--plan` it only lists them.
+
+The drivers take the shortest way over these links to their objective (`NodeCollection:VehicleStep`; the roads next to it
+are the goal, the names on the path only count for boats and aircraft). A road without a link to the others is a trap: its
+vehicles never leave it. `--links` connects the crossings, Rush: only from stage to stage, and lets the crew of a boat get
+out where a path over water ends at a beach (`census lint`: `boat-end`). After a change of the
+waypoint-files import them into `mod.db` (`census navpaths ... --db`), not while a server loads a level.
+
+### Vehicles beside the roads
+
+On every second trip (`Registry.VEHICLES.FREE_DRIVE`, percent) the driver of a land vehicle leaves the road and drives over the
+vehicle-mesh to its objective, where the mesh leads there (`Bot:_StartFreeDrive`); rays straighten the way from point to
+point (`VehicleMovement:_StraightenDrive`). With an open Conquest mesh it leads to nearly all flags. A layout with a mesh only
+around its objectives gets one for the vehicles alone, the mesh of the soldiers stays: scan the whole area
+(`census run --arena`), put the census file into `census/vehicles/` (not over the one of the layout) and
+```
+python -m funbots_debug.census vehicles MP_007_ConquestLarge0 --write --db ../../mod.db
+```
+`census shared` uses the files in `census/vehicles/` as well.
+
+Places the scan takes for free and drivers get stuck at in round after round (a bank of sand, a step in a slope) are learned
+from recordings of rounds. They go into `census/vehicle_spots.json`, the mesh leads around them, also after the next build:
+```
+python -m funbots_debug.census vehicles XP5_002_ConquestLarge0 --learn recordings/*XP5_002*.jsonl.gz --write
+```
+A place without a way around it stays.
+
 ### A level recorded by bots
 
 A layout without any paths gets them from bots (`census/connect.py`): an empty waypoint-file (header and info line),
@@ -654,6 +836,30 @@ combat-area of the rush stage waits: with `--stages` the bots play until the nex
 Islands too far apart for a walk (`--max-gap`, 400 m) get a foot path of another layout of the level instead, the
 shortest one with its ends at most 15 m from both (MP_013 Squad Rush: the jump from the summit in rush), with a
 straight piece from each end to the mesh.
+
+### Capture the flag
+
+The stands of the flags are the HQs of the engine: the census makes the mesh of the bases around them (`base us`,
+`base ru`, seeded at the stands: the spawns can be 100 m away) and around the spawns, `census connect` joins them
+(also a spawn area that is no zone) and adds a second way between the bases. Ways of 300-600 m are planned with more
+cells (`record.LONG_STRIP`). In the game the flags are the objectives (`GameDirector:_InitFlags`, `flag us` /
+`flag ru`): the bots go for the flag of the others where it is, guard their own at home and go after it when it is
+taken; the bot that picked a flag up carries it to its own stand (`stand us` / `stand ru`). The game picks a flag up
+for a soldier within about 2 m, no interaction; its map-markers only move when it is picked up, dropped or back, so
+the mod follows the carrier itself (`_UpdateFlags`, event `flag`). A flag away from the mesh (carried or dropped
+between the bases) can't be routed to: the bots wait for it in the base it comes to (`GetFlagBase`).
+
+### A mode of another mod (BFLAG)
+
+BFLAG is conquest small of MP_001 around B (A and C belong to a team for good, no HQs), played as `MP_001 BFLAG0`
+with the BFLAG mod in the `ModList.txt`. The mod names the mode itself, so its waypoint-file is `MP_001_BFLAG`: the
+tools take that name and load the level by its alias (`MODE_ALIASES` in `census/__main__.py`):
+```
+python -m funbots_debug.census run --map "MP_001 BFLAG" --apply
+python -m funbots_debug.census check MP_001_BFLAG
+python -m funbots_debug.census navpaths MP_001_BFLAG --write --db ../../mod.db
+```
+In the game only B is an objective (`Globals.IsBflag`), the bots spawn at A and C as in conquest.
 
 ### Paths: trimmed at the mesh
 

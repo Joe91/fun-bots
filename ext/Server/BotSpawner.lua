@@ -49,6 +49,12 @@ function BotSpawner:RegisterVars()
 	self._ResourceDataContainer = {}
 	-- "No paths found" was logged in this level (SpawnWayBots).
 	self._NoPathsWarned = false
+	-- All colors in random order, new for each level.
+	---@type BotColors[]
+	self._ShuffledColors = {}
+	for l_Color = 1, BotColors.Count - 1 do
+		table.insert(self._ShuffledColors, MathUtils:GetRandomInt(1, l_Color), l_Color)
+	end
 end
 
 function BotSpawner:GetResourceDataContainer(p_ResourceName)
@@ -412,12 +418,14 @@ function BotSpawner:OnPlayerAuthenticated(p_Player)
 			end
 		end
 
-		-- Move player to other team to balance.
-		if s_CountPlayers[1] > s_CountPlayers[2] then
-			p_Player.teamId = 2
-		else
-			p_Player.teamId = 1
+		-- Into the team with the fewest players (squad deathmatch has four).
+		local s_Team = 1
+		for i = 2, Globals.NrOfTeams do
+			if s_CountPlayers[i] < s_CountPlayers[s_Team] then
+				s_Team = i
+			end
 		end
+		p_Player.teamId = s_Team
 	end
 end
 
@@ -430,6 +438,8 @@ function BotSpawner:OnTeamChange(p_Player, p_TeamId, p_SquadId)
 	if s_Bot ~= nil then
 		s_Bot:KillSoldier('team_change')
 		s_Bot.m_Player.teamId = p_TeamId --not needed, but does not hurt as well.
+		-- The lists per team (the manual spawn mode never rebuilds them, DestroyBot looks in the list of the new team).
+		m_BotManager:RefreshTables()
 	end
 
 	if Config.BotTeam ~= TeamId.TeamNeutral then
@@ -461,7 +471,8 @@ end
 ---@param p_Bot Bot
 function BotSpawner:TriggerRespawnBot(p_Bot)
 	-- fix for end-of-round-crash
-	if Registry.COMMON.DONT_SPAWN_BOTS_ON_LAST_CONQUEST_TICKET and Globals.IsConquest
+	-- Not in capture the flag: it has no tickets (the count is 0), its bots never came back.
+	if Registry.COMMON.DONT_SPAWN_BOTS_ON_LAST_CONQUEST_TICKET and Globals.IsConquest and not Globals.IsCtf
 		and TicketManager:GetTicketCount(p_Bot.m_Player.teamId) < 2 then
 		-- Only one ticket left: don't spawn.
 		return
@@ -604,7 +615,7 @@ function BotSpawner:UpdateBotAmountAndTeam()
 				if s_PlayerTeam == i then
 					s_TargetTeamCount[i] = 0
 				else
-					s_TargetTeamCount[i] = Config.InitNumberOfBots / (Globals.NrOfTeams - 1)
+					s_TargetTeamCount[i] = math.floor(Config.InitNumberOfBots / (Globals.NrOfTeams - 1))
 				end
 			end
 		end
@@ -673,7 +684,7 @@ function BotSpawner:UpdateBotAmountAndTeam()
 			math.floor(((s_maxPlayersInOneTeam - 1) * Config.NewBotsPerNewPlayer) + 0.5)
 
 		for i = 1, Globals.NrOfTeams do
-			s_TargetTeamCount[i] = targetCount / (Globals.NrOfTeams / 2)
+			s_TargetTeamCount[i] = math.floor(targetCount / (Globals.NrOfTeams / 2))
 
 			if s_TargetTeamCount[i] > Globals.MaxBotsPerTeam then
 				s_TargetTeamCount[i] = Globals.MaxBotsPerTeam
@@ -740,7 +751,7 @@ function BotSpawner:UpdateBotAmountAndTeam()
 
 			local s_TargetBotCount = Config.InitNumberOfBots +
 				math.floor(((s_PlayerCount - 1) * Config.NewBotsPerNewPlayer) + 0.5)
-			local s_TargetBotCountPerEnemyTeam = s_TargetBotCount / (Globals.NrOfTeams - 1)
+			local s_TargetBotCountPerEnemyTeam = math.floor(s_TargetBotCount / (Globals.NrOfTeams - 1))
 
 			if s_TargetBotCountPerEnemyTeam > Globals.MaxBotsPerTeam then
 				s_TargetBotCountPerEnemyTeam = Globals.MaxBotsPerTeam
@@ -791,7 +802,7 @@ function BotSpawner:UpdateBotAmountAndTeam()
 			end
 
 			local s_TargetBotCount = Config.InitNumberOfBots
-			local s_TargetBotCountPerEnemyTeam = s_TargetBotCount / (Globals.NrOfTeams - 1)
+			local s_TargetBotCountPerEnemyTeam = math.floor(s_TargetBotCount / (Globals.NrOfTeams - 1))
 
 			if s_TargetBotCountPerEnemyTeam > Globals.MaxBotsPerTeam then
 				s_TargetBotCountPerEnemyTeam = Globals.MaxBotsPerTeam
@@ -1031,7 +1042,7 @@ end
 function BotSpawner:_SelectLoadout(p_Bot)
 	local s_WriteNewKit = self:_NeedsNewWeapons(p_Bot)
 
-	local s_BotColor = p_Bot.m_Color
+	local s_BotColor = self:_GetColor(p_Bot)
 	local s_BotKit = p_Bot.m_Kit
 
 	p_Bot:ResetSpawnVars()
@@ -1059,7 +1070,10 @@ end
 ---combat area of the stage (MP_Subway rush without its mesh: 182 of 496 spawns died 10 s later).
 ---@return boolean
 function BotSpawner:_UseGameSpawn()
-	return Globals.UseGameSpawn or (Globals.IsConquest and not Globals.IsCtf) or Globals.IsRush
+	-- Capture the flag without a mesh: on the waypoints (its paths have no objectives, the bots walk them as in a
+	-- deathmatch).
+	return Globals.UseGameSpawn or (Globals.IsConquest and not (Globals.IsCtf and m_NavZones:GetMesh() == nil))
+		or Globals.IsRush
 end
 
 ---@param p_Bot Bot
@@ -1083,8 +1097,9 @@ function BotSpawner:_TriggerSpawn(p_Bot, p_Near)
 		-- Seems to be the same as DeathMatchSpawn.
 		-- But it has vehicles.
 		self:_RushSpawn(p_Bot, p_Near)
-	elseif s_CurrentGameMode:match("Conquest") then
+	elseif s_CurrentGameMode:match("Conquest") or s_CurrentGameMode:match("BFLAG") then
 		-- event + target spawn ("ID_H_US_B", "_ID_H_US_HQ", etc.)
+		-- BFLAG (a mod, conquest small of MP_001 around B): at A and C, each owned by a team, it has no HQs.
 		self:_ConquestSpawn(p_Bot, p_Near)
 	elseif s_CurrentGameMode:match("AirSuperiority") then
 		self:_AirSuperioritySpawn(p_Bot)
@@ -1227,6 +1242,16 @@ end
 -- spawn was taken for a dead end by mistake.
 local DEAD_END_WAIT_TIME = 180.0
 
+---A bot that can't spawn now tries again after its respawn delay (Bot:_UpdateRespawn). One that never spawned doesn't
+---respawn yet: it counted as inactive and the next spawn-set took it instead of a new bot. Spawned by hand, 13 of 31 bots
+---came (XP1_004 conquest assault).
+---@param p_Bot Bot
+function BotSpawner:_WaitForSpawn(p_Bot)
+	if p_Bot:GetSpawnMode() == BotSpawnModes.NoRespawn then
+		p_Bot:SetVarsWay(nil, true, 0, 0, false)
+	end
+end
+
 ---@param p_Bot Bot
 --TODO: handle spawn-logic here as well (unify it?)
 ---@param p_Near Vec3|nil the capture point (or HQ) closest to this position (the vehicle the bot spawns for)
@@ -1249,18 +1274,21 @@ function BotSpawner:_ConquestSpawn(p_Bot, p_Near)
 		-- No error: the attackers of conquest assault without a flag have no spawn at all (no HQ), every bot tried again
 		-- every few seconds (70 log lines a minute, XP1_001).
 		m_Logger:Write("No valid spawn point found for team " .. tostring(p_Bot.m_Player.teamId))
+		self:_WaitForSpawn(p_Bot)
 		return
 	end
 
 	-- The only spawn leads nowhere (no capture point of the team, the HQ on a carrier): only into a vehicle there or at a
 	-- mate away from it. Else the bot waits (it tries again after its respawn delay): spawned it got stuck and was killed
-	-- 50 s later, one after the other (XP1_004 conquest assault). Not for ever: DEAD_END_WAIT_TIME at most.
-	if s_Reason == 'front' then
+	-- 50 s later, one after the other (XP1_004 conquest assault). Not for ever: DEAD_END_WAIT_TIME at most. Not without
+	-- vehicles: no seat ever comes, nobody spawned at all (XP3_Desert conquest large with UseVehicles off).
+	if s_Reason == 'front' and Config.UseVehicles then
 		local s_Position = SpawnEntity(s_BestSpawnPoint).transform.trans
 		local s_Now = SharedUtils:GetTime()
 		if not self:_SeatLeft(p_Bot) and (p_Bot._DeadEndSince == nil or s_Now - p_Bot._DeadEndSince < DEAD_END_WAIT_TIME)
 			and g_GameDirector:IsDeadEndSpawn(s_Position, p_Bot.m_Player.teamId, p_Bot.m_Player.squadId) then
 			p_Bot._DeadEndSince = p_Bot._DeadEndSince or s_Now
+			self:_WaitForSpawn(p_Bot)
 			return
 		end
 	end
@@ -1752,7 +1780,7 @@ end
 function BotSpawner:_SpawnBot(p_Bot, p_Transform, p_SetKit)
 	local s_WriteNewKit = self:_NeedsNewWeapons(p_Bot)
 
-	local s_BotColor = p_Bot.m_Color
+	local s_BotColor = self:_GetColor(p_Bot)
 	local s_BotKit = p_Bot.m_Kit
 
 	local s_Team = "US"
@@ -1810,6 +1838,22 @@ function BotSpawner:_SettleDeathTicket(p_Bot)
 	elseif Globals.IsConquest and not Globals.IsCtf and not s_Death.ByMod and s_Tickets > 1 then
 		TicketManager:SetTicketCount(s_Death.Team, s_Tickets - 1)
 	end
+end
+
+---Killed on the last ticket of its team (conquest, domination, air and tank superiority): the ticket goes now, so the
+---round ends like on the death of a player. Bots don't spawn on the last ticket (TriggerRespawnBot), so it wouldn't be
+---settled on a spawn and without a player the round never ended. A kill of the mod costs nothing, as on a spawn.
+---@param p_Bot Bot
+function BotSpawner:SettleLastTicket(p_Bot)
+	local s_Death = p_Bot._DeathTicket
+	if s_Death == nil or s_Death.ByMod or not Globals.IsConquest or Globals.IsCtf then
+		return
+	end
+	if TicketManager:GetTicketCount(s_Death.Team) ~= 1 then
+		return
+	end
+	p_Bot._DeathTicket = nil
+	TicketManager:SetTicketCount(s_Death.Team, 0)
 end
 
 ---Kills the soldier but keeps the bot active, so it respawns normally.
@@ -2057,6 +2101,7 @@ function BotSpawner:_GetUnlocks(p_Bot, p_TeamId, p_SquadId)
 		-- "persistence/unlocks/soldiers/specializations/healspeedboostl2", -- Not used.
 	}
 	local s_VehiclePerksToAdd = {}
+	p_Bot._HasExtinguisher = false
 	if not Globals.IsScavenger and not Globals.IsTdm and not Globals.IsGm then
 		s_VehiclePerksToAdd = {
 			"persistence/unlocks/vehicles/mbtproximityscan",
@@ -2072,7 +2117,7 @@ function BotSpawner:_GetUnlocks(p_Bot, p_TeamId, p_SquadId)
 			"persistence/unlocks/vehicles/scoutstealth",
 			"persistence/unlocks/vehicles/jetstealth",
 			"persistence/unlocks/vehicles/jetflarelauncher",
-			"persistence/unlocks/vehicles/jetheatseekerstance",
+			"persistence/unlocks/vehicles/jetrocketstance", -- Instead of the heat seekers: no gain over the gun.
 			"persistence/unlocks/vehicles/ifvtow",
 			"persistence/unlocks/vehicles/ifvsmokelaunchers",
 			-- Xp3 perks.
@@ -2094,6 +2139,9 @@ function BotSpawner:_GetUnlocks(p_Bot, p_TeamId, p_SquadId)
 			s_VehiclePerksToAdd[#s_VehiclePerksToAdd + 1] = "persistence/unlocks/vehicles/ifvreactivearmor"
 			s_VehiclePerksToAdd[#s_VehiclePerksToAdd + 1] = "persistence/unlocks/vehicles/mbtenvgoptics"
 			s_VehiclePerksToAdd[#s_VehiclePerksToAdd + 1] = "persistence/unlocks/vehicles/lbtenvgoptics"
+			-- Instead of the smoke. Works in the tank destroyers only: a quarter of the health back (Bot:_CheckExtinguisher).
+			s_VehiclePerksToAdd[#s_VehiclePerksToAdd + 1] = "persistence/unlocks/vehicles/landvehiclefireextinguisher"
+			p_Bot._HasExtinguisher = true
 		end
 	end
 
@@ -2144,6 +2192,19 @@ function BotSpawner:_GetUnlocks(p_Bot, p_TeamId, p_SquadId)
 	end
 
 	return s_Unlocks
+end
+
+---With RANDOM_COLOR the bots share a few colors, see Registry.BOT.MAX_CAMOUFLAGES.
+---@param p_Bot Bot
+---@return BotColors|integer
+function BotSpawner:_GetColor(p_Bot)
+	if Config.BotColor ~= BotColors.RANDOM_COLOR then
+		return Config.BotColor
+	end
+
+	-- A color is one camouflage for each of the two armies.
+	local s_ColorCount = math.max(math.floor((Registry.BOT.MAX_CAMOUFLAGES - m_BotManager:GetPlayerCount()) / 2), 1)
+	return self._ShuffledColors[p_Bot.m_Color % s_ColorCount + 1]
 end
 
 ---@param p_Bot Bot
@@ -2411,13 +2472,16 @@ function BotSpawner:_GetSpawnBotKit(p_TeamId, p_Kit, p_ExcludeBot, p_FallbackKit
 	return s_BotKit
 end
 
----Whether the (re)spawning bot gets new weapons: its kit changed (_ApplyKitLimit), it has none yet, or it still has the
----weapon of a GunMaster round (UpdateGmWeapon: no gadgets, no unlock of its own). The bots stay from level to level:
----those of a GunMaster round kept that weapon in the next mode.
+---Whether the (re)spawning bot gets new weapons: its weapons are of another kit (_ApplyKitLimit), it has none yet, or it
+---still has the weapon of a GunMaster round (UpdateGmWeapon: no gadgets, no unlock of its own). The bots stay from level
+---to level: those of a GunMaster round kept that weapon in the next mode.
 ---@param p_Bot Bot
 ---@return boolean
 function BotSpawner:_NeedsNewWeapons(p_Bot)
-	local s_New = self:_ApplyKitLimit(p_Bot) or p_Bot.m_ActiveWeapon == nil
+	self:_ApplyKitLimit(p_Bot)
+	-- Not the kit before: a respawn sets the kit of the name first (SetAttributesToBot). A bot that was an engineer for a
+	-- tank (_CrewKit) kept the weapons of the engineer as assault, support or recon.
+	local s_New = p_Bot.m_WeaponKit ~= p_Bot.m_Kit or p_Bot.m_ActiveWeapon == nil
 	if not Globals.IsGm and p_Bot.m_ActiveGmWeaponName ~= nil then
 		p_Bot.m_ActiveGmWeaponName = nil
 		s_New = true
@@ -2425,16 +2489,29 @@ function BotSpawner:_NeedsNewWeapons(p_Bot)
 	return s_New
 end
 
+---The kit for the vehicle the bot spawns into (_GetSpecialSpawnEnity): an engineer repairs a tank, IFV or AA-vehicle.
+---@param p_Bot Bot
+---@return BotKits|nil
+function BotSpawner:_CrewKit(p_Bot)
+	if not Config.UseVehicles or self._DelayDirectSpawn > 0.0 then
+		return nil
+	end
+	local s_Vehicle = g_GameDirector:GetSpawnableVehicle(p_Bot.m_Player.teamId)[1]
+	if s_Vehicle ~= nil and m_Vehicles:IsRepairedByCrew(m_Vehicles:GetVehicleByEntity(s_Vehicle)) then
+		return BotKits.Engineer
+	end
+	return nil
+end
+
 ---Applies the kit-limits to a (re)spawning bot: it gets the kit of its name as long as the limits allow it, so it
 ---goes back to it once the limit is raised again.
 ---@param p_Bot Bot
----@return boolean changed the kit changed, the weapons have to be selected again
 function BotSpawner:_ApplyKitLimit(p_Bot)
 	local s_OldKit = p_Bot.m_Kit
-	local s_Kit = self:_GetSpawnBotKit(p_Bot.m_Player.teamId, p_Bot.m_PreferredKit or s_OldKit, p_Bot, s_OldKit)
+	local s_Kit = self:_GetSpawnBotKit(p_Bot.m_Player.teamId, self:_CrewKit(p_Bot) or p_Bot.m_PreferredKit or s_OldKit, p_Bot,
+		s_OldKit)
 	p_Bot.m_Kit = s_Kit
 	p_Bot._KitInUse = true
-	return s_Kit ~= s_OldKit
 end
 
 -- Tries to find first available kit.
@@ -2509,6 +2586,7 @@ end
 ---@param p_NewWeapons boolean
 function BotSpawner:_SetBotWeapons(p_Bot, p_BotKit, p_Team, p_NewWeapons)
 	if Globals.IsScavenger then
+		p_Bot.m_WeaponKit = nil
 		p_Bot.m_SecondaryGadget = nil
 		p_Bot.m_PrimaryGadget = nil
 		p_Bot.m_Grenade = nil
@@ -2521,6 +2599,7 @@ function BotSpawner:_SetBotWeapons(p_Bot, p_BotKit, p_Team, p_NewWeapons)
 	elseif Globals.IsGm then
 		return
 	elseif p_NewWeapons then
+		p_Bot.m_WeaponKit = p_BotKit
 		local s_Pistol = Config.Pistol
 		local s_Knife = Config.Knife
 

@@ -75,7 +75,7 @@ class HubTest(unittest.TestCase):
     def test_empty_lua_tables(self):
         # The VU json-encoder writes empty Lua-tables as {}.
         answer = self.hub.ingest({"v": 1, "frames": {}, "events": {}})
-        self.assertEqual(answer, {"commands": []})
+        self.assertEqual(answer["commands"], [])
 
     def test_unknown_collector_lands_in_extras(self):
         self.hub.ingest(payload([frame(1.0, gamedirector={"objectives": 3})]))
@@ -90,6 +90,14 @@ class HubTest(unittest.TestCase):
                                          "data": {"time": 5}, "t": 1}]))
         self.assertEqual(command.status, "ok")
         self.assertEqual(command.result, {"time": 5})
+
+    def test_locked_mod_gets_no_commands(self):
+        # The mod doesn't know the secret yet: the commands wait, the answer shows the secret.
+        command = self.hub.submit_command("ping", {})
+        answer = self.hub.ingest(payload() | {"locked": True})
+        self.assertEqual(answer["commands"], [])
+        self.assertEqual(answer["secret"], self.hub.secret)
+        self.assertEqual([c["id"] for c in self.hub.ingest(payload())["commands"]], [command.id])
 
     def test_command_error(self):
         command = self.hub.submit_command("nope")
@@ -462,6 +470,27 @@ class RconTest(unittest.TestCase):
         with self.assertRaises(RconError):
             client.connect()
         self.assertFalse(client.ok)
+
+    def test_secret_over_rcon(self):
+        sent = threading.Event()
+        words = []
+
+        class Client:
+            def to_json(self):
+                return {}
+
+            def command(self, command, quiet=False):
+                words.append((command, quiet))
+                sent.set()
+                return ["OK"]
+
+        hub = Hub([], rcon=Client())
+        hub.ingest(payload() | {"locked": True})
+        self.assertFalse(sent.wait(0.1))  # it may know the secret from the first answer
+        hub.ingest(payload() | {"locked": True})
+        self.assertTrue(sent.wait(2))
+        hub.ingest(payload() | {"locked": True})
+        self.assertEqual(words, [(["funbots.debugBridgeSecret", hub.secret], True)])
 
     def test_http(self):
         hub = Hub([], rcon=RconClient("127.0.0.1", self.server.port, FakeRconServer.PASSWORD, log=False))

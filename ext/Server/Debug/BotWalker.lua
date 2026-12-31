@@ -10,9 +10,11 @@ BotWalker = class('BotWalker')
 --                stuck? = 6, timeout? = 180 }
 --              -> { status = "done"|"missed"|"stuck"|"border"|"dead"|"timeout"|"stopped", reached, bot, pos, time,
 --                   trail = { {x, y, z}, ... } }
---   drive      { points, vehicle = instanceId, bot?, team?, speed?, place? = true, stuck? = 8, timeout? = 240 }
+--   drive      { points, vehicle = instanceId, bot?, team?, speed?, place? = true, back? = false, stuck? = 8,
+--                timeout? = 240 }
 --              a bot drives the vehicle along the points (VehicleMovement:_UpdateRemoteDrive), answer as walk, status
---              also "exited" (it is out of the vehicle)
+--              also "exited" (it is out of the vehicle). back: the vehicle goes back to where it stood, whatever the
+--              status (a stuck one was in the way of the next drives over the same road)
 --   walk_stop  {}
 -- bot: the id of the bot (default: a bot on foot, of the team if given). place: put it (the vehicle) onto the first
 -- point first, facing the second.
@@ -33,6 +35,8 @@ local _Vec = DebugBridge.Vec
 local TRAIL_STEP = 0.5
 local EXIT_TIMEOUT = 10.0 -- Seconds a bot in a vehicle gets to get out before it walks.
 local ENTER_TIMEOUT = 10.0 -- Seconds to get the driver's seat (its driver gets out first).
+local BORDER_GRACE = 3.0 -- Seconds after the start before a bot outside of the combat-area ends the walk.
+local BACK_FREE = 6.0 -- Back to where it stood only without another vehicle this close to it.
 local PLACE_LIFT = 0.5 -- A vehicle is put this far above the first point (it drops onto the ground).
 local STUCK_DISTANCE = 1.0
 local END_RANGE = 2.0
@@ -150,6 +154,7 @@ function BotWalker:Start(p_Bridge, p_CommandId, p_Args, p_Drive)
 		Timeout = tonumber(p_Args.timeout) or (p_Drive and 240.0 or 180.0),
 		Stuck = tonumber(p_Args.stuck) or (p_Drive and 8.0 or 6.0),
 		Vehicle = s_Vehicle,
+		Home = p_Args.back == true and s_Vehicle ~= nil and s_Vehicle.transform:Clone() or nil,
 		End = s_Points[#s_Points].Position,
 	}, BotWalkerTask))
 	return { bot = s_Bot.m_Id, points = #s_Points }
@@ -264,6 +269,29 @@ function BotWalkerTask:_Begin()
 	return true
 end
 
+---Command drive with back: the vehicle to where it stood, off the road.
+function BotWalkerTask:_BringBack()
+	if self.Home == nil then
+		return
+	end
+	local s_Iterator = EntityManager:GetIterator('ServerVehicleEntity')
+	local s_Entity = s_Iterator:Next()
+	local s_Vehicle = nil
+	while s_Entity ~= nil do
+		if s_Entity.instanceId == self.Vehicle.instanceId then
+			s_Vehicle = SpatialEntity(s_Entity)
+		elseif SpatialEntity(s_Entity).transform.trans:Distance(self.Home.trans) < BACK_FREE then
+			return -- The next one spawned there.
+		end
+		s_Entity = s_Iterator:Next()
+	end
+	-- nil: wrecked and gone.
+	if s_Vehicle ~= nil then
+		self.Home.trans.y = self.Home.trans.y + PLACE_LIFT
+		s_Vehicle.transform = self.Home
+	end
+end
+
 ---@param p_Bridge DebugBridge
 ---@param p_Status string
 ---@param p_Position Vec3|nil
@@ -282,6 +310,7 @@ function BotWalkerTask:_Finish(p_Bridge, p_Status, p_Position)
 		time = DebugBridge.Round(m_Utilities:GetTime() - (self.Started or m_Utilities:GetTime()), 1),
 		trail = self.Trail,
 	})
+	self:_BringBack()
 end
 
 ---@param p_Bridge DebugBridge
@@ -316,8 +345,9 @@ function BotWalkerTask:Update(p_Bridge)
 		self:_Finish(p_Bridge, s_Here:Distance(self.End) <= s_Range and 'done' or 'missed', s_Here)
 		return true
 	end
-	-- Out of the combat-area (GameDirector:OnCombatArea): no way there.
-	if s_Bot.m_Border ~= nil then
+	-- Out of the combat-area (GameDirector:OnCombatArea): no way there. Not right after it was put onto the first point:
+	-- it may come from outside, the game tells a moment later that it is back.
+	if s_Bot.m_Border ~= nil and s_Now - self.Started > BORDER_GRACE then
 		self:_Finish(p_Bridge, 'border', s_Here)
 		return true
 	end

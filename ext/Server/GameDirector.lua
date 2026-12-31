@@ -26,6 +26,10 @@ local s_NodeCoords = {}
 -- closer. MP_017 rush: the AAV took the RHIB path next to its spawn, drove to the beach where the path ends, back to
 -- the ship over it and got stuck between the boats; its own path ashore starts 2 m farther away.
 local AMPHIBIOUS_WATER_PATH_PENALTY = 30.0
+-- Boats within LANDING_RADIUS m of the end of a water-path stay there (HasVehicleWay), unless a water-path starts within
+-- LANDING_START_DISTANCE m of it.
+local LANDING_RADIUS = 25.0
+local LANDING_START_DISTANCE = 45.0
 
 local function _AccessEntity(p_Entity)
 	return p_Entity.data ~= nil
@@ -106,6 +110,12 @@ function GameDirector:RegisterVars()
 	self.m_ArmedMcoms = {}
 	-- Who armed which MCOM ("mcom N" -> player id): the game names that player when it goes off (OnMcomDestroyedBy).
 	self.m_ArmedBy = {}
+	-- Rush: the first destroyed MCOM of the stage and the one that is left (_FallenHolders).
+	---@type { Name: string, Left: string }|nil
+	self.m_FallenMcom = nil
+	-- MCOMs that are gone for certain: the game named the player who armed them (OnMcomDestroyedBy).
+	---@type table<string, boolean>
+	self.m_ConfirmedMcoms = {}
 	-- Since when all MCOMs of the stage count as destroyed (_UpdateTimersOfMcoms).
 	self.m_StageDoneSince = nil
 	self.m_ObjectivePositions = {}
@@ -121,9 +131,18 @@ function GameDirector:RegisterVars()
 	self.m_McomTries = {}
 	-- Vehicles that got stuck with a bot driving ("vehicle <id>" -> { Position, Time }): no objective for a while.
 	self.m_StuckVehicles = {}
+	-- Health of the vehicles bots drove, and which ones their driver repairs (NoteVehicleHealth, SetRepairedBy).
+	self.m_VehicleHealth = {}
+	self.m_RepairedVehicles = {}
 	-- Whether there is a vehicle-path for a terrain (HasVehicleWay), with the paths it was found for.
 	self.m_VehicleWays = nil
 	self.m_EngineMcoms = nil
+	-- Rush: the team of each soldier-spawn of the level (false: none), by instanceId, and where each team can spawn
+	-- (_TeamSpawnPositions).
+	---@type table<integer, integer|false>
+	self.m_SpawnTeams = {}
+	---@type table<integer, { Time: number, Positions: Vec3[] }>
+	self.m_TeamSpawns = {}
 
 	self.m_SpawnableStationaryAas = {}
 	-- Owning team of each stationary AA, by instanceId.
@@ -145,6 +164,17 @@ function GameDirector:RegisterVars()
 
 	self.m_MapCompletelyLoaded = false
 	self.m_SpawnedEntitiesToProcess = {}
+
+	-- Vehicles outside of the combat-area (OnCombatArea), by the name of their objective ("vehicle <instanceId>"): no
+	-- bot spawns into them or goes there.
+	self.m_OutsideVehicles = {}
+	-- Capture the flag: the flag of each team (_InitFlags), by TeamId.
+	self.m_Flags = {}
+	self.m_FlagTimer = 0.0
+	-- Since when both carriers wait at their stands (_UpdateFlagStandoff).
+	---@type number|nil
+	self.m_FlagStandoff = nil
+	self.m_FlagFindTime = 0.0
 
 	self._AllCapturePoints = {}
 	self._McomPositions = {}
@@ -289,11 +319,33 @@ function GameDirector:OnCapturePointLost(p_CapturePoint)
 	m_Logger:Write('GameDirector:_onLost: ' .. s_ObjectiveName)
 end
 
+---The bots in the order they get their objectives: the drivers that have one before all others.
+---@param p_Bots Bot[]
+---@return Bot[]
+local function _DriversFirst(p_Bots)
+	local s_Ordered, s_Others = {}, {}
+	for l_Index = 1, #p_Bots do
+		local l_Bot = p_Bots[l_Index]
+		if (l_Bot:GetObjective() or '') ~= '' and l_Bot.m_ActiveVehicle ~= nil and l_Bot.m_Player.controlledEntryId == 0 then
+			s_Ordered[#s_Ordered + 1] = l_Bot
+		else
+			s_Others[#s_Others + 1] = l_Bot
+		end
+	end
+	for l_Index = 1, #s_Others do
+		s_Ordered[#s_Ordered + 1] = s_Others[l_Index]
+	end
+	return s_Ordered
+end
+
 ---VEXT Shared Engine:Update Event
 ---@param p_DeltaTime number
 function GameDirector:OnEngineUpdate(p_DeltaTime)
 	if self.m_UpdateTimer >= 0 then
 		self.m_UpdateTimer = self.m_UpdateTimer + p_DeltaTime
+		if next(self.m_Flags) ~= nil then
+			self:_UpdateFlags(p_DeltaTime)
+		end
 	end
 
 	if self.m_UpdateTimer < Registry.GAME_DIRECTOR.UPDATE_OBJECTIVES_CYCLE then
@@ -396,6 +448,10 @@ function GameDirector:OnEngineUpdate(p_DeltaTime)
 			if s_AvailableObjectivesDefend[i] == 0 then
 				s_MaxAssignsDefend[i] = 0
 			end
+			local s_Escort, s_Hunters = self:_FlagAssigns(i, #s_BotsByTeam[i])
+			if s_Escort ~= nil then
+				s_MaxAssignsAttack[i], s_MaxAssignsDefend[i] = s_Escort, s_Hunters
+			end
 			-- DEBUG
 			m_Logger:Write("maxBots Team " .. i .. ": " .. tostring(s_MaxAssignsAttack[i]) .. " - " .. tostring(s_MaxAssignsDefend[i]))
 		end
@@ -410,6 +466,11 @@ function GameDirector:OnEngineUpdate(p_DeltaTime)
 			local l_Objective = self.m_AllObjectives[l_Index]
 			l_Objective.assigned[l_BotTeam] = 0
 		end
+		-- The drivers with an objective come first: a bot without one took the place of a driver further down the list, who
+		-- turned round on the way there. Two of three changes of drivers were that.
+		if s_BotsByTeam[l_BotTeam] ~= nil then
+			s_BotsByTeam[l_BotTeam] = _DriversFirst(s_BotsByTeam[l_BotTeam])
+		end
 		-- Vehicles first: one bot per free seat, also if it comes later in the list than the bot that gets a new one.
 		local l_Bots = s_BotsByTeam[l_BotTeam] or {}
 		for l_Index = 1, #l_Bots do
@@ -420,10 +481,13 @@ function GameDirector:OnEngineUpdate(p_DeltaTime)
 		end
 	end
 	-- Reserved vehicles are taken as well, by the bot that spawns for them.
-	for l_Name, _ in pairs(self:_GetVehicleReservations()) do
+	-- For the team of that bot: a vehicle of no team (neutral) can be reserved as well.
+	for l_Name, l_Reservation in pairs(self:_GetVehicleReservations()) do
 		local s_Objective = self:_GetObjectiveObject(l_Name)
-		if s_Objective ~= nil and s_Objective.team >= 1 and s_Objective.team <= Globals.NrOfTeams then
-			s_Objective.assigned[s_Objective.team] = s_Objective.assigned[s_Objective.team] + 1
+		local s_Player = PlayerManager:GetPlayerById(l_Reservation.Bot)
+		local s_Team = s_Player ~= nil and s_Player.teamId or (s_Objective ~= nil and s_Objective.team) or 0
+		if s_Objective ~= nil and s_Team >= 1 and s_Team <= Globals.NrOfTeams then
+			s_Objective.assigned[s_Team] = s_Objective.assigned[s_Team] + 1
 		end
 	end
 
@@ -446,11 +510,40 @@ function GameDirector:OnEngineUpdate(p_DeltaTime)
 		s_ArmedDefenders, s_ArmedDistances = self:_ArmedDefenders(s_BotsByTeam[TeamId.Team2] or {}, s_ArmedMcoms)
 	end
 
+	local s_ArmedGuards = self:_ArmedGuards(s_BotsByTeam[TeamId.Team1] or {}, s_ArmedMcoms)
+	local s_FallenHolders = self:_FallenHolders(s_BotsByTeam[TeamId.Team2] or {}, s_ArmedDefenders)
+
 	for l_BotTeam = 1, Globals.NrOfTeams do
 		local l_Bots = s_BotsByTeam[l_BotTeam] or {}
+		local s_FlagForward = self:_FlagForward(l_BotTeam, l_Bots)
 		for l_Index0 = 1, #l_Bots do
 			local l_Bot = l_Bots[l_Index0]
 			local s_BotObjective = l_Bot:GetObjective()
+			-- Capture the flag: the bot with the flag of the others takes it to the stand of its own one.
+			local s_OwnFlag = self:_CarrierObjective(l_Bot)
+			if s_OwnFlag ~= nil then
+				if s_BotObjective ~= s_OwnFlag then
+					l_Bot:SetObjective(s_OwnFlag, BotObjectiveModes.Attack)
+				end
+				goto continue_with_next_bot
+			end
+			local s_Forward = s_FlagForward[l_Bot]
+			if s_Forward ~= nil then
+				if s_BotObjective ~= s_Forward then
+					l_Bot:SetObjective(s_Forward, BotObjectiveModes.Attack)
+				end
+				goto continue_with_next_bot
+			end
+			if s_ArmedGuards[l_Bot] ~= nil then
+				l_Bot:SetObjective(s_ArmedGuards[l_Bot], BotObjectiveModes.Defend)
+				goto continue_with_next_bot
+			end
+			if s_FallenHolders[l_Bot] ~= nil then
+				if s_BotObjective ~= s_FallenHolders[l_Bot] then
+					l_Bot:SetObjective(s_FallenHolders[l_Bot], BotObjectiveModes.Attack)
+				end
+				goto continue_with_next_bot
+			end
 			if s_ArmedDefenders ~= nil and l_BotTeam == TeamId.Team2 then
 				---@type string|nil
 				local s_Armed = s_ArmedDefenders[l_Bot]
@@ -517,6 +610,7 @@ function GameDirector:OnEngineUpdate(p_DeltaTime)
 					-- to any vehicle, also to one at a spawn far behind the front.
 					if Config.UseVehicles and
 						l_Objective.isEnterVehiclePath and
+						not self.m_OutsideVehicles[l_Objective.name] and
 						(l_Objective.team == l_BotTeam or (l_Objective.isVehicleEntity and l_Objective.team == TeamId.TeamNeutral)) and
 						l_Objective.assigned[l_BotTeam] < (l_Objective.seats or 1) and
 						-- Not back into the vehicle it just got out of (passenger near an objective, stuck vehicle): parked
@@ -642,7 +736,8 @@ function GameDirector:OnEngineUpdate(p_DeltaTime)
 				end
 
 				-- remove from invalid objectives
-				if s_Objective.isBase or not s_Objective.active or s_Objective.destroyed then
+				if (s_Objective.isBase or not s_Objective.active or s_Objective.destroyed) and l_Bot:GetObjective() ~= '' then
+					s_Objective.assigned[l_BotTeam] = s_Objective.assigned[l_BotTeam] - 1
 					l_Bot:SetObjective()
 				end
 				-- remove from enter vehicle, when enter is done
@@ -653,6 +748,393 @@ function GameDirector:OnEngineUpdate(p_DeltaTime)
 
 			::continue_with_next_bot::
 		end
+	end
+end
+
+-- =============================================
+-- Capture the flag.
+-- =============================================
+
+-- The game picks a flag up for a soldier of the other team that comes within about 2 m of it (no interaction), and
+-- scores when that soldier touches the stand of its own flag while that one is at home. A flag on the ground goes back
+-- to its stand by itself. The map-markers of a flag (ServerMapMarkerEntity, two per flag) are at the top of the pole
+-- while it is at home (2.45 m above the stand). They only move when something happens: to where the soldier was that
+-- picked it up, to where it was dropped, back to the pole. They don't follow the carrier: the mod does that.
+local FLAG_POLL = 0.25          -- Seconds between two looks at the markers.
+local FLAG_FIND_INTERVAL = 5.0  -- Seconds between two searches for the markers, while a flag has none.
+local FLAG_MARKER_RANGE = 3.0   -- A marker this close to a stand (horizontally) is the one of its flag.
+local FLAG_HOME_RANGE = 0.5     -- At home: the marker this close to the stand (horizontally) ...
+local FLAG_HOME_HEIGHT = 1.5    -- ... and at least this high above it.
+local FLAG_MOVED = 0.05         -- The marker moved this far: something happened.
+local FLAG_CARRIER_RANGE = 3.0  -- The soldier of the other team this close to the marker when it moved carries the flag.
+local FLAG_STAND_RANGE = 1.5    -- A carrier this close to its own stand (own flag at home) scores ...
+local FLAG_SCORE_TIME = 3.0     -- ... within this time, else it doesn't carry the flag (taken for the carrier wrongly).
+local FLAG_ESCORT_SHARE = 0.25  -- Both flags are away: this share of the team stays with its carrier (_FlagAssigns).
+local FLAG_ESCORT_END = 40.0    -- The carrier this close to its own stand needs nobody with it any more (_FlagForward).
+local FLAG_STANDOFF_RANGE = 25.0 -- Both carriers this close to their stands, nobody can score: after this many seconds
+local FLAG_STANDOFF_TIME = 45.0  -- their mates leave them alone and all go for their own flag.
+local FLAG_REVIVE_RANGE = 5.0   -- A carrier that is alive again this close to where it was shot was revived.
+
+---@class CtfFlag
+---@field Team TeamId|integer whose flag it is
+---@field Name string its objective: "flag us", "flag ru"
+---@field StandName string its stand, "stand us", "stand ru": the objective of the bot that carries the other flag, and of
+---the others while their carrier takes this one home (_FlagForward)
+---@field Base string the zone of its stand: "base us", "base ru"
+---@field Stand Vec3
+---@field Position Vec3 where it is now (the stand, the carrier, where it lies)
+---@field State string 'home'|'carried'|'dropped'
+---@field CarrierId integer|nil the player that carries it
+---@field FallenId integer|nil the carrier that was shot, as long as the marker didn't move: revived it still has the flag
+---@field Markers Entity[]
+---@field Marker Vec3|nil where its marker was at the last look
+---@field AtStandSince number|nil since when its carrier is at its own stand
+
+---The flags of capture the flag, on a level with a mesh: one per HQ of the engine (the stand).
+function GameDirector:_InitFlags()
+	self.m_Flags = {}
+	if not Globals.IsCtf or m_NavZones:GetMesh() == nil then
+		return
+	end
+	local s_Iterator = EntityManager:GetIterator('ServerCapturePointEntity')
+	local s_Entity = s_Iterator:Next()
+	while s_Entity ~= nil do
+		local s_CapturePoint = CapturePointEntity(s_Entity)
+		local s_Team = s_CapturePoint.team
+		if m_Utilities:IsHq(s_CapturePoint) and (s_Team == TeamId.Team1 or s_Team == TeamId.Team2)
+			and self.m_Flags[s_Team] == nil then
+			local s_Us = s_Team == TeamId.Team1
+			self.m_Flags[s_Team] = {
+				Team = s_Team,
+				Name = s_Us and 'flag us' or 'flag ru',
+				StandName = s_Us and 'stand us' or 'stand ru',
+				Base = s_Us and 'base us' or 'base ru',
+				Stand = s_CapturePoint.transform.trans:Clone(),
+				Position = s_CapturePoint.transform.trans:Clone(),
+				State = 'home',
+				CarrierId = nil,
+				Markers = {},
+				Marker = nil,
+			}
+		end
+		s_Entity = s_Iterator:Next()
+	end
+	if self.m_Flags[TeamId.Team1] == nil or self.m_Flags[TeamId.Team2] == nil then
+		self.m_Flags = {}
+		return
+	end
+	self:_FindFlagMarkers()
+end
+
+---@param p_Entity Entity
+---@return Vec3|nil
+local function _MarkerPosition(p_Entity)
+	local s_Ok, s_Position = pcall(function() return SpatialEntity(p_Entity).transform.trans end)
+	return s_Ok and s_Position or nil
+end
+
+---The markers of the flags: the ones at a stand belong to its flag. During a round (the waypoints loaded again) a flag
+---can be away: the markers at no stand are the ones of the only flag without any.
+function GameDirector:_FindFlagMarkers()
+	self.m_FlagFindTime = m_Utilities:GetTime()
+	for _, l_Flag in pairs(self.m_Flags) do
+		l_Flag.Markers = {}
+	end
+	local s_Away = {}
+	local s_Iterator = EntityManager:GetIterator('ServerMapMarkerEntity')
+	local s_Entity = s_Iterator:Next()
+	while s_Entity ~= nil do
+		local s_Position = _MarkerPosition(s_Entity)
+		if s_Position ~= nil then
+			local s_Owner = nil
+			for _, l_Flag in pairs(self.m_Flags) do
+				local s_DeltaX = s_Position.x - l_Flag.Stand.x
+				local s_DeltaZ = s_Position.z - l_Flag.Stand.z
+				if s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ < FLAG_MARKER_RANGE * FLAG_MARKER_RANGE then
+					s_Owner = l_Flag
+				end
+			end
+			if s_Owner ~= nil then
+				s_Owner.Markers[#s_Owner.Markers + 1] = s_Entity
+			else
+				s_Away[#s_Away + 1] = s_Entity
+			end
+		end
+		s_Entity = s_Iterator:Next()
+	end
+	local s_Without = {}
+	for _, l_Flag in pairs(self.m_Flags) do
+		if #l_Flag.Markers == 0 then
+			s_Without[#s_Without + 1] = l_Flag
+		end
+	end
+	if #s_Without == 1 then
+		s_Without[1].Markers = s_Away
+	end
+end
+
+---The flag of the objective ("flag us", "flag ru": the flag where it is; "stand us", "stand ru": its stand), nil for
+---other objectives and outside of capture the flag.
+---@param p_Objective string|nil
+---@return CtfFlag|nil
+---@return boolean|nil whether the objective is its stand
+function GameDirector:GetFlag(p_Objective)
+	for _, l_Flag in pairs(self.m_Flags) do
+		if l_Flag.Name == p_Objective then
+			return l_Flag, false
+		elseif l_Flag.StandName == p_Objective then
+			return l_Flag, true
+		end
+	end
+	return nil
+end
+
+---Where the bots go for a flag the mesh doesn't lead to (carried or dropped between the bases, the mesh only covers
+---the bases and spawns): the base its carrier takes it to, else its own base (it comes back there).
+---@param p_Objective string|nil
+---@return string|nil the zone
+function GameDirector:GetFlagBase(p_Objective)
+	local s_Flag, s_Stand = self:GetFlag(p_Objective)
+	if s_Flag == nil then
+		return nil
+	end
+	if s_Flag.State == 'carried' and not s_Stand then
+		local s_Other = self.m_Flags[s_Flag.Team == TeamId.Team1 and TeamId.Team2 or TeamId.Team1]
+		return s_Other ~= nil and s_Other.Base or s_Flag.Base
+	end
+	return s_Flag.Base
+end
+
+---The objective of the bot that carries the flag of the other team: the stand of its own flag. There it scores, once
+---its own flag is at home (the others of its team get it back meanwhile; two carriers that went for each other's flag
+---stood next to each other).
+---@param p_Bot Bot
+---@return string|nil
+function GameDirector:_CarrierObjective(p_Bot)
+	if p_Bot.m_Player == nil then
+		return nil
+	end
+	for _, l_Flag in pairs(self.m_Flags) do
+		if l_Flag.State == 'carried' and l_Flag.CarrierId == p_Bot.m_Player.id then
+			local s_Own = self.m_Flags[p_Bot.m_Player.teamId]
+			return s_Own ~= nil and s_Own.StandName or nil
+		end
+	end
+	return nil
+end
+
+---How many bots of the team go for the flag of the others and how many for their own, while a flag is away. A bot of the
+---team has the flag of the others: a few go with it, the others get their own flag back, else the carrier can't score
+---(both teams stood around the carriers at their stands until the end of the round).
+---Both carriers wait at their stands (XP5_004: for six minutes, five mates around each): nobody stays with them.
+---@param p_Team TeamId|integer
+---@param p_Bots integer bots of the team
+---@return integer|nil escort nil: as usual
+---@return integer|nil hunters
+function GameDirector:_FlagAssigns(p_Team, p_Bots)
+	local s_Own = self.m_Flags[p_Team]
+	local s_Other = self.m_Flags[p_Team == TeamId.Team1 and TeamId.Team2 or TeamId.Team1]
+	if s_Own == nil or s_Other == nil or s_Own.State == 'home' or s_Other.State ~= 'carried' then
+		return nil, nil
+	end
+	if self.m_FlagStandoff ~= nil and m_Utilities:GetTime() - self.m_FlagStandoff > FLAG_STANDOFF_TIME then
+		return 0, p_Bots
+	end
+	local s_Escort = math.max(1, math.floor(p_Bots * FLAG_ESCORT_SHARE))
+	return s_Escort, math.max(1, p_Bots - s_Escort)
+end
+
+---A bot of the team carries the flag of the others, its own flag is at home: a few go with it until it is close to its
+---stand, the others on to the other base, the flag is back there once it scores. Before, all of them went after it and
+---stood around the stand: the carrier didn't get onto it for minutes and nobody attacked (XP5_002).
+---@param p_Team TeamId|integer
+---@param p_Bots Bot[]
+---@return table<Bot, string> bot -> its objective: the stand of the others, or their flag again once it isn't carried
+function GameDirector:_FlagForward(p_Team, p_Bots)
+	local s_Result = {}
+	local s_Own = self.m_Flags[p_Team]
+	local s_Other = self.m_Flags[p_Team == TeamId.Team1 and TeamId.Team2 or TeamId.Team1]
+	if s_Own == nil or s_Other == nil then
+		return s_Result
+	end
+	if s_Own.State ~= 'home' or s_Other.State ~= 'carried' then
+		for l_Index = 1, #p_Bots do
+			if p_Bots[l_Index]:GetObjective() == s_Other.StandName then
+				s_Result[p_Bots[l_Index]] = s_Other.Name
+			end
+		end
+		return s_Result
+	end
+
+	local s_Followers = {}
+	local s_Distances = {}
+	for l_Index = 1, #p_Bots do
+		local l_Bot = p_Bots[l_Index]
+		local s_Objective = l_Bot:GetObjective()
+		if (s_Objective == s_Other.Name or s_Objective == s_Other.StandName) and l_Bot.m_Player.soldier ~= nil
+			and l_Bot.m_Player.id ~= s_Other.CarrierId then
+			s_Followers[#s_Followers + 1] = l_Bot
+			-- The ones that go with it already stay with it.
+			s_Distances[l_Bot] = l_Bot.m_Player.soldier.worldTransform.trans:Distance(s_Other.Position)
+				+ (s_Objective == s_Other.StandName and 1000.0 or 0.0)
+		end
+	end
+	table.sort(s_Followers, function(p_A, p_B)
+		if s_Distances[p_A] ~= s_Distances[p_B] then
+			return s_Distances[p_A] < s_Distances[p_B]
+		end
+		return p_A.m_Id < p_B.m_Id
+	end)
+	local s_Escort = s_Other.Position:Distance(s_Own.Stand) > FLAG_ESCORT_END
+		and math.max(1, math.floor(#p_Bots * FLAG_ESCORT_SHARE)) or 0
+	for l_Index = 1, #s_Followers do
+		s_Result[s_Followers[l_Index]] = l_Index <= s_Escort and s_Other.Name or s_Other.StandName
+	end
+	return s_Result
+end
+
+---The soldier of the other team closest to where the marker of the flag went: it picked the flag up.
+---@param p_Flag CtfFlag
+---@param p_Position Vec3
+---@return Player|nil
+function GameDirector:_FlagCarrierAt(p_Flag, p_Position)
+	local s_Closest = nil
+	local s_ClosestDistance = FLAG_CARRIER_RANGE
+	local s_Players = PlayerManager:GetPlayers()
+	for l_Index = 1, #s_Players do
+		local l_Player = s_Players[l_Index]
+		if l_Player.teamId ~= p_Flag.Team and l_Player.soldier ~= nil and l_Player.soldier.isAlive then
+			local s_Distance = l_Player.soldier.worldTransform.trans:Distance(p_Position)
+			if s_Distance < s_ClosestDistance then
+				s_Closest = l_Player
+				s_ClosestDistance = s_Distance
+			end
+		end
+	end
+	return s_Closest
+end
+
+---@param p_Flag CtfFlag
+---@param p_State string
+---@param p_CarrierId integer|nil
+function GameDirector:_SetFlagState(p_Flag, p_State, p_CarrierId)
+	if p_Flag.State == p_State and p_Flag.CarrierId == p_CarrierId then
+		return
+	end
+	p_Flag.State = p_State
+	p_Flag.CarrierId = p_CarrierId
+	p_Flag.AtStandSince = nil
+	m_Logger:Write(p_Flag.Name .. ': ' .. p_State .. (p_CarrierId ~= nil and (' by player ' .. p_CarrierId) or ''))
+	if m_DebugBridge.m_Enabled then
+		m_DebugBridge:Event('flag', {
+			flag = p_Flag.Name,
+			state = p_State,
+			carrier = p_CarrierId,
+			pos = DebugBridge.Vec(p_Flag.Position),
+		})
+	end
+end
+
+---Since when both carriers are at their stands with the flag of the others (m_FlagStandoff), nil if not.
+---@param p_Now number
+function GameDirector:_UpdateFlagStandoff(p_Now)
+	for _, l_Team in pairs({ TeamId.Team1, TeamId.Team2 }) do
+		local s_Own = self.m_Flags[l_Team]
+		local s_Other = self.m_Flags[l_Team == TeamId.Team1 and TeamId.Team2 or TeamId.Team1]
+		if s_Own == nil or s_Other == nil or s_Other.State ~= 'carried'
+			or s_Other.Position:Distance(s_Own.Stand) > FLAG_STANDOFF_RANGE then
+			self.m_FlagStandoff = nil
+			return
+		end
+	end
+	self.m_FlagStandoff = self.m_FlagStandoff or p_Now
+end
+
+---Where the flags are and who carries them, from their markers (they move when a flag is picked up, dropped or back).
+---@param p_DeltaTime number
+function GameDirector:_UpdateFlags(p_DeltaTime)
+	self.m_FlagTimer = self.m_FlagTimer + p_DeltaTime
+	if self.m_FlagTimer < FLAG_POLL then
+		return
+	end
+	self.m_FlagTimer = 0.0
+	local s_Now = m_Utilities:GetTime()
+	self:_UpdateFlagStandoff(s_Now)
+
+	for _, l_Flag in pairs(self.m_Flags) do
+		local s_Position = nil
+		for l_Index = 1, #l_Flag.Markers do
+			s_Position = _MarkerPosition(l_Flag.Markers[l_Index])
+			if s_Position ~= nil then
+				break
+			end
+		end
+		if s_Position == nil then
+			-- The entities of the round before: the ones of this round.
+			if s_Now - self.m_FlagFindTime > FLAG_FIND_INTERVAL then
+				self:_FindFlagMarkers()
+			end
+			goto continue_with_next_flag
+		end
+
+		do
+			local s_DeltaX = s_Position.x - l_Flag.Stand.x
+			local s_DeltaZ = s_Position.z - l_Flag.Stand.z
+			local s_Home = s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ < FLAG_HOME_RANGE * FLAG_HOME_RANGE
+				and s_Position.y - l_Flag.Stand.y > FLAG_HOME_HEIGHT
+			if s_Home then
+				l_Flag.Position = l_Flag.Stand:Clone()
+				l_Flag.FallenId = nil
+				self:_SetFlagState(l_Flag, 'home', nil)
+			elseif l_Flag.Marker == nil or l_Flag.State == 'home' or s_Position:Distance(l_Flag.Marker) > FLAG_MOVED then
+				local s_Carrier = self:_FlagCarrierAt(l_Flag, s_Position)
+				l_Flag.Position = s_Position:Clone()
+				l_Flag.FallenId = nil
+				if s_Carrier ~= nil then
+					self:_SetFlagState(l_Flag, 'carried', s_Carrier.id)
+				else
+					self:_SetFlagState(l_Flag, 'dropped', nil)
+				end
+			end
+			l_Flag.Marker = s_Position:Clone()
+		end
+
+		-- The game leaves the flag with a carrier that is down until it is dead for good (its team stood on a flag that
+		-- wasn't there, the revived carrier with it).
+		if l_Flag.State == 'dropped' and l_Flag.FallenId ~= nil then
+			local s_Fallen = PlayerManager:GetPlayerById(l_Flag.FallenId)
+			if s_Fallen ~= nil and s_Fallen.soldier ~= nil and s_Fallen.soldier.isAlive then
+				local s_FallenId = l_Flag.FallenId
+				l_Flag.FallenId = nil
+				if s_Fallen.soldier.worldTransform.trans:Distance(l_Flag.Position) < FLAG_REVIVE_RANGE then
+					self:_SetFlagState(l_Flag, 'carried', s_FallenId)
+				end
+			end
+		end
+
+		if l_Flag.State == 'carried' then
+			local s_Carrier = PlayerManager:GetPlayerById(l_Flag.CarrierId)
+			if s_Carrier == nil or s_Carrier.soldier == nil or not s_Carrier.soldier.isAlive or s_Carrier.teamId == l_Flag.Team then
+				-- It lies where the carrier died (the marker goes there), or the carrier still has it (FallenId).
+				l_Flag.FallenId = l_Flag.CarrierId
+				self:_SetFlagState(l_Flag, 'dropped', nil)
+			else
+				l_Flag.Position = s_Carrier.soldier.worldTransform.trans:Clone()
+				-- At its own stand with its own flag at home, and no score: it doesn't carry the flag.
+				local s_Own = self.m_Flags[s_Carrier.teamId]
+				if s_Own ~= nil and s_Own.State == 'home' and l_Flag.Position:Distance(s_Own.Stand) < FLAG_STAND_RANGE then
+					l_Flag.AtStandSince = l_Flag.AtStandSince or s_Now
+					if s_Now - l_Flag.AtStandSince > FLAG_SCORE_TIME then
+						l_Flag.Position = l_Flag.Marker:Clone()
+						self:_SetFlagState(l_Flag, 'dropped', nil)
+					end
+				else
+					l_Flag.AtStandSince = nil
+				end
+			end
+		end
+
+		::continue_with_next_flag::
 	end
 end
 
@@ -746,13 +1228,115 @@ end
 -- Passengers this far from the vehicle (on the mesh to it) are waited for.
 local PASSENGER_WAIT_RANGE = 80.0
 
----Whether bots of the team are on foot on their way to get into the vehicle (its objective "vehicle <id>").
+-- Seconds a vehicle is kept for the bot that got out to repair it.
+local REPAIR_RESERVED = 40.0
+
+-- Below about half of its health a vehicle burns down, by 1 to 2.5 % of its full health per second (recorded: tanks from
+-- 50 %, IFVs 55 %, jets and helicopters 30 %), above it repairs itself. Losing no more than this is the fire, not a hit.
+local BURN_RATE = 0.035
+local BURN_STEP = 0.012 -- ...and this share more, whatever the time (the game takes it in steps).
+local BURN_BELOW = 0.6
+-- Tanks and IFVs below this share will burn down: the fire starts some seconds after the hit.
+local BURNS_BELOW = 0.5
+
+---Remembers the health of a vehicle with bots in it.
+---@param p_Entity ControllableEntity
+---@param p_Health number
+---@return { Full: number, Last: number, Time: number, HitTime: number } the most it had, what it has and had when, and when it was hit
+function GameDirector:NoteVehicleHealth(p_Entity, p_Health)
+	local s_Id = p_Entity.instanceId
+	local s_Known = self.m_VehicleHealth[s_Id]
+	local s_Now = SharedUtils:GetTimeNS() / 1000000000 -- GetTime has whole seconds only.
+	if s_Known == nil then
+		s_Known = { Full = p_Health, Last = p_Health, Time = s_Now, HitTime = 0.0 }
+		self.m_VehicleHealth[s_Id] = s_Known
+		return s_Known
+	end
+	if p_Health < s_Known.Last and (p_Health >= s_Known.Full * BURN_BELOW
+			or s_Known.Last - p_Health > s_Known.Full * (BURN_RATE * (s_Now - s_Known.Time) + BURN_STEP)) then
+		s_Known.HitTime = s_Now
+	end
+	s_Known.Full = math.max(s_Known.Full, p_Health)
+	s_Known.Last = p_Health
+	s_Known.Time = s_Now
+	return s_Known
+end
+
+---Whether a tank or an IFV burns down (see BURN_RATE), or will: lost soon if nobody repairs it.
+---@param p_Entity ControllableEntity
+---@return boolean
+function GameDirector:IsBurning(p_Entity)
+	local s_Known = self.m_VehicleHealth[p_Entity.instanceId]
+	return s_Known ~= nil and s_Known.Last < s_Known.Full * BURNS_BELOW
+end
+
+---The bot got out to repair its vehicle (nil: it is done), no other bot takes its seat.
+---@param p_Entity ControllableEntity
+---@param p_BotId integer|nil
+function GameDirector:SetRepairedBy(p_Entity, p_BotId)
+	self.m_RepairedVehicles[p_Entity.instanceId] = p_BotId ~= nil
+		and { Bot = p_BotId, Until = SharedUtils:GetTime() + REPAIR_RESERVED } or nil
+end
+
+---@param p_Entity ControllableEntity
+---@param p_BotId integer
+---@return boolean
+function GameDirector:IsRepairedByOther(p_Entity, p_BotId)
+	local s_Repair = self.m_RepairedVehicles[p_Entity.instanceId]
+	return s_Repair ~= nil and s_Repair.Bot ~= p_BotId and s_Repair.Until > SharedUtils:GetTime()
+end
+
+-- A real player on foot this close to a vehicle, at least this fast (m/s) and at most this far off the direction to it
+-- (cosine) runs for it. The driver waits for them, a bot leaves them an empty vehicle.
+local PLAYER_COMING_RANGE = 30.0
+local PLAYER_COMING_SPEED = 2.0
+local PLAYER_COMING_DIRECTION = 0.8
+-- The driver also waits for one this close who stopped already (at the door).
+local PLAYER_COMING_CLOSE = 5.0
+
+---Whether a real player of the team runs for the vehicle.
+---@param p_Entity ControllableEntity|nil
+---@param p_TeamId TeamId|integer
+---@param p_OrClose? boolean also one who stands next to it (PLAYER_COMING_CLOSE)
+---@return boolean
+function GameDirector:PlayerComing(p_Entity, p_TeamId, p_OrClose)
+	if p_Entity == nil then
+		return false
+	end
+	local s_Position = p_Entity.transform.trans
+	local s_Players = PlayerManager:GetPlayersByTeam(p_TeamId)
+	for l_Index = 1, #s_Players do
+		local l_Player = s_Players[l_Index]
+		if not m_Utilities:isBot(l_Player) and l_Player.soldier ~= nil and l_Player.attachedControllable == nil then
+			local s_Delta = s_Position - l_Player.soldier.worldTransform.trans
+			local s_Distance = s_Delta.magnitude
+			if p_OrClose and s_Distance <= PLAYER_COMING_CLOSE then
+				return true
+			end
+			if s_Distance <= PLAYER_COMING_RANGE then
+				local s_Velocity = PhysicsEntity(l_Player.soldier).velocity
+				local s_Speed = s_Velocity.magnitude
+				if s_Speed >= PLAYER_COMING_SPEED
+					and s_Velocity:Dot(s_Delta) >= PLAYER_COMING_DIRECTION * s_Speed * s_Distance then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+---Whether someone of the team is on the way to get into the vehicle: a real player (PlayerComing), or bots on foot with
+---its objective "vehicle <id>".
 ---@param p_Entity ControllableEntity|nil
 ---@param p_TeamId TeamId|integer
 ---@return boolean
 function GameDirector:PassengersComing(p_Entity, p_TeamId)
 	if p_Entity == nil then
 		return false
+	end
+	if self:PlayerComing(p_Entity, p_TeamId, true) then
+		return true
 	end
 	local s_Name = 'vehicle ' .. tostring(p_Entity.instanceId)
 	local s_Position = p_Entity.transform.trans
@@ -768,24 +1352,41 @@ function GameDirector:PassengersComing(p_Entity, p_TeamId)
 	return false
 end
 
+-- Rush: where a team can spawn is looked up at most this often (seconds). Every bot that spawns asks for it several times,
+-- and going through all spawns of the level took 12 to 19 ms: the server stood still when a wave of bots spawned.
+local TEAM_SPAWNS_TIME = 1.0
+
 ---Where the team can spawn now (ReserveVehicle): in rush the soldier-spawns of the team that are on (the stage), else
 ---the capture points and HQs the team holds.
 ---@param p_TeamId TeamId|integer
----@return Vec3[]
+---@return Vec3[] not to be changed
 function GameDirector:_TeamSpawnPositions(p_TeamId)
-	local s_Result = {}
 	if Globals.IsRush then
+		local s_Now = SharedUtils:GetTimeNS() / 1000000000
+		local s_Known = self.m_TeamSpawns[p_TeamId]
+		if s_Known ~= nil and s_Now - s_Known.Time < TEAM_SPAWNS_TIME then
+			return s_Known.Positions
+		end
+		local s_Positions = {}
 		local s_Iterator = EntityManager:GetIterator('ServerCharacterSpawnEntity')
 		local s_Entity = s_Iterator:Next()
 		while s_Entity ~= nil do
-			if s_Entity.data:Is('CharacterSpawnReferenceObjectData')
-				and CharacterSpawnReferenceObjectData(s_Entity.data).team == p_TeamId and SpawnEntity(s_Entity).enabled then
-				s_Result[#s_Result + 1] = SpawnEntity(s_Entity).transform.trans:Clone()
+			-- Its team doesn't change, and reading it is the slow part.
+			local s_Team = self.m_SpawnTeams[s_Entity.instanceId]
+			if s_Team == nil then
+				s_Team = s_Entity.data:Is('CharacterSpawnReferenceObjectData')
+					and CharacterSpawnReferenceObjectData(s_Entity.data).team or false
+				self.m_SpawnTeams[s_Entity.instanceId] = s_Team
+			end
+			if s_Team == p_TeamId and SpawnEntity(s_Entity).enabled then
+				s_Positions[#s_Positions + 1] = SpawnEntity(s_Entity).transform.trans:Clone()
 			end
 			s_Entity = s_Iterator:Next()
 		end
-		return s_Result
+		self.m_TeamSpawns[p_TeamId] = { Time = s_Now, Positions = s_Positions }
+		return s_Positions
 	end
+	local s_Result = {}
 	for _, l_List in ipairs({ self._AllBases or {}, self._AllCapturePoints or {} }) do
 		for l_Index = 1, #l_List do
 			local l_CapturePoint = l_List[l_Index]
@@ -849,7 +1450,7 @@ function GameDirector:ForwardSpawn(p_TeamId, p_Position)
 	local s_Flags = RayCastFlags.DontCheckCharacter | RayCastFlags.DontCheckRagdoll | RayCastFlags.DontCheckWater
 	---@cast s_Flags RayCastFlags
 	local s_Hit = RaycastManager:CollisionRaycast(s_Spawn + Vec3(0, 1.0, 0), s_Spawn - Vec3(0, 60.0, 0), 1, 0, s_Flags)[1]
-	return s_Hit ~= nil and s_Hit.position + Vec3(0, 0.1, 0) or s_Spawn
+	return s_Hit ~= nil and s_Hit.position + Vec3(0, 0.1, 0) or s_Spawn:Clone()
 end
 
 ---Off the mesh a soldier walks a navigation path to its end, or the way to its objective (a vehicle, an MCOM to arm). If
@@ -1004,8 +1605,11 @@ function GameDirector:_CheckStranded(p_Bot)
 		return
 	end
 	p_Bot._StrandedTime = 0.0
-	-- Only with a squad mate away from here to spawn at (BotSpawner): else it would spawn right here again.
+	-- Only with a mate away from here to spawn at (BotSpawner): else it would spawn right here again.
 	local s_Mates = PlayerManager:GetPlayersBySquad(s_TeamId, p_Bot.m_Player.squadId)
+	s_Mates[#s_Mates + 1] = self:_TeamMateAway(s_TeamId, function(p_Position)
+		return p_Position:Distance(s_Here) > STRANDED_MATE_DISTANCE
+	end)
 	for l_Index = 1, #s_Mates do
 		local l_Mate = s_Mates[l_Index]
 		if l_Mate ~= p_Bot.m_Player and l_Mate.soldier ~= nil and l_Mate.isAllowedToSpawnOn
@@ -1090,7 +1694,13 @@ function GameDirector:_CheckObjectiveProgress(p_Bot)
 		-- A passenger on an outside seat: _CheckVehicleProgress gets it out.
 		or g_BotStates:IsOnVehicleState(p_Bot.m_ActiveState)
 		or p_Bot._ActiveAction == BotActionFlags.OtherActionActive or p_Bot._FollowTargetPlayer ~= nil
-		or p_Bot._RemoteWalk ~= nil then
+		or p_Bot._RemoteWalk ~= nil or p_Bot._MeshTour ~= nil then
+		p_Bot._ProgressObjective = nil
+		return
+	end
+	-- Capture the flag: a flag that is away moves, and the bots wait for it in a base (GetFlagBase).
+	local s_Flag, s_FlagStand = self:GetFlag(s_Objective)
+	if s_Flag ~= nil and not s_FlagStand and s_Flag.State ~= 'home' then
 		p_Bot._ProgressObjective = nil
 		return
 	end
@@ -1179,9 +1789,113 @@ local VEHICLE_FLIPPED_TIME = 5.0
 -- A driver that doesn't get this many metres closer to its objective in VEHICLE_GOAL_TIME seconds is stuck as well.
 local VEHICLE_GOAL_PROGRESS = 10.0
 local VEHICLE_GOAL_TIME = 90.0
+-- It was this close to its objective (metres): there, not stuck. The crew gets out, the vehicle stays for the next one, who
+-- gets in after LEFT_VEHICLE_TIME seconds at the earliest. A buggy that drove up and down at its flag counted as stuck
+-- before and was burnt down (XP1_004).
+local VEHICLE_ARRIVED = 60.0
+local LEFT_VEHICLE_TIME = 60.0
+-- The driver of a ground vehicle stands still to shoot: the time in a fight counts this much (a quarter of the vehicles that
+-- "got stuck" were tanks in the middle of a fight, their crews got out).
+local VEHICLE_FIGHT_FACTOR = 0.25
 -- A vehicle that got stuck is no objective for this many seconds, unless it moved this many metres meanwhile.
 local STUCK_VEHICLE_TIME = 300.0
 local STUCK_VEHICLE_MOVED = 10.0
+-- Nobody gets it going again: empty for this many seconds, it is damaged to this share of its health, as the game does it
+-- with abandoned ones after a while (with bots around it stood for minutes, one of five had the next driver stuck beside
+-- it). Tanks and IFVs burn down from there, whatever still stands as many seconds later is destroyed. Not with a real
+-- player this close.
+local STUCK_VEHICLE_EMPTY_TIME = 15.0
+local STUCK_VEHICLE_BURNS_FROM = 0.25
+local STUCK_VEHICLE_PLAYER_RANGE = 60.0
+
+-- Capture the flag, a land vehicle within OBJECTIVE_PROGRESS_NEAR of the flag (_StaysAtFlag). The whole crew got out there at
+-- once before: 96 of 100 were shot, half of them within 4 seconds, 21 got to the flag.
+local FLAG_OUT_RANGE = 10.0     -- It drives this close to the flag (the mesh ends 5 to 7 m from it), then a soldier gets out ...
+local FLAG_OUT_CLOSER = 3.0     -- ... or where it didn't get closer for this many seconds.
+local FLAG_CLEAR_TIME = 20.0    -- Not while one of the crew shoots at somebody, for at most this many seconds.
+local FLAG_COVER_TIME = 5.0     -- The driver stays and covers them. Nobody on the way to the flag for this long: it goes itself.
+local FLAG_COVER_RANGE = 40.0   -- On the way: on foot, this close to the flag.
+
+---Whether a soldier in a land vehicle close to a flag stays in it for now.
+---@param p_Bot Bot
+---@param p_Flag CtfFlag
+---@param p_Position Vec3
+---@param p_Driver boolean
+---@return boolean
+function GameDirector:_StaysAtFlag(p_Bot, p_Flag, p_Position, p_Driver)
+	local s_Now = SharedUtils:GetTime()
+	local s_Distance = p_Flag.Position:Distance(p_Position)
+	local s_State = p_Bot._FlagDrive
+	-- Again there after a while: from the start.
+	if s_State == nil or s_State.Flag ~= p_Flag.Name or s_Now - s_State.Seen > FLAG_CLEAR_TIME then
+		s_State = { Flag = p_Flag.Name, Since = s_Now, Best = s_Distance, Closer = s_Now, Cover = s_Now }
+		p_Bot._FlagDrive = s_State
+	end
+	s_State.Seen = s_Now
+	if s_Distance < s_State.Best - 0.5 then
+		s_State.Best = s_Distance
+		s_State.Closer = s_Now
+	end
+
+	local s_Vehicle = p_Bot.m_Player.controlledControllable or p_Bot.m_Player.attachedControllable
+	local s_Fights, s_Crew, s_OnTheWay = false, false, false
+	local s_Bots = g_BotManager:GetBots(p_Bot.m_Player.teamId)
+	for l_Index = 1, #s_Bots do
+		local l_Bot = s_Bots[l_Index]
+		local s_Soldier = l_Bot.m_Player ~= nil and l_Bot.m_Player.soldier or nil
+		if s_Soldier ~= nil then
+			local s_Other = l_Bot.m_Player.controlledControllable or l_Bot.m_Player.attachedControllable
+			if s_Other ~= nil then
+				if s_Vehicle ~= nil and s_Other.instanceId == s_Vehicle.instanceId then
+					s_Fights = s_Fights or l_Bot._ShootPlayer ~= nil
+					s_Crew = s_Crew or l_Bot ~= p_Bot
+				end
+			elseif l_Bot:GetObjective() == p_Flag.Name
+				and s_Soldier.worldTransform.trans:Distance(p_Flag.Position) < FLAG_COVER_RANGE then
+				s_OnTheWay = true
+			end
+		end
+	end
+	if s_Fights and s_Now - s_State.Since < FLAG_CLEAR_TIME then
+		s_State.Closer = s_Now
+		s_State.Cover = s_Now
+		return true
+	end
+	if s_Distance > FLAG_OUT_RANGE and s_Now - s_State.Closer < FLAG_OUT_CLOSER then
+		s_State.Cover = s_Now
+		return true
+	end
+	if not p_Driver then
+		return false
+	end
+	if s_Crew or s_OnTheWay then
+		s_State.Cover = s_Now
+	end
+	return s_Now - s_State.Cover < FLAG_COVER_TIME
+end
+
+---A soldier in a land vehicle close to its objective: at a flag it gets out once it is time (_StaysAtFlag).
+---@param p_Bot Bot
+---@param p_Objective string|nil
+---@param p_Position Vec3
+---@param p_Driver boolean
+---@return boolean false if the objective is no flag
+function GameDirector:_CheckAtFlag(p_Bot, p_Objective, p_Position, p_Driver)
+	local s_Flag, s_Stand = self:GetFlag(p_Objective)
+	if s_Flag == nil then
+		return false
+	end
+	-- Somebody carries it: nothing to pick up, the vehicle stays with it or after it.
+	if not s_Stand and (s_Flag.State == 'carried' or self:_StaysAtFlag(p_Bot, s_Flag, p_Position, p_Driver)) then
+		return true
+	end
+	p_Bot:ExitVehicle()
+	if m_DebugBridge.m_Enabled then
+		m_DebugBridge:Event('flag_out', { bot = p_Bot.m_Player.name, driver = p_Driver,
+			distance = s_Flag.Position:Distance(p_Position) })
+	end
+	return true
+end
 
 ---A ground vehicle whose driver doesn't get VEHICLE_PROGRESS_MIN metres away from where it was for
 ---VEHICLE_PROGRESS_TIME seconds is stuck (in terrain, on a rock, flipped, against a wall the obstacle handling doesn't
@@ -1216,12 +1930,16 @@ function GameDirector:_CheckVehicleProgress(p_Bot)
 		and (not m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle) or (s_Vehicle ~= nil and _OnTheGround(s_Vehicle)))
 		and not m_Vehicles:IsVehicleType(p_Bot.m_ActiveVehicle, VehicleTypes.StationaryAA)
 		and not m_Vehicles:IsVehicleType(p_Bot.m_ActiveVehicle, VehicleTypes.Gadgets)
-	-- A launcher (TOW, Kornet) never moves: it is of use while it has a target, without one for VEHICLE_PROGRESS_TIME
-	-- the bot gets out, also next to its objective.
-	local s_Launcher = s_Driver and m_Vehicles:IsVehicleType(p_Bot.m_ActiveVehicle, VehicleTypes.StationaryLauncher)
+	-- Capture the flag: on the other seats inside (the gunner) as well, they are nobody's business below.
+	if not s_Passenger and s_Vehicle ~= nil and p_Bot.m_Player.soldier ~= nil and p_Bot.m_Player.controlledEntryId ~= 0
+		and p_Bot.m_ActiveVehicle ~= nil and not m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle)
+		and next(self.m_Flags) ~= nil and self:_GetDistanceFromObjective(p_Bot:GetObjective(), s_Vehicle.transform.trans)
+		< s_Registry.OBJECTIVE_PROGRESS_NEAR then
+		self:_CheckAtFlag(p_Bot, p_Bot:GetObjective(), s_Vehicle.transform.trans, false)
+		return
+	end
 	if p_Bot.m_Player.soldier == nil or not (s_Passenger or (s_Driver and s_Vehicle ~= nil)) or p_Bot._RemoteWalk ~= nil
-		or (s_Driver and p_Bot._VehicleWaitTimer > 0.0) or (s_Passenger and p_Bot._ShootPlayer ~= nil)
-		or (s_Launcher and p_Bot._ShootPlayer ~= nil) then
+		or (s_Driver and p_Bot._VehicleWaitTimer > 0.0) or (s_Passenger and p_Bot._ShootPlayer ~= nil) then
 		p_Bot._VehicleAnchor = nil
 		return
 	end
@@ -1235,13 +1953,22 @@ function GameDirector:_CheckVehicleProgress(p_Bot)
 	-- with a weapon (a tank, a jeep with a gun; on a dirt bike it is no use there for minutes, XP5_003). Not in an
 	-- aircraft standing on the ground (XP5_003: a Mi28 parked on B with its pilot for 18 minutes): out, on foot.
 	local s_Objective = p_Bot:GetObjective()
-	if not s_Launcher and not s_Flipped and s_Objective ~= nil and s_Objective ~= ''
+	if not s_Flipped and s_Objective ~= nil and s_Objective ~= ''
 		and (p_Bot.m_ActiveVehicle == nil or not m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle))
 		and self:_GetDistanceFromObjective(s_Objective, s_Position) < s_Registry.OBJECTIVE_PROGRESS_NEAR then
+		-- Capture the flag: only a soldier on foot picks a flag up or scores at the stand. In the vehicle it stood next
+		-- to the flag (XP5_004: drivers within 30 m of the flag, never a flag taken).
+		if self:_CheckAtFlag(p_Bot, s_Objective, s_Position, s_Driver and s_Vehicle ~= nil) then
+			p_Bot._VehicleAnchor = nil
+			p_Bot._VehicleGoal = nil
+			return
+		end
 		local s_Target = self:_GetObjectiveObject(s_Objective)
 		if s_Target == nil or s_Target.team ~= p_Bot.m_Player.teamId or p_Bot.m_ActiveVehicle == nil
 			or not m_Vehicles:IsVehicleType(p_Bot.m_ActiveVehicle, VehicleTypes.NoArmorVehicle) then
 			p_Bot._VehicleAnchor = nil
+			-- Drives up and down there: from now on again.
+			p_Bot._VehicleGoal = nil
 			return
 		end
 	end
@@ -1249,7 +1976,7 @@ function GameDirector:_CheckVehicleProgress(p_Bot)
 	-- objective: VEHICLE_GOAL_TIME without VEHICLE_GOAL_PROGRESS metres closer counts as stuck as well. Not while it
 	-- fights.
 	local s_Wandering = false
-	if s_Driver and not s_Launcher and p_Bot.m_ActiveVehicle ~= nil and not m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle)
+	if s_Driver and p_Bot.m_ActiveVehicle ~= nil and not m_Vehicles:IsAirVehicle(p_Bot.m_ActiveVehicle)
 		and s_Objective ~= nil and s_Objective ~= '' and p_Bot._ShootPlayer == nil then
 		local s_Distance = self:_GetDistanceFromObjective(s_Objective, s_Position)
 		if s_Distance ~= math.huge then
@@ -1272,11 +1999,15 @@ function GameDirector:_CheckVehicleProgress(p_Bot)
 			return
 		end
 		p_Bot._VehicleStuckTime = p_Bot._VehicleStuckTime + s_Registry.UPDATE_OBJECTIVES_CYCLE
+			* (not s_Flipped and p_Bot._ShootPlayer ~= nil and VEHICLE_FIGHT_FACTOR or 1.0)
 		local s_Limit = s_Registry.VEHICLE_PROGRESS_TIME * (s_Passenger and VEHICLE_PASSENGER_FACTOR or 1.0)
 		if p_Bot._VehicleStuckTime < (s_Flipped and VEHICLE_FLIPPED_TIME or s_Limit) then
 			return
 		end
 	end
+	local s_Arrived = s_Driver and not s_Flipped and p_Bot._VehicleGoal ~= nil and p_Bot._VehicleGoal == s_Objective
+		and p_Bot._VehicleGoalBest <= VEHICLE_ARRIVED
+		and (s_Wandering or self:_GetDistanceFromObjective(s_Objective, s_Position) < s_Registry.OBJECTIVE_PROGRESS_NEAR)
 	p_Bot._VehicleGoal = nil
 	p_Bot._VehicleAnchor = nil
 	if s_Passenger then
@@ -1291,13 +2022,14 @@ function GameDirector:_CheckVehicleProgress(p_Bot)
 		p_Bot:ExitVehicle()
 		return
 	end
-	self:VehicleStuck(p_Bot, 'progress')
+	self:VehicleStuck(p_Bot, 'progress', s_Arrived)
 end
 
 ---The vehicle of the bot (its driver) is stuck: all bots get out, and none gets in again for a while (IsStuckVehicle).
 ---@param p_Bot Bot
 ---@param p_Source string what found it (debug-bridge): "progress" (_CheckVehicleProgress), "obstacle" (VehicleMovement)
-function GameDirector:VehicleStuck(p_Bot, p_Source)
+---@param p_Arrived boolean|nil not stuck, at its objective: the vehicle is left there
+function GameDirector:VehicleStuck(p_Bot, p_Source, p_Arrived)
 	local s_Vehicle = p_Bot.m_Player.controlledControllable
 	if s_Vehicle == nil then
 		p_Bot:ExitVehicle()
@@ -1310,15 +2042,16 @@ function GameDirector:VehicleStuck(p_Bot, p_Source)
 		p_Bot:ExitVehicle()
 		return
 	end
-	m_Logger:Write("vehicle of " .. p_Bot.m_Player.name .. " stuck, everybody out")
+	m_Logger:Write("vehicle of " .. p_Bot.m_Player.name .. (p_Arrived and " is there" or " stuck") .. ", everybody out")
 	if m_DebugBridge.m_Enabled then
-		m_DebugBridge:Event('vehicle_stuck', { bot = p_Bot.m_Player.name, source = p_Source,
+		m_DebugBridge:Event(p_Arrived and 'vehicle_arrived' or 'vehicle_stuck', { bot = p_Bot.m_Player.name, source = p_Source,
 			vehicle = p_Bot.m_ActiveVehicle ~= nil and p_Bot.m_ActiveVehicle.Name or nil,
 			pos = { s_Position.x, s_Position.y, s_Position.z } })
 	end
 	local s_Id = s_Vehicle.instanceId
 	-- Not the next bot into it right away (XP5_003: dirt bikes left at A got stuck there with one bot after the other).
-	self.m_StuckVehicles['vehicle ' .. tostring(s_Id)] = { Position = s_Position:Clone(), Time = SharedUtils:GetTime() }
+	self.m_StuckVehicles['vehicle ' .. tostring(s_Id)] = { Position = s_Position:Clone(), Time = SharedUtils:GetTime(),
+		Arrived = p_Arrived == true }
 	local s_Bots = g_BotManager:GetBots()
 	for l_Index = 1, #s_Bots do
 		local l_Bot = s_Bots[l_Index]
@@ -1365,6 +2098,21 @@ function GameDirector:OnCombatArea(p_Player, p_Left)
 		end
 		return
 	end
+	-- In a stationary AA outside of the combat-area (a mode on a part of a level, as BFLAG, leaves the bases out): the
+	-- game kills its gunner after 10 s, the next bot spawned into it. No bot spawns into it anymore, this one gets out.
+	if p_Left and s_Bot.m_ActiveVehicle ~= nil and s_Bot.m_Player.controlledControllable ~= nil
+		and m_Vehicles:IsVehicleType(s_Bot.m_ActiveVehicle, VehicleTypes.StationaryAA) then
+		self.m_OutsideVehicles['vehicle ' .. s_Bot.m_Player.controlledControllable.instanceId] = true
+		s_Bot:ExitVehicle()
+		return
+	end
+	-- On foot on its way to a vehicle, out of the combat-area: that vehicle stands outside (the others parked there
+	-- as well: each costs one bot its way).
+	if p_Left and s_Bot.m_ActiveVehicle == nil and (s_Bot:GetObjective() or ''):sub(1, 8) == 'vehicle ' then
+		self.m_OutsideVehicles[s_Bot:GetObjective()] = true
+		s_Bot:SetObjective('')
+		return
+	end
 	if not Globals.IsRush then
 		return
 	end
@@ -1389,6 +2137,9 @@ function GameDirector:OnMcomArmed(p_Player)
 			return
 		end
 		m_Logger:Write(s_Objective .. " armed")
+		if m_DebugBridge.m_Enabled then
+			m_DebugBridge:Event('mcom_armed', { objective = s_Objective, player = p_Player.id })
+		end
 
 		self:_UpdateObjective(s_Objective, {
 			team = TeamId.Team1,
@@ -1408,6 +2159,7 @@ function GameDirector:OnMcomDestroyedBy(p_Player)
 	for l_Objective, l_Timer in pairs(self.m_ArmedMcoms) do
 		if p_Player ~= nil and self.m_ArmedBy[l_Objective] == p_Player.id then
 			s_Objective = l_Objective
+			self.m_ConfirmedMcoms[l_Objective] = true
 			break
 		end
 		if l_Timer > s_Longest then
@@ -1460,6 +2212,82 @@ function GameDirector:_ArmedDefenders(p_Bots, p_ArmedMcoms)
 	return s_Result, s_Distances
 end
 
+---Rush: the attackers at an armed MCOM guard it until it blows up. An armed MCOM is of their team: they lost it as their
+---objective, the ones next to it went off to vehicles, and the defenders disarmed it.
+---@param p_Bots Bot[] the attackers
+---@param p_ArmedMcoms string[]|nil
+---@return table<Bot, string> bot -> the armed MCOM
+function GameDirector:_ArmedGuards(p_Bots, p_ArmedMcoms)
+	local s_Result = {}
+	if p_ArmedMcoms == nil then
+		return s_Result
+	end
+	for l_Index = 1, #p_Bots do
+		local l_Bot = p_Bots[l_Index]
+		local s_Soldier = l_Bot.m_Player.soldier
+		if s_Soldier ~= nil and g_BotStates:IsSoldierState(l_Bot.m_ActiveState) then
+			local s_Objective = l_Bot:GetObjective() or ''
+			s_Objective = self:_GetObjectiveFromSubObj(s_Objective) or s_Objective
+			for l_Mcom = 1, #p_ArmedMcoms do
+				local l_Name = p_ArmedMcoms[l_Mcom]
+				if (s_Objective == '' or s_Objective == l_Name)
+					and self:_GetDistanceFromObjective(l_Name, s_Soldier.worldTransform.trans) < Registry.BOT.RUSH_GUARD_ARMED_DISTANCE
+					and self:_CanReach(l_Bot, l_Name) then
+					s_Result[l_Bot] = l_Name
+					break
+				end
+			end
+		end
+	end
+	return s_Result
+end
+
+---Rush: one MCOM of the stage is destroyed. A part of the defenders holds the ground there, as before. All of them around
+---the MCOM that is left (15 within 40 m, one attacker gets that close) held it to the end of the round: it fell within
+---half a minute after the first one or not at all.
+---@param p_Bots Bot[] the defenders
+---@param p_ArmedDefenders table<Bot, string>|nil the ones on the way to an armed MCOM
+---@return table<Bot, string> bot -> the destroyed MCOM
+function GameDirector:_FallenHolders(p_Bots, p_ArmedDefenders)
+	local s_Result = {}
+	local s_Fallen = self.m_FallenMcom
+	if s_Fallen == nil or not Globals.IsRush then
+		return s_Result
+	end
+	local s_Left = self:_GetObjectiveObject(s_Fallen.Left)
+	local s_Object = self:_GetObjectiveObject(s_Fallen.Name)
+	if s_Left == nil or not s_Left.active or s_Left.destroyed or s_Object == nil or not s_Object.destroyed then
+		self.m_FallenMcom = nil
+		return s_Result
+	end
+	local s_Free = {}
+	local s_Distances = {}
+	for l_Index = 1, #p_Bots do
+		local l_Bot = p_Bots[l_Index]
+		local s_Objective = l_Bot:GetObjective() or ''
+		if l_Bot.m_Player.soldier ~= nil and g_BotStates:IsSoldierState(l_Bot.m_ActiveState)
+			and (p_ArmedDefenders == nil or p_ArmedDefenders[l_Bot] == nil)
+			and (s_Objective == '' or s_Objective == s_Fallen.Name or s_Objective == s_Fallen.Left) then
+			s_Free[#s_Free + 1] = l_Bot
+			-- The ones that hold it already stay there.
+			s_Distances[l_Bot] = self:_GetDistanceFromObjective(s_Fallen.Name, l_Bot.m_Player.soldier.worldTransform.trans)
+				- (s_Objective == s_Fallen.Name and 1000.0 or 0.0)
+		end
+	end
+	table.sort(s_Free, function(p_A, p_B)
+		if s_Distances[p_A] ~= s_Distances[p_B] then
+			return s_Distances[p_A] < s_Distances[p_B]
+		end
+		return p_A.m_Id < p_B.m_Id
+	end)
+	for l_Index = 1, math.min(#s_Free, math.floor(#p_Bots * Registry.GAME_DIRECTOR.RUSH_FALLEN_MCOM_SHARE)) do
+		if self:_CanReach(s_Free[l_Index], s_Fallen.Name) then
+			s_Result[s_Free[l_Index]] = s_Fallen.Name
+		end
+	end
+	return s_Result
+end
+
 ---@param p_Objective string|nil "mcom N"
 ---@return boolean
 function GameDirector:IsMcomArmed(p_Objective)
@@ -1480,6 +2308,9 @@ function GameDirector:OnMcomDisarmed(p_Player)
 			return
 		end
 		m_Logger:Write(s_Objective .. " disarmed")
+		if m_DebugBridge.m_Enabled then
+			m_DebugBridge:Event('mcom_disarmed', { objective = s_Objective, player = p_Player.id })
+		end
 
 		self:_UpdateObjective(s_Objective, {
 			team = TeamId.TeamNeutral,
@@ -1530,6 +2361,17 @@ function GameDirector:OnMcomDestroyed(p_Objective, p_Source)
 			destroyed = true
 		})
 	end
+
+	-- The ones of the stage that are left.
+	local s_Left = {}
+	for l_Index = 1, #self.m_AllObjectives do
+		local l_Objective = self.m_AllObjectives[l_Index]
+		if l_Objective.active and not l_Objective.destroyed and l_Objective.name:lower():match('^mcom %d+$') then
+			s_Left[#s_Left + 1] = l_Objective.name
+		end
+	end
+	local s_Name = s_TopObjective or p_Objective
+	self.m_FallenMcom = #s_Left == 1 and { Name = s_Name, Left = s_Left[1] } or nil
 end
 
 ---@param p_EntityId integer
@@ -1577,7 +2419,10 @@ function GameDirector:GetSpawnableVehicle(p_TeamId)
 		local s_Spawn = self.m_SpawnInVehicle[l_Vehicle.instanceId]
 		-- Its spawn on, and still of this team (a capture point the enemy took meanwhile: its vehicles stay in this list).
 		if (s_Spawn == nil or (_SpawnOn(s_Spawn) and _SpawnTeam(s_Spawn) == p_TeamId))
-			and (s_Data == nil or (m_Vehicles:HasFreeBotSeat(l_Vehicle, s_Data) and self:HasVehicleWay(s_Data, l_Vehicle))) then
+			and not self.m_OutsideVehicles['vehicle ' .. l_Vehicle.instanceId]
+			and (s_Data == nil or (m_Vehicles:HasFreeBotSeat(l_Vehicle, s_Data) and self:HasVehicleWay(s_Data, l_Vehicle)))
+			-- Not the empty one a real player runs for (Bot:_EnterVehicleEntity).
+			and (l_Vehicle:GetPlayerInEntry(0) ~= nil or not self:PlayerComing(l_Vehicle, p_TeamId)) then
 			s_Usable[#s_Usable + 1] = l_Vehicle
 		end
 	end
@@ -1599,7 +2444,13 @@ function GameDirector:GetMobileRespawnVehicles(p_TeamId)
 end
 
 function GameDirector:GetStationaryAas(p_TeamId)
-	return _PruneInvalidEntities(self.m_SpawnableStationaryAas[p_TeamId])
+	local s_Usable = {}
+	for _, l_Entity in ipairs(_PruneInvalidEntities(self.m_SpawnableStationaryAas[p_TeamId])) do
+		if not self.m_OutsideVehicles['vehicle ' .. l_Entity.instanceId] then
+			s_Usable[#s_Usable + 1] = l_Entity
+		end
+	end
+	return s_Usable
 end
 
 ---Team that owns a stationary AA. Uses the team of the vehicle-spawn, as the faction
@@ -1737,6 +2588,11 @@ function GameDirector:OnVehicleSpawnDone(p_Entity)
 		return
 	end
 
+	-- Launchers (TOW, Kornet) are not for the bots: no bot spawns into one or goes there.
+	if m_Vehicles:IsVehicleType(s_VehicleData, VehicleTypes.StationaryLauncher) then
+		return
+	end
+
 	-- if map not completely loaded yet, insert them for later and return
 	if not self.m_MapCompletelyLoaded then
 		self.m_SpawnedEntitiesToProcess[#self.m_SpawnedEntitiesToProcess + 1] = p_Entity
@@ -1804,6 +2660,9 @@ function GameDirector:OnVehicleSpawnDone(p_Entity)
 		local s_Position = p_Entity.transform.trans
 		local s_Team = self:_VehicleSpawnTeam(s_Position)
 		self.m_VehicleSpawnTeams[p_Entity.instanceId] = s_Team
+		-- New, at its full health (the id may be the one of a destroyed vehicle).
+		self.m_VehicleHealth[p_Entity.instanceId] = nil
+		self:NoteVehicleHealth(p_Entity, PhysicsEntity(p_Entity).internalHealth)
 		if s_Team ~= nil and not m_Vehicles:IsVehicleType(s_VehicleData, VehicleTypes.StationaryAA)
 			and not m_Vehicles:IsVehicleType(s_VehicleData, VehicleTypes.MavBot)
 			and not m_Vehicles:IsGunship(s_VehicleData) then
@@ -2159,11 +3018,16 @@ end
 ---@param p_Entity ControllableEntity|Entity
 function GameDirector:IsEntityInVehicleCollection(p_Collection, p_Team, p_Entity)
 	_PruneInvalidEntities(p_Collection[p_Team])
+	-- A vehicle that is gone, its memory already used by something else, passes _IsEntityValid but has no ids.
+	local s_Ok, s_UniqueId, s_InstanceId = pcall(function() return p_Entity.uniqueId, p_Entity.instanceId end)
+	if not s_Ok then
+		return false
+	end
 
 	for l_Index = 1, #p_Collection[p_Team] do
 		local l_Entity = p_Collection[p_Team][l_Index]
 
-		if (l_Entity.uniqueId == p_Entity.uniqueId) and (l_Entity.instanceId == p_Entity.instanceId) then
+		if l_Entity.uniqueId == s_UniqueId and l_Entity.instanceId == s_InstanceId then
 			return true
 		end
 	end
@@ -2285,6 +3149,7 @@ function GameDirector:FindClosestPath(p_Trans, p_VehiclePath, p_DetailedSearch, 
 
 	local s_X, s_Y, s_Z = p_Trans.x, p_Trans.y, p_Trans.z
 	local s_ClosestPathNode = nil
+	local s_ClosestIndex = 1
 	local s_ClosestDistance = math.huge
 	-- With a mesh the actions (arming an MCOM) are done from the mesh: their paths lead nowhere for a soldier off it
 	-- (the loop around a destroyed MCOM behind a wall).
@@ -2296,6 +3161,7 @@ function GameDirector:FindClosestPath(p_Trans, p_VehiclePath, p_DetailedSearch, 
 			local s_isVehiclePath = false
 			local s_isAirPath = false
 			local s_isWaterPath = false
+			local s_isLandPath = false
 			local s_isSpawnVehiclePath = false
 
 			if s_FirstNode.Data ~= nil then
@@ -2310,6 +3176,10 @@ function GameDirector:FindClosestPath(p_Trans, p_VehiclePath, p_DetailedSearch, 
 
 						if l_PathType == "water" then
 							s_isWaterPath = true
+						end
+
+						if l_PathType == "land" then
+							s_isLandPath = true
 						end
 					end
 				end
@@ -2340,8 +3210,7 @@ function GameDirector:FindClosestPath(p_Trans, p_VehiclePath, p_DetailedSearch, 
 
 			if s_Search then
 				local s_LastIndex = p_DetailedSearch and #l_Waypoints or 1
-				local s_WaterOnly = p_VehicleTerrain == VehicleTerrains.Amphibious and s_isWaterPath
-					and not table.has(s_FirstNode.Data.Vehicles, 'land')
+				local s_WaterOnly = p_VehicleTerrain == VehicleTerrains.Amphibious and s_isWaterPath and not s_isLandPath
 				for i = 1, s_LastIndex, p_Increment do
 					local s_NewDistance = _NodeDistanceSquared(l_PathIndex, l_Waypoints, i, s_X, s_Y, s_Z)
 					if s_WaterOnly then
@@ -2351,8 +3220,24 @@ function GameDirector:FindClosestPath(p_Trans, p_VehiclePath, p_DetailedSearch, 
 					if s_NewDistance < s_ClosestDistance then
 						s_ClosestDistance = s_NewDistance
 						s_ClosestPathNode = l_Waypoints[i]
+						s_ClosestIndex = i
 					end
 				end
+			end
+		end
+	end
+
+	-- Only every p_Increment-th point was looked at: the ones between as well. A road 6 m beside the vehicle was 14 m away,
+	-- its driver went over the mesh instead and got stuck (XP3_Alborz, the second tank at the RU base).
+	if s_ClosestPathNode ~= nil and p_DetailedSearch and p_Increment > 1 then
+		local s_PathIndex = s_ClosestPathNode.PathIndex
+		local s_Waypoints = s_Paths[s_PathIndex]
+		s_ClosestDistance = _NodeDistanceSquared(s_PathIndex, s_Waypoints, s_ClosestIndex, s_X, s_Y, s_Z)
+		for i = math.max(1, s_ClosestIndex - p_Increment + 1), math.min(#s_Waypoints, s_ClosestIndex + p_Increment - 1) do
+			local s_NewDistance = _NodeDistanceSquared(s_PathIndex, s_Waypoints, i, s_X, s_Y, s_Z)
+			if s_NewDistance < s_ClosestDistance then
+				s_ClosestDistance = s_NewDistance
+				s_ClosestPathNode = s_Waypoints[i]
 			end
 		end
 	end
@@ -2360,10 +3245,45 @@ function GameDirector:FindClosestPath(p_Trans, p_VehiclePath, p_DetailedSearch, 
 	return s_ClosestPathNode
 end
 
+---Where the boats land: the ends of the water-paths with an "exit" there, but not where another one starts.
+---@param p_Paths table<integer, Waypoint[]>
+---@return Vec3[]
+local function _Landings(p_Paths)
+	local s_Ends, s_Starts, s_Landings = {}, {}, {}
+	for _, l_Waypoints in pairs(p_Paths) do
+		local s_First, s_Last = l_Waypoints[1], l_Waypoints[#l_Waypoints]
+		local s_Vehicles = s_First ~= nil and s_First.Data ~= nil and s_First.Data.Vehicles or nil
+		if s_Vehicles ~= nil and #s_Vehicles == 1 and s_Vehicles[1]:lower() == "water" then
+			s_Starts[#s_Starts + 1] = s_First.Position
+			if s_Last.Data ~= nil and s_Last.Data.Action ~= nil and s_Last.Data.Action.type == "exit" then
+				s_Ends[#s_Ends + 1] = s_Last.Position
+			end
+		end
+	end
+	for l_Index = 1, #s_Ends do
+		local s_Start = false
+		for l_Other = 1, #s_Starts do
+			s_Start = s_Start or s_Starts[l_Other]:Distance(s_Ends[l_Index]) < LANDING_START_DISTANCE
+		end
+		if not s_Start then
+			s_Landings[#s_Landings + 1] = s_Ends[l_Index]
+		end
+	end
+	return s_Landings
+end
+
+---Capture the flag has no roads: the drivers of land vehicles go over the vehicle-mesh to the flags all the time.
+---@return boolean
+function GameDirector:DrivesMeshOnly()
+	return next(self.m_Flags) ~= nil and m_NavZones:HasVehicleMesh()
+end
+
 ---Whether a driver has anything to drive the vehicle on: a vehicle-path of its terrain (as Bot:FindVehiclePath looks for
 ---one). Without (MP_007 rush has no vehicle-path at all) the bots sat in the tanks at their spawn until
 ---_CheckVehicleProgress got them out, the next ones got in, again and again. Aircraft fly without, the stationary
 ---weapons don't move, a player that drives it (p_Entity) needs none.
+---A boat at the end of its way (_Landings) has none either: at MP_017 bots got into the boats on the beach again and
+---sat there for up to two minutes.
 ---@param p_VehicleData VehicleDataInner
 ---@param p_Entity ControllableEntity|nil
 ---@return boolean
@@ -2388,7 +3308,19 @@ function GameDirector:HasVehicleWay(p_VehicleData, p_Entity)
 		s_Has = self:FindClosestPath(Vec3(0, 0, 0), true, false, s_Terrain) ~= nil
 		self.m_VehicleWays[s_Terrain] = s_Has
 	end
-	return s_Has
+	if s_Has and s_Terrain == VehicleTerrains.Water and p_Entity ~= nil then
+		self.m_VehicleWays.Landings = self.m_VehicleWays.Landings or _Landings(s_Paths)
+		local s_Position = p_Entity.transform.trans
+		for l_Index = 1, #self.m_VehicleWays.Landings do
+			if self.m_VehicleWays.Landings[l_Index]:Distance(s_Position) < LANDING_RADIUS then
+				return false
+			end
+		end
+	end
+	-- Capture the flag: not on dirt bikes and other unarmed ones, most of the riders got shot half way to the flag, and were
+	-- missing on foot.
+	return s_Has or (s_Terrain ~= VehicleTerrains.Water and self:DrivesMeshOnly()
+		and not m_Vehicles:IsVehicleType(p_VehicleData, VehicleTypes.NoArmorVehicle))
 end
 
 function GameDirector:GetPlayerBeacon(p_PlayerName)
@@ -2403,6 +3335,50 @@ function GameDirector:GetPlayerBeacon(p_PlayerName)
 	return s_Beacon
 end
 
+---The players sorted by their distance to the position, the ones without a soldier last.
+---@param p_Players Player[]
+---@param p_Position Vec3
+---@return Player[]
+local function _ClosestFirst(p_Players, p_Position)
+	local s_Distances = {}
+	local s_Sorted = {}
+	for l_Index = 1, #p_Players do
+		local l_Player = p_Players[l_Index]
+		s_Sorted[l_Index] = l_Player
+		s_Distances[l_Player.id] = l_Player.soldier ~= nil and l_Player.soldier.worldTransform.trans:Distance(p_Position)
+			or math.huge
+	end
+	table.sort(s_Sorted, function(p_A, p_B)
+		if s_Distances[p_A.id] ~= s_Distances[p_B.id] then
+			return s_Distances[p_A.id] < s_Distances[p_B.id]
+		end
+		return p_A.id < p_B.id
+	end)
+	return s_Sorted
+end
+
+---A team mate of another squad to spawn at in Rush, for a bot where no way leads on (the ship of the attackers at
+---MP_017: with 32 attackers up to 18 waited there for a boat, nobody of their squads ashore): a bot on foot on the mesh.
+---@param p_TeamId TeamId|integer
+---@param p_IsGood fun(p_Position: Vec3): boolean
+---@return Player|nil
+function GameDirector:_TeamMateAway(p_TeamId, p_IsGood)
+	if not Globals.IsRush then
+		return nil
+	end
+	local s_Players = PlayerManager:GetPlayersByTeam(p_TeamId)
+	local s_Mates = {}
+	for l_Index = 1, #s_Players do
+		local l_Player = s_Players[l_Index]
+		local l_Bot = l_Player.soldier ~= nil and l_Player.isAllowedToSpawnOn and g_BotManager:GetBotByName(l_Player.name)
+		if l_Bot and l_Bot.m_Zone ~= nil and not l_Bot:IsSeated() and not l_Bot:IsStuck()
+			and p_IsGood(l_Player.soldier.worldTransform.trans) then
+			s_Mates[#s_Mates + 1] = l_Player
+		end
+	end
+	return #s_Mates > 0 and s_Mates[MathUtils:GetRandomInt(1, #s_Mates)] or nil
+end
+
 ---Spawn at a beacon or on a squad-mate (now and then). p_Stranded: the spawn of the game the bot is at leads nowhere
 ---(IsStranded), it spawns on a mate (or its beacon) away from there whenever there is one.
 ---@param p_TeamId TeamId|integer
@@ -2412,6 +3388,11 @@ end
 function GameDirector:GetSpawnableBeaconOrMate(p_TeamId, p_SquadId, p_Stranded, p_Avoid)
 	local s_SquadMates = PlayerManager:GetPlayersBySquad(p_TeamId, p_SquadId)
 	local s_Probability = p_Stranded ~= nil and 100 or Registry.BOT_SPAWN.PROBABILITY_SQUADMATE_SPAWN
+	local s_Flag = self.m_Flags[p_TeamId == TeamId.Team1 and TeamId.Team2 or TeamId.Team1]
+	if s_Flag ~= nil and Registry.BOT_SPAWN.PROBABILITY_SQUADMATE_SPAWN_CTF > 0 then
+		s_Probability = math.max(s_Probability, Registry.BOT_SPAWN.PROBABILITY_SQUADMATE_SPAWN_CTF)
+		s_SquadMates = _ClosestFirst(s_SquadMates, s_Flag.Position)
+	end
 
 	---@param p_Position Vec3
 	---@return boolean
@@ -2478,6 +3459,18 @@ function GameDirector:GetSpawnableBeaconOrMate(p_TeamId, p_SquadId, p_Stranded, 
 			end
 		end
 	end
+
+	if p_Stranded ~= nil then
+		local s_Mate = self:_TeamMateAway(p_TeamId, function(p_Position)
+			return _Away(p_Position) and not _InFight(p_Position)
+		end)
+		local s_Position = s_Mate and s_Mate.soldier.worldTransform.trans:Clone()
+		local s_Node = s_Position and self:FindClosestPath(s_Position, false, true)
+		if s_Node then
+			m_Logger:Write("spawn at team-mate " .. s_Mate.name)
+			return s_Node.PathIndex, s_Node.PointIndex, false, nil, s_Position
+		end
+	end
 end
 
 ---Whether no way leads from the position (a spawn of the game) to any objective of the team over the mesh and the
@@ -2504,7 +3497,7 @@ function GameDirector:IsStranded(p_Position, p_TeamId, p_Point)
 		if not l_Objective.subObjective and not l_Objective.isBase and not l_Objective.isEnterVehiclePath
 			and l_Objective.active and not l_Objective.destroyed
 			and (l_Objective.team ~= p_TeamId or Config.DefendObjectives)
-			and g_NavRoutes:Next(s_Point, l_Objective.name) ~= nil then
+			and g_NavRoutes:Reaches(s_Point, l_Objective.name) then
 			return false
 		end
 	end
@@ -2514,6 +3507,8 @@ end
 -- A spawn of the game with no point of the mesh this close and no path either leads nowhere (the hangar of a carrier).
 local DEAD_END_MESH_RANGE = 30.0
 local DEAD_END_PATH_RANGE = 50.0
+-- A spawn this many metres above the mesh around it leads on there (IsDeadEndSpawn).
+local DEAD_END_BELOW = 20.0
 
 ---No way leads on from here on foot: stranded (IsStranded), or neither the mesh nor a path close by (the hangar of the
 ---carrier of XP1_004 conquest assault, the closest path 400 m away over the water; IsStranded needs a point of the mesh).
@@ -2546,6 +3541,12 @@ function GameDirector:IsDeadEndSpawn(p_Position, p_TeamId, p_SquadId)
 	if not self:LeadsNowhere(p_Position, p_TeamId) then
 		return false
 	end
+	-- The spawn of the game can be high above where the soldiers appear (XP4_FD conquest: the HQ of RU 14 m above the
+	-- square, they appear on the ground up to 45 m around it): the mesh below it leads on. Else the team waited at the
+	-- start of every round (DEAD_END_WAIT_TIME, 180 s) with 6 of its 20 bots. Not the hangar of a carrier: no mesh near.
+	if m_NavZones:HasPointBelow(p_Position, DEAD_END_MESH_RANGE, DEAD_END_BELOW) then
+		return false
+	end
 	local s_Mates = PlayerManager:GetPlayersBySquad(p_TeamId, p_SquadId)
 	for l_Index = 1, #s_Mates do
 		local l_Mate = s_Mates[l_Index]
@@ -2555,24 +3556,6 @@ function GameDirector:IsDeadEndSpawn(p_Position, p_TeamId, p_SquadId)
 		end
 	end
 	return true
-end
-
----@param p_Path integer
----@param p_Objective string
----@return boolean
-function GameDirector:IsOnSubobjectivePath(p_Path, p_Objective)
-	local s_CurrentPathFirst = m_NodeCollection:GetFirst(p_Path)
-
-	if s_CurrentPathFirst.Data ~= nil and s_CurrentPathFirst.Data.Objectives ~= nil then
-		if #s_CurrentPathFirst.Data.Objectives == 1 and s_CurrentPathFirst.Data.Objectives[1] == p_Objective then
-			local s_TempObjective = self:_GetObjectiveObject(p_Objective)
-			if s_TempObjective ~= nil and s_TempObjective.subObjective then
-				return true
-			end
-		end
-	end
-
-	return false
 end
 
 ---@param p_ObjectiveNames string[]
@@ -2791,7 +3774,8 @@ function GameDirector:_RegisterRushEventCallbacks()
 end
 
 -- Seconds the game gets to open the next stage once all MCOMs of the stage count as destroyed. Not by then: one of them
--- still stands (a disarm that didn't count, the timer took it for destroyed), all of them are objectives again.
+-- still stands (a disarm that didn't count, the timer took it for destroyed): those the game didn't name (OnMcomDestroyedBy)
+-- are objectives again.
 local STAGE_ADVANCE_TIMEOUT = 20.0
 
 ---@param p_DeltaTime number
@@ -2825,8 +3809,18 @@ function GameDirector:_UpdateTimersOfMcoms(p_DeltaTime)
 	end
 	self.m_StageDoneSince = nil
 	m_Logger:Write("stage " .. tostring(self.m_RushStageCounter) .. " not over: its MCOMs are objectives again")
+	-- Not the ones the game said are gone: the bots went on trying to arm them.
+	local s_Standing = {}
 	for l_Index = 1, #s_Stage do
-		local l_Objective = s_Stage[l_Index]
+		if not self.m_ConfirmedMcoms[s_Stage[l_Index].name] then
+			s_Standing[#s_Standing + 1] = s_Stage[l_Index]
+		end
+	end
+	if #s_Standing == 0 then
+		s_Standing = s_Stage
+	end
+	for l_Index = 1, #s_Standing do
+		local l_Objective = s_Standing[l_Index]
 		self:_UpdateObjective(l_Objective.name, { team = TeamId.TeamNeutral, isAttacked = false, destroyed = false })
 		local s_SubObjective = self:_GetSubObjectiveFromObj(l_Objective.name)
 		if s_SubObjective ~= nil then
@@ -2838,9 +3832,13 @@ function GameDirector:_UpdateTimersOfMcoms(p_DeltaTime)
 	end
 end
 
+-- BFLAG: the capture points that are the bases of the teams.
+local BFLAG_BASES = { a = true, c = true }
+
 function GameDirector:_InitObjectives()
 	self.m_AllObjectives = {}
 	self._McomPositions = {}
+	self.m_ConfirmedMcoms = {}
 
 	-- Every capture point of the engine is an objective, also without paths of its own ("ID_H_US_A" -> "a").
 	for _, l_Objective in pairs(self:_EngineCapturePoints()) do
@@ -2864,6 +3862,12 @@ function GameDirector:_InitObjectives()
 	for _, l_CapturePoint in pairs(self:_EngineCapturePoints()) do
 		s_Engine[l_CapturePoint] = true
 	end
+	-- Capture the flag: the flags are the objectives ("flag us", "flag ru"), wherever they are.
+	self:_InitFlags()
+	for _, l_Flag in pairs(self.m_Flags) do
+		m_NodeCollection:AddKnownObjective(l_Flag.Name)
+		m_NodeCollection:AddKnownObjective(l_Flag.StandName)
+	end
 
 	for l_ObjectiveName, _ in pairs(m_NodeCollection:GetKnownObjectives()) do
 		local s_Objective = {
@@ -2883,6 +3887,17 @@ function GameDirector:_InitObjectives()
 			subObjective = false,
 			assigned = {}
 		}
+
+		local s_Flag, s_FlagStand = self:GetFlag(l_ObjectiveName)
+		if s_Flag ~= nil then
+			s_Objective.isFlag = true
+			s_Objective.team = s_Flag.Team
+			-- The stand is only the objective of the bot with the other flag (_CarrierObjective).
+			if s_FlagStand then
+				s_Objective.active = false
+				s_Objective.canBeCaptured = false
+			end
+		end
 
 		if string.find(l_ObjectiveName:lower(), "base") ~= nil then
 			s_Objective.isBase = true
@@ -2933,9 +3948,10 @@ function GameDirector:_InitObjectives()
 				s_Objective.isEnterJetPath = true
 			end
 
-			if string.find(l_ObjectiveName:lower(), "us") ~= nil then
+			-- As a word: "vehicle truck2" (of no team) has an "ru" in it.
+			if string.find(l_ObjectiveName:lower(), "%f[%a]us%f[%A]") ~= nil then
 				s_Objective.team = TeamId.Team1
-			elseif string.find(l_ObjectiveName:lower(), "ru") ~= nil then
+			elseif string.find(l_ObjectiveName:lower(), "%f[%a]ru%f[%A]") ~= nil then
 				s_Objective.team = TeamId.Team2
 			end
 		end
@@ -2944,9 +3960,15 @@ function GameDirector:_InitObjectives()
 		-- engine and the zones are (rush: the MCOMs, by their numbers, see _UpdateValidObjectives). With a mesh only the
 		-- zones: a capture point of the engine without one is of another mode (CQS of XP3_Desert, XP5_003: the "G" of the
 		-- large layout, nobody can take it, the census found it inactive).
-		if Globals.IsConquest and not s_Objective.isBase and s_Objective.canBeCaptured
+		if Globals.IsConquest and not s_Objective.isBase and not s_Objective.isFlag and s_Objective.canBeCaptured
 			and m_NavZones:GetZone(l_ObjectiveName) == nil
 			and (m_NavZones:GetMesh() ~= nil or not s_Engine[l_ObjectiveName]) then
+			s_Objective.active = false
+			s_Objective.canBeCaptured = false
+		end
+		-- BFLAG (a mod: conquest small of MP_001 around B): A and C belong to a team for good, the teams spawn there.
+		-- Going for them the bots left the combat-area of their team.
+		if Globals.IsBflag and BFLAG_BASES[l_ObjectiveName] then
 			s_Objective.active = false
 			s_Objective.canBeCaptured = false
 		end
@@ -3036,6 +4058,9 @@ function GameDirector:ReloadObjectives()
 	self.m_McomTries = {}
 	-- Vehicles that got stuck with a bot driving ("vehicle <id>" -> { Position, Time }): no objective for a while.
 	self.m_StuckVehicles = {}
+	-- Health of the vehicles bots drove, and which ones their driver repairs (NoteVehicleHealth, SetRepairedBy).
+	self.m_VehicleHealth = {}
+	self.m_RepairedVehicles = {}
 	-- _InitObjectives counts the stage up outside of conquest (_UpdateValidObjectives), as at the start of the round.
 	if not Globals.IsConquest then
 		self.m_RushStageCounter = self.m_RushStageCounter - 1
@@ -3408,28 +4433,6 @@ function GameDirector:_VehicleOwner(p_Position)
 	return s_Best or TeamId.TeamNeutral
 end
 
--- A launcher (TOW, Kornet) is an objective this close to a capture point or an active MCOM.
-local LAUNCHER_FRONT_RANGE = 100.0
-
----Whether a capture point or an active MCOM is within LAUNCHER_FRONT_RANGE.
----@param p_Position Vec3
----@return boolean
-function GameDirector:_NearFront(p_Position)
-	local s_CapturePoints = self:GetAllCapturePoints() or {}
-	for l_Index = 1, #s_CapturePoints do
-		if s_CapturePoints[l_Index].transform.trans:Distance(p_Position) <= LAUNCHER_FRONT_RANGE then
-			return true
-		end
-	end
-	local s_Mcoms = self:GetActiveMcomPositions()
-	for l_Index = 1, #s_Mcoms do
-		if s_Mcoms[l_Index]:Distance(p_Position) <= LAUNCHER_FRONT_RANGE then
-			return true
-		end
-	end
-	return false
-end
-
 ---Whether the vehicle got stuck with a bot driving it a short while ago and still stands there: no bot gets in, also
 ---not when it spawns or passes by (MP_017: an AMTRAC in the canal below the quay, six crews in a row got in and out into
 ---the water).
@@ -3447,11 +4450,58 @@ function GameDirector:_IsStuckVehicle(p_Name, p_Position)
 	if s_Stuck == nil then
 		return false
 	end
-	if SharedUtils:GetTime() - s_Stuck.Time > STUCK_VEHICLE_TIME or s_Stuck.Position:Distance(p_Position) > STUCK_VEHICLE_MOVED then
+	if SharedUtils:GetTime() - s_Stuck.Time > (s_Stuck.Arrived and LEFT_VEHICLE_TIME or STUCK_VEHICLE_TIME) or s_Stuck.Position:Distance(p_Position) > STUCK_VEHICLE_MOVED then
 		self.m_StuckVehicles[p_Name] = nil
 		return false
 	end
 	return true
+end
+
+---A vehicle its crew left because it was stuck burns down once it stood there empty for a while: off the road, and a new one
+---spawns at the base.
+---@param p_Entity ControllableEntity
+---@param p_Name string "vehicle <id>"
+function GameDirector:_BurnStuckVehicle(p_Entity, p_Name)
+	local s_Position = p_Entity.transform.trans
+	if not self:_IsStuckVehicle(p_Name, s_Position) then
+		return
+	end
+	local s_Stuck = self.m_StuckVehicles[p_Name]
+	if s_Stuck.Arrived then
+		return
+	end
+	local s_Now = SharedUtils:GetTime()
+	for l_Seat = 0, p_Entity.entryCount - 1 do
+		if p_Entity:GetPlayerInEntry(l_Seat) ~= nil then
+			s_Stuck.EmptySince = nil
+			return
+		end
+	end
+	s_Stuck.EmptySince = s_Stuck.EmptySince or s_Now
+	if s_Now - (s_Stuck.BurnsSince or s_Stuck.EmptySince) < STUCK_VEHICLE_EMPTY_TIME then
+		return
+	end
+	local s_Players = PlayerManager:GetPlayers()
+	for l_Index = 1, #s_Players do
+		local l_Player = s_Players[l_Index]
+		if l_Player.soldier ~= nil and not m_Utilities:isBot(l_Player)
+			and l_Player.soldier.worldTransform.trans:Distance(s_Position) < STUCK_VEHICLE_PLAYER_RANGE then
+			return
+		end
+	end
+	local s_Health = PhysicsEntity(p_Entity).internalHealth
+	local s_Known = self.m_VehicleHealth[p_Entity.instanceId]
+	local s_Damage = s_Health
+	if s_Stuck.BurnsSince == nil then
+		s_Damage = s_Health - (s_Known ~= nil and s_Known.Full or s_Health) * STUCK_VEHICLE_BURNS_FROM
+	end
+	s_Stuck.BurnsSince = s_Now
+	if s_Damage > 0.0 then
+		m_Vehicles:Damage(p_Entity, s_Damage)
+	end
+	if m_DebugBridge.m_Enabled then
+		m_DebugBridge:Event('vehicle_burnt', { vehicle = p_Name, pos = { s_Position.x, s_Position.y, s_Position.z } })
+	end
 end
 
 ---Levels with a mesh: every vehicle is an objective of its own ("vehicle <id>", isVehicleEntity), active while it
@@ -3464,7 +4514,9 @@ function GameDirector:_RefreshVehicleEntities()
 	while s_Entity ~= nil do
 		local s_Vehicle = ControllableEntity(s_Entity)
 		local s_Data = m_Vehicles:GetVehicleByEntity(s_Vehicle)
+		-- No launchers (TOW, Kornet): a bot in one shoots at little and is out of the fight.
 		if s_Data ~= nil and not m_Vehicles:IsVehicleType(s_Data, VehicleTypes.StationaryAA)
+			and not m_Vehicles:IsVehicleType(s_Data, VehicleTypes.StationaryLauncher)
 			and not m_Vehicles:IsVehicleType(s_Data, VehicleTypes.Gadgets)
 			and not m_Vehicles:IsVehicleType(s_Data, VehicleTypes.MavBot)
 			and not m_Vehicles:IsGunship(s_Data) then
@@ -3500,12 +4552,9 @@ function GameDirector:_RefreshVehicleEntities()
 			-- Only seats a bot may take (Bot:_EnterVehicleEntity): else the bots walk to it and don't get in. As many bots
 			-- as seats: driver and passengers (the driver waits for them, Config.VehicleWaitForPassengersTime).
 			s_Objective.seats = m_Vehicles:FreeBotSeats(s_Vehicle, s_Data)
+			self:_BurnStuckVehicle(s_Vehicle, s_Name)
 			s_Objective.active = s_Objective.seats > 0 and self:HasVehicleWay(s_Data, s_Vehicle)
 				and PhysicsEntity(s_Vehicle).velocity.magnitude < VEHICLE_PARKED_SPEED
-				-- A launcher (TOW, Kornet) only next to a capture point or MCOM: one deep in a base shoots at nothing and
-				-- keeps the bot out of the fight.
-				and (not m_Vehicles:IsVehicleType(s_Data, VehicleTypes.StationaryLauncher)
-					or self:_NearFront(s_Objective.position))
 				and not self:_IsStuckVehicle(s_Name, s_Objective.position)
 		end
 		s_Entity = s_Iterator:Next()
@@ -3558,6 +4607,11 @@ function GameDirector:GetActionTarget(p_Objective)
 			return nil
 		end
 		return { Kind = 'vehicle', Position = s_Objective.position, Entity = s_Objective.entity }
+	end
+	if s_Objective.isFlag then
+		local s_Flag, s_Stand = self:GetFlag(s_Objective.name)
+		return s_Flag ~= nil and { Kind = 'flag', Position = s_Stand and s_Flag.Stand or s_Flag.Position, Flag = s_Flag,
+			AtStand = s_Stand } or nil
 	end
 	if s_Objective.subObjective then
 		local s_Parent = self:_GetObjectiveFromSubObj(s_Objective.name)
@@ -3957,6 +5011,11 @@ function GameDirector:_GetObjectivePosition(p_Objective)
 	local s_Vehicle = self.m_VehicleObjectives ~= nil and self.m_VehicleObjectives[p_Objective] or nil
 	if s_Vehicle ~= nil then
 		return s_Vehicle.position
+	end
+
+	local s_Flag, s_FlagStand = self:GetFlag(p_Objective)
+	if s_Flag ~= nil then
+		return s_FlagStand and s_Flag.Stand or s_Flag.Position
 	end
 
 	if self.m_ObjectivePositions[p_Objective] == nil then

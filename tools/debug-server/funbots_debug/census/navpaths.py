@@ -48,7 +48,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..paths.mapfile import MapData, Node, PathData
-from .navzones import RECORDED_OFFSET
+from .navzones import BEFORE_OFFSET, RECORDED_OFFSET, in_polygon
 
 MESH_DISTANCE = 4.0       # A waypoint this close to a point of the mesh (horizontally)...
 FLOOR_HEIGHT = 1.5        # ...and on its floor is on the mesh...
@@ -108,9 +108,12 @@ class Mesh:
             self.sizes[part] += 1
         # Where the census measured: discs [x, z, radius] of all areas.
         self.discs: list[list[float]] = []
+        self.polygons: list[list] = []
         for area in list(navzones.get("zones") or []) + list(navzones.get("areas") or []):
             if area.get("discs"):
                 self.discs += [[float(disc[0]), float(disc[1]), float(disc[2])] for disc in area["discs"]]
+            elif area.get("polygon"):
+                self.polygons.append(area["polygon"])
             elif area.get("radius"):
                 center = area.get("center") or [0.0, 0.0, 0.0]
                 self.discs.append([float(center[0]), float(center[2]), float(area["radius"])])
@@ -137,7 +140,8 @@ class Mesh:
         return best[1] if best else None
 
     def covered(self, pos) -> bool:
-        return any(math.hypot(disc[0] - pos[0], disc[1] - pos[2]) <= disc[2] - COVER_MARGIN for disc in self.discs)
+        return any(math.hypot(disc[0] - pos[0], disc[1] - pos[2]) <= disc[2] - COVER_MARGIN for disc in self.discs) \
+            or any(in_polygon(polygon, pos[0], pos[2]) for polygon in self.polygons)
 
     def on_mesh(self, pos) -> bool:
         return self.point_of(pos) is not None and self.covered(pos)
@@ -205,11 +209,13 @@ def recorded_nodes(data: MapData) -> dict[str, dict]:
 
 
 def with_recorded(census: dict, data: MapData) -> dict:
-    """The census with the paths recorded since the last cut among its waypoints (recorded_nodes)."""
+    """The census with the paths recorded since the last cut among its waypoints (recorded_nodes), and the ones from
+    before the cut (census["recorded"], store.recorded_paths)."""
+    before = {str(BEFORE_OFFSET + int(path)): entry for path, entry in (census.get("recorded") or {}).items()}
     recorded = recorded_nodes(data)
-    if not recorded:
+    if not recorded and not before:
         return census
-    return dict(census, nodes={**(census.get("nodes") or {}), **recorded})
+    return dict(census, nodes={**(census.get("nodes") or {}), **before, **recorded})
 
 
 def trim(data: MapData, navzones: dict) -> Result:
@@ -566,9 +572,14 @@ def summary(result: Result, before: MapData, verbose: bool = False) -> str:
     return "\n".join(lines)
 
 
-def write_db(db: Path, name: str, data: MapData, networks: dict) -> None:
+def write_db(db: Path, name: str, data: MapData, networks: dict, navzones: Path | None = None) -> None:
     """The waypoints and the networks of one level into mod.db (tables <name>_table and <name>_navzones), as the
-    fun-bots-helper imports them. The tables of the other levels stay untouched."""
+    fun-bots-helper imports them. The tables of the other levels stay untouched. navzones: the folder of the meshes, for
+    the shared part of a section (shared.py, table <Level>_navzones)."""
+    from . import shared
+    if networks.get("base") and navzones is None:
+        raise ValueError(f"{name}: a section without the folder of its shared mesh")
+    contents = shared.rows(name, networks, navzones)
     # The game-server and the debug-server read it as well: wait for them.
     connection = sqlite3.connect(db, timeout=30.0)
     try:
@@ -585,10 +596,10 @@ def write_db(db: Path, name: str, data: MapData, networks: dict) -> None:
                              int(items[5]), items[6] if len(items) > 6 else ""))
             connection.executemany(f"INSERT INTO {table} (pathIndex, pointIndex, transX, transY, transZ, inputVar, "
                                    "data) VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
-            zones = f"{name}_navzones"
-            connection.execute(f"DROP TABLE IF EXISTS {zones}")
-            connection.execute(f"CREATE TABLE {zones} (name TEXT, data TEXT)")
-            connection.execute(f"INSERT INTO {zones} (name, data) VALUES (?, ?)",
-                               (MESH_ROW, json.dumps(networks, separators=(",", ":"))))
+            for zones, content in contents.items():
+                connection.execute(f"DROP TABLE IF EXISTS {zones}")
+                connection.execute(f"CREATE TABLE {zones} (name TEXT, data TEXT)")
+                connection.execute(f"INSERT INTO {zones} (name, data) VALUES (?, ?)",
+                                   (MESH_ROW, json.dumps(content, separators=(",", ":"))))
     finally:
         connection.close()

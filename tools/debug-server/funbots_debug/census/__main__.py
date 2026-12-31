@@ -23,18 +23,24 @@ only 5 % faster, and crashed the game-server on rush maps (the vehicles they lea
 from __future__ import annotations
 
 import argparse
+import gc
+import gzip
+import itertools
 import json
 import math
+import multiprocessing
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from ..backups import backup
 from ..paths.mapfile import MapData
-from . import check, connect, lint, navpaths, navzones, record, roads
+from . import autoroads, boats, check, connect, fit, learn, level as level_census, lint, navpaths, navzones, record, roads, shared, vehicles
 from .report import build_report
 from .store import load
 
@@ -46,6 +52,7 @@ LEVEL_TIMEOUT = 300.0
 WAYPOINT_TIMEOUT = 120.0
 # Seconds to wait for the objectives of a new level (the GameDirector sets them up), and for bots to probe with.
 OBJECTIVES_TIMEOUT = 60.0
+DEATHMATCH = ("TeamDeathMatch", "SquadDeathMatch", "GunMaster")  # Modes without objectives.
 BOTS_TIMEOUT = 120.0
 PROBE_BOTS = 4
 # Seconds the zone probe may take.
@@ -122,9 +129,12 @@ def _bots_alive(server: Server) -> int:
     return sum(1 for bot in server.request("/api/state").get("bots") or [] if bot.get("alive"))
 
 
-def kill_bots(server: Server) -> None:
+def kill_bots(server: Server, mode: str) -> None:
     """Kills all bots, they don't respawn until the next level. Waits for the first ones of the level: their spawn
-    sets the spawn-mode of the config again, bots killed before would spawn."""
+    sets the spawn-mode of the config again, bots killed before would spawn. Deathmatch: without a player no bot spawns
+    (BotSpawner), nobody to wait for."""
+    if mode.startswith(DEATHMATCH) and not _bots_alive(server):
+        return
     end = time.monotonic() + QUIET_SPAWN_TIMEOUT
     while not _bots_alive(server) and time.monotonic() < end:
         time.sleep(2)
@@ -137,12 +147,26 @@ def kill_bots(server: Server) -> None:
     print("  some bots are still alive", file=sys.stderr)
 
 
+# Modes of other mods whose waypoint-file has another name than the mode in the map-list: the mod names the mode
+# itself (ServerUtils:SetCustomGameModeName, NodeEditor:OnLevelLoaded). MP_001_BFLAG.map is played as "MP_001 BFLAG0"
+# (the BFLAG mod, an alias of ConquestSmall0).
+MODE_ALIASES = {"BFLAG": "BFLAG0"}
+
+
+def _game_mode(level: str, mode: str) -> str:
+    """The mode in the map-list for a waypoint-file. The close quarters (XP2) only have TeamDeathMatchC0, played on the
+    waypoints of TeamDeathMatch0 (NodeEditor:OnLevelLoaded)."""
+    if mode == "TeamDeathMatch0" and level.upper().startswith("XP2_"):
+        return "TeamDeathMatchC0"
+    return MODE_ALIASES.get(mode, mode)
+
+
 def _level_matches(meta: dict, level: str, mode: str) -> bool:
     # During a change of the mode on the same level, the game reports the new mode while the old one still runs. The
     # waypoints of the new one are only loaded with it.
     paths = meta.get("paths")
     return str(meta.get("level") or "").rsplit("/", 1)[-1].lower() == level.lower() and \
-        str(meta.get("mode") or "").lower() == mode.lower() and \
+        str(meta.get("mode") or "").lower() == _game_mode(level, mode).lower() and \
         (paths is None or str(paths).lower() == f"{level}_{mode}".lower())
 
 
@@ -154,7 +178,7 @@ def switch_level(server: Server, level: str, mode: str, fresh: bool = False) -> 
         return
     print(f"  {'loading' if _level_matches(meta, level, mode) else 'switching to'} {level} {mode}")
     server.rcon("mapList.clear")
-    server.rcon("mapList.add", level, mode, "1")
+    server.rcon("mapList.add", level, _game_mode(level, mode), "1")
     server.rcon("mapList.setNextMapIndex", "0")
     server.rcon("mapList.runNextRound")
     end = time.monotonic() + LEVEL_TIMEOUT
@@ -171,8 +195,10 @@ def switch_level(server: Server, level: str, mode: str, fresh: bool = False) -> 
     raise RuntimeError(f"{level} {mode} didn't load within {LEVEL_TIMEOUT:.0f} s")
 
 
-def wait_objectives(server: Server) -> int:
+def wait_objectives(server: Server, mode: str) -> int:
     """Waits until the debug-server knows the objectives of the level. Returns the number of capture points."""
+    if mode.startswith(DEATHMATCH):
+        return 0
     end = time.monotonic() + OBJECTIVES_TIMEOUT
     while True:
         objectives = server.request("/api/state").get("objectives") or {}
@@ -214,7 +240,7 @@ def probe_zones(server: Server) -> str:
     return f"{len(active)} zones" + (f", not active: {', '.join(inactive)}" if inactive else "")
 
 
-def run_census(server: Server, args: dict, timeout: float) -> dict:
+def run_census(server: Server, args: dict, timeout: float, quiet: bool = False) -> dict:
     """Starts the census and waits until the debug-server saved it. Retries while the waypoints are still loading."""
     end = time.monotonic() + WAYPOINT_TIMEOUT
     saves = int(server.request("/api/census").get("saves") or 0)
@@ -235,13 +261,15 @@ def run_census(server: Server, args: dict, timeout: float) -> dict:
             entry = next((item for item in server.request("/api/commands") if item.get("id") == command_id), None)
             status = server.request("/api/census")
             current = status.get("current") or {}
-            print(f"\r  {current.get('nodes', 0)} waypoints, {current.get('areas', 0)} areas, rows "
-                  f"{current.get('areaRows', '-')}   ", end="", flush=True)
+            if not quiet:
+                print(f"\r  {current.get('nodes', 0)} waypoints, {current.get('areas', 0)} areas, rows "
+                      f"{current.get('areaRows', '-')}   ", end="", flush=True)
             if entry and entry.get("status") in ("ok", "error"):
                 break
         else:
             raise RuntimeError(f"census not done within {timeout:.0f} s")
-        print()
+        if not quiet:
+            print()
         if entry.get("status") == "ok":
             break
         if "still loading" in str(entry.get("error")) and time.monotonic() < end:
@@ -319,7 +347,7 @@ def _same_areas(args: dict, level: str, mode: str) -> dict | None:
     for area in load(file).get("areas") or []:
         entry = {"name": area.get("name"), "kind": area.get("kind"), "pos": area.get("center"),
                  "radius": area.get("radius")}
-        for key in ("spawns", "discs"):
+        for key in ("spawns", "discs", "polygon"):
             if area.get(key):
                 entry[key] = area[key]
         areas.append(entry)
@@ -350,6 +378,12 @@ def command_run(options) -> int:
     args: dict = {"budgetMs": options.budget_ms}
     if options.parts:
         args["parts"] = options.parts.split(",")
+    if options.arena:
+        args["arena"] = True
+    if options.arena_radius:
+        args["arenaRadius"] = options.arena_radius
+    if options.arena_fill:
+        args["arenaFill"] = options.arena_fill
     if options.area_step:
         args["areaStep"] = options.area_step
     if options.area_layers:
@@ -376,7 +410,7 @@ def command_run(options) -> int:
                     quiet_bots(server)  # The game-server was started again: the settings are the ones of the config.
                 switch_level(server, level, mode, fresh=quiet)
                 switched = True
-            flags = wait_objectives(server)
+            flags = wait_objectives(server, mode)
             same = _same_areas(args, level, mode) if args.get("parts") == ["areas"] else None
             if same is not None:
                 print(f"  the {len(same['areas'])} areas of the census there is")
@@ -392,7 +426,7 @@ def command_run(options) -> int:
             if options.kick_bots:
                 server.rcon("funbots.kickAll")
             elif quiet:
-                kill_bots(server)
+                kill_bots(server, mode)
             status = run_census(server, same or args, options.timeout)
             last = status["last"]
             print(f"  saved {last['file']}")
@@ -484,8 +518,8 @@ def command_check(options) -> int:
         try:
             switch_level(server, level, mode, fresh=options.quiet)
             if options.quiet:
-                kill_bots(server)
-            networks = json.loads(zones_file.read_text(encoding="utf-8"))
+                kill_bots(server, mode)
+            networks = shared.load(zones_file)
             rays, meaning = check.rays(networks, junctions_only=options.junctions)
 
             def cast() -> dict:
@@ -501,7 +535,7 @@ def command_check(options) -> int:
                 return check.evaluate(networks, hits, meaning, rays, vehicles)
 
             found = cast()
-            findings = ("blockedEdges", "blockedCentered", "blockedTraces", "blockedJunctions", "lowPoints", "insidePoints")
+            findings = check.FINDINGS
             if options.twice and any(found.get(key) for key in findings):
                 time.sleep(check.RECHECK_WAIT)
                 again = cast()
@@ -510,7 +544,7 @@ def command_check(options) -> int:
                 print(f"  second pass: {dropped} finding(s) of the first one gone")
                 found = held
             print(check.summary(networks, found) + (" (junctions only)" if options.junctions else ""))
-            merged = check.merge(check.load_checks(census_file), found)
+            merged = check.apply_overrides(name, check.merge(check.load_checks(census_file), found))
             target = check.checks_file(census_file)
             backup(name, "check", [target])
             target.write_text(json.dumps(merged, separators=(",", ":")), encoding="utf-8")
@@ -526,60 +560,461 @@ def command_check(options) -> int:
     return 1 if failed else 0
 
 
+def command_ground(options) -> int:
+    """census ground: widths and rooms into navzones/<map>.json, nothing else changes."""
+    for name in options.maps:
+        file = options.navzones / f"{name}.json"
+        census_file = options.census / f"{name}.json.gz"
+        if not file.is_file() or not census_file.is_file():
+            print(f"{name}: no mesh or no census", file=sys.stderr)
+            continue
+        data = navzones.add_ground(shared.load(file), load(census_file))
+        digits = [int(digit, 36) * navzones.WIDTH_STEP for digit in data.get("widths") or ""]
+        both = sorted(a + b for a, b in zip(digits[::2], digits[1::2]))
+        beside = sorted(int(entry[1][i]) + int(entry[1][i + 1]) for entry in (data.get("rooms") or {}).values()
+                        for i in range(0, len(entry[1]), 2))
+        print(f"{name}: free ground beside the connections {both[len(both) // 2] if both else '-'} m, beside the waypoints "
+              f"{beside[len(beside) // 2] if beside else '-'} m (median, both sides)")
+        if options.write:
+            shared.save(data, file)
+    return 0
+
+
+_learned: learn.Level | None = None      # Of the level command_learn_level works on: its processes take it over.
+
+
+def _round_failures(recording: Path) -> tuple[Path, tuple[str | None, bool], learn.Tries]:
+    tries, same = learn.Tries(), False
+    name = next(filter(None, map(learn.layout, learn.read(recording))), None)
+    if name in _learned.networks:
+        messages = list(learn.read(recording, b"zone_stuck"))
+        same = _learned.is_same_mesh(name, messages)
+        _learned.failures(messages, tries, str(recording), name)
+    return recording, (name, same), tries
+
+
+def _round_passes(job: tuple[Path, list, list]) -> tuple[Path, learn.Tries]:
+    recording, pairs, barriers = job
+    tries = learn.Tries()
+    tries.barriers = barriers
+    for barrier in barriers:
+        barrier.passes = 0
+    # Only what the two need: a whole recording takes some 500 MB.
+    messages = [{"frames": [{"bots": [{key: bot.get(key) for key in ("id", "alive", "vehicle", "pos")} for bot in frame.get("bots") or []]}
+                            for frame in message["frames"]]} for message in learn.read(recording) if message.get("frames")]
+    learn.passes(messages, _learned.points, pairs, tries, _learned.pairs)
+    learn.cross_barriers(messages, tries)
+    return recording, tries
+
+
+def command_learn_level(options) -> int:
+    """census learn --level: from the rounds of all modes of a level, on whatever mesh they were played."""
+    global _learned
+    files = [file for file in sorted(options.navzones.glob(f"{options.level}_*.json")) if file.stem.rpartition("_")[0] == options.level]
+    if not files:
+        print(f"{options.level}: no mesh", file=sys.stderr)
+        return 1
+    builds = [{file.stem: shared.load(folder / file.name) for file in files if (folder / file.name).is_file()}
+              for folder in options.build]
+    _learned = learn.Level({file.stem: shared.load(file) for file in files}, builds)
+    rounds: dict[tuple[str, bool], learn.Tries] = {}
+    names = {}
+    # fork: the processes have the meshes without copying them.
+    with ProcessPoolExecutor(options.jobs, mp_context=multiprocessing.get_context("fork")) as pool:
+        for recording, name, tries in pool.map(_round_failures, sorted(set(options.recordings))):
+            if name[0] not in _learned.networks:
+                continue
+            names[recording] = name
+            known = rounds.setdefault(name, learn.Tries())
+            known.fails.update(tries.fails)
+            known.spots += tries.spots
+            for pair, recordings in tries.rounds.items():
+                known.rounds[pair] |= recordings
+    together = learn.Tries()
+    for tries in rounds.values():
+        together.spots += tries.spots
+    learn.find_barriers(together)
+    # Only the ones that can count (judge): most of the time goes into the ways of all bots.
+    pairs = sorted(pair for pair in {pair for tries in rounds.values() for pair in tries.rounds}
+                   if sum(tries.fails[pair] + tries.fails[pair[1], pair[0]] for tries in rounds.values()) >= learn.MIN_FAILS
+                   and sum(len(tries.rounds.get(pair, ())) for tries in rounds.values()) >= learn.MIN_ROUNDS)
+    with ProcessPoolExecutor(options.jobs, mp_context=multiprocessing.get_context("fork")) as pool:
+        known, batch = list(names), 4 * options.jobs
+        for start in range(0, len(known), batch):
+            # Barriers somebody got across are none: from thousands to a few after the first recordings.
+            barriers = [barrier for barrier in together.barriers if barrier.passes == 0]
+            for recording, tries in pool.map(_round_passes, [(recording, pairs, barriers) for recording in known[start:start + batch]]):
+                rounds[names[recording]].passes.update(tries.passes)
+                for barrier, counted in zip(barriers, tries.barriers):
+                    barrier.passes += counted.passes
+    for tries in rounds.values():
+        tries.barriers = together.barriers
+    print(f"{options.level}: {len(names)} rounds of {len({mode for mode, _ in rounds})} modes "
+          f"({sum(same for _, same in names.values())} on this mesh), {sum(sum(tries.fails.values()) for tries in rounds.values())} "
+          f"times stuck on {len(pairs)} of {len(_learned.pairs)} connections, "
+          f"{sum(barrier.passes == 0 for barrier in together.barriers)} pieces of barriers")
+    for file in files:
+        name = file.stem
+        found = learn.judge(_learned.networks[name], _learned.of(name, rounds))
+        print(f"  {name}: {len(found['blockedEdges'])} left out, {len(found['blockedTraces'])} along waypoints, "
+              f"{len(found['oneWay'])} one way only, {len(found['only'])} without another way stay")
+        for key in found if options.verbose else ():
+            for entry, (there, over, back, over_back) in found[key]:
+                print(f"    {key}: {entry[:3]} - {entry[3:]}: failed {there} and {back} times, got past {over} and {over_back}")
+        if options.write:
+            count = learn.write(name, found, f"census learn --level, {time.strftime('%Y-%m-%d')}: {len(names)} rounds.")
+            print(f"    {count} new in {check.OVERRIDES.name}, for the next build of the mesh")
+    return 0
+
+
+def command_learn(options) -> int:
+    """census learn: the connections bots failed on in recorded rounds into check_overrides.json."""
+    if options.level:
+        return command_learn_level(options)
+    by_layout: dict[str, list[Path]] = {}
+    for recording in options.recordings:
+        name = options.map or next(filter(None, map(learn.layout, learn.read(recording))), None)
+        if name is None:
+            print(f"{recording}: no layout in it", file=sys.stderr)
+            continue
+        by_layout.setdefault(name, []).append(recording)
+    for name, recordings in sorted(by_layout.items()):
+        if options.free:
+            found_blocked = check.load_checks(options.census / f"{name}.json.gz") or {}
+            walked = learn.Walked(found_blocked.get("blockedEdges") or [])
+            for recording in recordings:
+                walked.add(learn.read(recording), recording)
+            found = walked.found()
+            print(f"{name}: {len(recordings)} rounds, {len(found['free'])} of {len(walked.entries)} connections the check "
+                  f"found blocked are walked, {len(found['oneWay'])} of them one way only")
+            for entry, (there, back) in found["free"] if options.verbose else []:
+                print(f"  free: {entry[:3]} - {entry[3:]}: walked {there} and {back} times")
+            if options.write:
+                count = learn.write(name, found, f"census learn --free, {time.strftime('%Y-%m-%d')}: {len(recordings)} rounds.")
+                print(f"  {count} new in {check.OVERRIDES.name}, for the next build of the mesh")
+            continue
+        file = options.navzones / f"{name}.json"
+        if not file.is_file():
+            print(f"{name}: no mesh", file=sys.stderr)
+            continue
+        network = shared.load(file)
+        tries = learn.Tries()
+        for recording in recordings:
+            learn.failures(learn.read(recording), network["points"], tries, recording, network["edges"])
+        # Only the ones that can count: the recordings are read a second time for them.
+        pairs = [pair for pair, rounds in tries.rounds.items() if len(rounds) >= learn.MIN_ROUNDS
+                 and tries.fails[pair] + tries.fails[pair[1], pair[0]] >= learn.MIN_FAILS]
+        learn.find_barriers(tries)
+        corners = {}
+        for edge in network["edges"]:
+            way = edge[3] if len(edge) > 3 and edge[3] else []
+            corners[int(edge[0]), int(edge[1])], corners[int(edge[1]), int(edge[0])] = way, way[::-1]
+        for recording in recordings if pairs else []:
+            learn.passes(learn.read(recording), network["points"], pairs, tries, corners)
+        for recording in recordings if tries.barriers else []:
+            learn.cross_barriers(learn.read(recording), tries)
+        found = learn.judge(network, tries)
+        print(f"{name}: {len(recordings)} rounds, {sum(tries.fails.values())} times stuck on {len(tries.rounds)} connections, "
+              f"{len(pairs)} of them again and again, {sum(barrier.passes == 0 for barrier in tries.barriers)} pieces of barriers")
+        for key, text in (("blockedEdges", "left out"), ("blockedTraces", "left out, along waypoints"),
+                          ("oneWay", "one way only"), ("only", "no other way, stays: needs a path")):
+            for entry, (there, over, back, over_back) in found[key]:
+                print(f"  {text}: {entry[:3]} - {entry[3:]}: failed {there} and {back} times, got past {over} and {over_back}")
+        if options.write:
+            note = f"census learn, {time.strftime('%Y-%m-%d')}: {len(recordings)} rounds."
+            count = learn.write(name, found, note)
+            shared.save(learn.patch(network, found), file)
+            print(f"  {count} new in {check.OVERRIDES.name}, the mesh is corrected (into mod.db: import the map)")
+    return 0
+
+
+def cut_paths(name: str, before: MapData, census: dict, checks: dict | None, options, part=None
+              ) -> tuple[navpaths.Result, dict] | None:
+    """The paths of the level trimmed at the mesh, and the mesh with the junctions on them. None without --write (only
+    shows what the cut does). part: of a mesh all modes of the level share (shared.py)."""
+    # The mesh as it will be (with the checks of the game): the paths are trimmed where it is.
+    result = navpaths.trim(before, navzones.build(census, checks=checks, shared=part))
+    print(name)
+    print(navpaths.summary(result, before, options.verbose))
+    if not options.write:
+        return None
+    # The mesh again, with the junctions on the trimmed paths (loose ends attached up to navzones.LOOSE_RANGE away).
+    # Then the paths cut back where an end is still loose, without the paths that lead nowhere or that the mesh makes
+    # useless (navpaths.cut_loose, prune_unattached), and the mesh again, until nothing changes.
+    for _ in range(8):
+        networks = navzones.build(census, attach=navpaths.attach_nodes(result.data), checks=checks,
+                                  loose=navpaths.loose_ends(result.data), shared=part)
+        cut = navpaths.cut_loose(result, networks)
+        if cut:
+            print(f"  {cut} foot paths cut back to their last junction or link (a loose end)")
+            continue
+        dropped = navpaths.prune_unattached(result, networks)
+        if not dropped:
+            break
+        print(f"  {dropped} more foot paths dropped (without junctions, or short where the mesh leads)")
+    else:
+        networks = navzones.build(census, attach=navpaths.attach_nodes(result.data), checks=checks,
+                                  loose=navpaths.loose_ends(result.data), shared=part)
+    thinned = navpaths.thin_junctions(result.data, networks)
+    if thinned:
+        print(f"  {thinned} junctions dropped next to another one of the same path")
+    if networks.get("stats", {}).get("checkRemovedPoints") is not None:
+        print(f"  check: {networks['stats']['checkRemovedEdges']} connections and "
+              f"{networks['stats']['checkRemovedPoints']} points left out")
+    networks["map"] = name
+    return result, networks
+
+
+def save_cut(name: str, result: navpaths.Result, networks: dict, options) -> None:
+    map_file, zones_file = options.mapfiles / f"{name}.map", options.navzones / f"{name}.json"
+    saved = backup(name, "cut", [map_file, zones_file], options.db)
+    if saved is not None:
+        print(f"  backup of the files before: {saved}")
+    result.data.save(map_file)
+    shared.save(networks, zones_file)
+    print(f"  written {map_file} and {zones_file} ({len(networks['attach'])} junctions)")
+    if options.db:
+        navpaths.write_db(options.db, name, result.data, networks, options.navzones)
+        print(f"  written into {options.db}")
+
+
 def command_navpaths(options) -> int:
     for name in options.maps:
         name = Path(name).name.split(".")[0]
         map_file = options.mapfiles / f"{name}.map"
-        zones_file = options.navzones / f"{name}.json"
         census_file = options.census / f"{name}.json.gz"
         for file in (map_file, census_file):
             if not file.is_file():
                 print(f"{name}: {file} is missing", file=sys.stderr)
                 return 1
+        if shared.is_section(options.navzones / f"{name}.json"):
+            print(f"{name}: shares its mesh with the other modes, use census shared {name.rpartition('_')[0]}", file=sys.stderr)
+            return 1
         # The file as it is: cut already or not, with the paths recorded since (navpaths: those are trimmed, the cut
         # ones stay). They teach the mesh as well (navpaths.with_recorded).
         before = MapData.load(map_file)
-        # The mesh as it will be (with the checks of the game): the paths are trimmed where it is.
-        census = navpaths.with_recorded(load(census_file), before)
-        checks = check.load_checks(census_file)
-        result = navpaths.trim(before, navzones.build(census, checks=checks))
-        print(name)
-        print(navpaths.summary(result, before, options.verbose))
+        cut = cut_paths(name, before, navpaths.with_recorded(load(census_file), before), check.load_checks(census_file),
+                        options)
+        if cut is not None:
+            save_cut(name, *cut, options)
+    return 0
+
+
+def measure_strip(server: Server, name: str, level: str, mode: str, strip: dict, options) -> dict:
+    """The ground of a strip of the level into census/<name>.json.gz, returns it."""
+    settings = quiet_bots(server)
+    try:
+        switch_level(server, level, mode, fresh=True)
+        wait_objectives(server, mode)
+        kill_bots(server, mode)
+        args = {"parts": ["areas"], "exactAreas": True, "areas": [strip], "save": name, "budgetMs": options.budget_ms}
+        status = run_census(server, args, options.timeout, quiet=True)
+        file = Path(status["last"]["file"])
+        result = load(file)
+        file.unlink()
+        return result
+    finally:
+        restore_bots(server, settings)
+
+
+def command_level(options) -> int:
+    """census level: the ground of all modes of a level in one measurement (level.py), strips of it on several servers."""
+    servers = [Server(url) for url in options.servers.split(",")]
+    failed = 0
+    for level in options.levels:
+        started = time.time()
+        censuses = {}
+        for file in sorted(options.mapfiles.glob(f"{level}_*.map")):
+            census_file = options.census / f"{file.stem}.json.gz"
+            if file.stem.rpartition("_")[0] == level and census_file.is_file():
+                censuses[file.stem] = load(census_file)
+        modes = {name: [area for area in census.get("areas") or [] if area.get("cells")] for name, census in censuses.items()}
+        if not modes:
+            print(f"{level}: no census of a mode", file=sys.stderr)
+            failed += 1
+            continue
+        ground = level_census.raster(modes)
+        low, high = level_census.heights(list(censuses.values()))
+        cells = {name: sum(area["columns"] * area["rows"] for area in areas) for name, areas in modes.items()
+                 if not name.rpartition("_")[2].startswith(("GunMaster", "BFLAG"))}
+        mode = options.mode or max(cells, key=cells.get).rpartition("_")[2]
+        strips = level_census.strips(ground, low, high, len(servers))
+        del censuses, modes, ground
+        print(f"{level}: {sum(strip['count'] for strip in strips)} cells in {len(strips)} strips, as in {mode}, floors from "
+              f"{low:.0f} to {high:.0f} m", flush=True)
+        todo = [(number, strip, 0) for number, strip in enumerate(strips)]
+        parts: dict[int, dict] = {}
+        lock = threading.Lock()
+
+        def work(server: Server) -> None:
+            while True:
+                with lock:
+                    if not todo:
+                        return
+                    number, strip, tries = todo.pop(0)
+                try:
+                    part = measure_strip(server, f"{level}.strip{number}", level, mode,
+                                         {key: value for key, value in strip.items() if key != "count"}, options)
+                    with lock:
+                        parts[number] = part
+                except (RuntimeError, OSError) as error:
+                    print(f"  strip {number} on {server.url}: {error}", file=sys.stderr, flush=True)
+                    if tries < 1:
+                        with lock:
+                            todo.append((number, strip, tries + 1))
+                    return      # This server is gone or doesn't load the level, another one takes the strip.
+
+        while todo:
+            before = len(parts)
+            threads = [threading.Thread(target=work, args=(server,)) for server in servers]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+            if len(parts) == before:
+                break
+        if len(parts) < len(strips):
+            print(f"{level}: {len(strips) - len(parts)} strips missing", file=sys.stderr)
+            failed += 1
+            continue
+        area = level_census.join([parts[number] for number in sorted(parts)])
+        file = options.census / f"{level}.json.gz"
+        backup(level, "census", [file], None)
+        with gzip.open(file, "wt", encoding="utf-8") as stream:
+            json.dump({"version": 1, "level": level, "mode": mode, "created": time.strftime("%Y-%m-%d %H:%M:%S"),
+                       "areas": [area]}, stream, separators=(",", ":"))
+        print(f"{level}: saved {file.name}, {time.time() - started:.0f} s", flush=True)
+    return 1 if failed else 0
+
+
+def command_shared(options) -> int:
+    """census shared: one mesh for all modes of each level (shared.py), from the censuses of all of them."""
+    gc.disable()    # Millions of small objects without cycles: looking through them again and again took most of the time.
+    for level in options.levels:
+        names = [file.stem for file in sorted(options.mapfiles.glob(f"{level}_*.map"))
+                 if file.stem.rpartition("_")[0] == level and (options.census / f"{file.stem}.json.gz").is_file()]
+        if len(names) < 2:
+            print(f"{level}: censuses of {len(names)} modes, nothing to share", file=sys.stderr)
+            return 1
+        started = time.time()
+        data, modes, checks = {}, {}, {}
+        for name in names:
+            data[name] = MapData.load(options.mapfiles / f"{name}.map")
+            census_file = options.census / f"{name}.json.gz"
+            # Deathmatch: no cut, the paths are part of the mesh as they are (NEW_MAP.md).
+            modes[name] = (load(census_file), None) if name.rpartition("_")[2].startswith(DEATHMATCH) else \
+                (navpaths.with_recorded(load(census_file), data[name]), navpaths.attach_nodes(data[name]))
+            checks[name] = check.load_checks(census_file)
+        # The ground of all modes measured at once (census level), their own grids aren't needed anymore then.
+        ground = level_census.load_ground(options.census, level)
+        grid = None
+        if ground is not None:
+            areas = {name: [area for area in census.get("areas") or [] if area.get("cells")]
+                     for name, (census, _) in modes.items()}
+            grid = level_census.Ground(ground, areas)
+            for own in areas.values():
+                for area in own:
+                    area["cells"] = [True]
+            ground.clear()
+            print(f"{level}: measured at once, {len(grid.surfaces)} floors; only in one mode: " + (", ".join(
+                f"{name.rpartition('_')[2]} {count} cells" for name, count in grid.patched.items()) or "nothing")
+                + "; in the way in one mode only: " + (", ".join(
+                    f"{name.rpartition('_')[2]} {count} cells" for name, count in grid.obstacles.items()) or "nothing")
+                + f"; {len(grid.closed)} of {grid.gaps} gaps in walls closed, no mode has them")
+        corners = [entry for found in checks.values() for entry in (found or {}).get("blockedCentered") or []]
+        before = {name: shared.load(options.proven / f"{name}.json") for name in names
+                  if (options.proven / f"{name}.json").is_file()}
+        # The proven points of the last build: the same points again, what the check found on them holds.
+        kept = options.census / f"{level}.proven.json"
+        proven: dict[str, list] = json.loads(kept.read_text(encoding="utf-8")) \
+            if kept.is_file() and not options.fresh else {}
+        # Its proven connections, then the ones of the mesh from before (only used where the new mesh has a long way around).
+        kept_ways = proven.pop("ways", {})
+        obstacles = check.obstacles(level)
+        ways = {name: kept_ways.get(name, []) + (shared.mesh_ways(before[name]) if name in before else []) for name in names}
+        while True:
+            made = shared.Shared(level, modes, corners, proven, grid, ways, obstacles, check.walked(level))
+            base = made.base()
+            print(f"{level}: {len(base['points'])} points and {len(base['edges'])} connections for {len(names)} modes, "
+                  f"{time.time() - started:.0f} s")
+            if proven or not before:
+                break
+            for name in before:
+                whole = navzones.build(modes[name][0], checks=checks[name], shared=made.part(name, checks[name]))
+                proven[name] = shared.lost_ground(before[name], whole)
+            print("  ground of the meshes from before gets its points back: "
+                  + ", ".join(f"{name.rpartition('_')[2]} {len(points)}" for name, points in proven.items()))
+            if not any(proven.values()):
+                break
+        cuts = {}
+        for name in names:
+            if name.rpartition("_")[2].startswith(DEATHMATCH):
+                networks = navzones.build(modes[name][0], checks=checks[name], shared=made.part(name, checks[name]))
+                cuts[name] = (navpaths.Result(data[name]), dict(networks, map=name))
+                print(f"{name}\n  {len(networks['points'])} points, the paths stay whole")
+            else:
+                cuts[name] = cut_paths(name, data[name], modes[name][0], checks[name], options, made.part(name, checks[name]))
+        used = {name: found for name, found in made.used_ways.items() if found}
+        if used:
+            print("  proven connections of the mesh from before in use: "
+                  + ", ".join(f"{name.rpartition('_')[2]} {len(found)}" for name, found in used.items()))
         if not options.write:
             continue
-        # The mesh again, with the junctions on the trimmed paths (loose ends attached up to navzones.LOOSE_RANGE away).
-        # Then the paths cut back where an end is still loose, without the paths that lead nowhere or that the mesh makes
-        # useless (navpaths.cut_loose, prune_unattached), and the mesh again, until nothing changes.
-        for _ in range(8):
-            networks = navzones.build(census, attach=navpaths.attach_nodes(result.data), checks=checks,
-                                      loose=navpaths.loose_ends(result.data))
-            cut = navpaths.cut_loose(result, networks)
-            if cut:
-                print(f"  {cut} foot paths cut back to their last junction or link (a loose end)")
-                continue
-            dropped = navpaths.prune_unattached(result, networks)
-            if not dropped:
-                break
-            print(f"  {dropped} more foot paths dropped (without junctions, or short where the mesh leads)")
-        else:
-            networks = navzones.build(census, attach=navpaths.attach_nodes(result.data), checks=checks,
-                                      loose=navpaths.loose_ends(result.data))
-        thinned = navpaths.thin_junctions(result.data, networks)
-        if thinned:
-            print(f"  {thinned} junctions dropped next to another one of the same path")
-        if networks.get("stats", {}).get("checkRemovedPoints") is not None:
-            print(f"  check: {networks['stats']['checkRemovedEdges']} connections and "
-                  f"{networks['stats']['checkRemovedPoints']} points left out")
-        networks["map"] = name
-        saved = backup(name, "cut", [map_file, zones_file], options.db)
-        if saved is not None:
-            print(f"  backup of the files before: {saved}")
-        result.data.save(map_file)
-        navzones.save(networks, zones_file)
-        print(f"  written {map_file} and {zones_file} ({len(networks['attach'])} junctions)")
-        if options.db:
-            navpaths.write_db(options.db, name, result.data, networks)
-            print(f"  written into {options.db}")
+        kept.write_text(json.dumps(proven | ({"ways": used} if used else {}), separators=(",", ":")), encoding="utf-8")
+        # The exact lines through doors and past pillars (fit.py).
+        lines = fit.load(level)
+        if lines:
+            print(f"  exact lines through narrow places: {fit.apply(base, lines)} of "
+                  f"{sum(new is not None for _, new in lines.values())}")
+            for _, networks in cuts.values():
+                fit.apply(networks, lines)
+            base["id"] = shared.make_id(base)
+        file = shared.base_file(options.navzones, level)
+        file.parent.mkdir(exist_ok=True)
+        backup(level, "shared", [file], None)
+        navzones.save(base, file)
+        for name, (result, networks) in cuts.items():
+            networks["base"] = level
+            save_cut(name, result, networks, options)
+        scanned = [name for name in names if vehicles.scan_file(options.census, name).is_file()]
+        if scanned or vehicles.spots_of(level):
+            vehicles.save(level, *vehicles.widen(level, scanned, options.navzones, options.mapfiles, options.census),
+                          options.navzones, options.mapfiles, options.db)
+        print(f"{level}: {time.time() - started:.0f} s")
+    return 0
+
+
+def _learn_spots(level: str, options) -> None:
+    """The places drivers get stuck at from the recordings of the level, added to the known ones."""
+    centers = {file.stem: {zone["name"]: zone["center"] for zone in json.loads(file.read_text(encoding="utf-8")).get("zones") or []}
+               for file in options.navzones.glob(f"{level}_*.json") if file.stem.rpartition("_")[0] == level}
+    files = [file for file in options.learn if level in file.name]
+    with ProcessPoolExecutor(options.jobs) as pool:
+        rounds = [found for name, found in pool.map(vehicles.drives_of, files, itertools.repeat(centers),
+                                                    itertools.repeat(tuple(options.skip or ()))) if name]
+    found = vehicles.stuck_spots(rounds)
+    known = vehicles.spots_of(level)
+    new = [spot for spot in found if all(math.dist(spot[:3], other[:3]) >= vehicles.SPOT_SAME / 2 for other in known)]
+    print(f"{level}: {len(rounds)} rounds, {sum(len(stuck) for stuck, _ in rounds)} times stuck on the mesh, {len(found)} places, "
+          f"{len(new)} new")
+    for *pos, times, past, count in new:
+        print(f"  {[round(value) for value in pos]}: {times} times in {count} rounds, {past} vehicles there")
+    vehicles.add_spots(level, new, options.write)
+
+
+def command_vehicles(options) -> int:
+    """census vehicles: the vehicle-mesh of a layout from a scan of its whole area (vehicles.py)."""
+    for level in sorted({name.rpartition("_")[0] for name in options.maps}):
+        names = [name for name in options.maps if name.rpartition("_")[0] == level]
+        if options.learn:
+            _learn_spots(level, options)
+            names = []
+        base, meshes = vehicles.widen(level, names, options.navzones, options.mapfiles, options.census)
+        if options.write and meshes:
+            backup(level, "vehicles", [shared.base_file(options.navzones, level),
+                                       *(options.navzones / f"{name}.json" for name in meshes)], None)
+            vehicles.save(level, base, meshes, options.navzones, options.mapfiles, options.db)
+            print(f"  written: {len(meshes)} meshes of {level}")
     return 0
 
 
@@ -618,7 +1053,7 @@ def command_record(options) -> int:
     for name in options.maps:
         name = Path(name).name.split(".")[0]
         level, _, mode = name.rpartition("_")
-        networks = json.loads((options.navzones / f"{name}.json").read_text(encoding="utf-8"))
+        networks = shared.load(options.navzones / f"{name}.json")
         map_file = options.mapfiles / f"{name}.map"
         data = MapData.load(map_file)
         found = [gap for gap in record.gaps(name, networks, data)
@@ -690,7 +1125,7 @@ def command_connect(options) -> int:
     try:
         for round_index in range(1, options.rounds + 1):
             _ensure_bot(server)
-            networks = json.loads((options.navzones / f"{name}.json").read_text(encoding="utf-8"))
+            networks = shared.load(options.navzones / f"{name}.json")
             data = MapData.load(map_file)
             print(f"{name}: round {round_index}", flush=True)
             walked, later = connect.record_round(server, name, networks, data,
@@ -765,6 +1200,99 @@ def command_roads(options) -> int:
         print(f"  vehicle paths {indices} written into {map_file}; census and cut next")
     print(f"{name}: {len(found)} routes")
     return 0 if found else 1
+
+
+def command_autoroads(options) -> int:
+    """Vehicle paths for layouts whose vehicles have no road (autoroads.py): planned over the roads of the other layouts of
+    the level, driven by bots; --write adds them."""
+    names = [Path(name).name.split(".")[0] for name in options.maps]
+    if not names:
+        names = sorted(file.stem for file in options.mapfiles.glob("*.map") if file.stem.endswith(autoroads.MODES))
+    if options.links and not options.maps:
+        # Capture the flag and the modes without vehicles have nothing to link.
+        names = [name for name in names if "CaptureTheFlag" not in name]
+    server = None if options.plan or options.links else Server(options.server)
+    if options.shortcuts:
+        return _shortcuts(options, names, server)
+    failed = 0
+    for name in names:
+        layout = autoroads.Layout(name, options.mapfiles, options.census, options.navzones)
+        legs, notes = ([], []) if options.links else autoroads.plan(layout)
+        # Links where the roads cross (Rush: of two stages), nothing to drive for them.
+        rush = "Rush" in layout.mode
+        links = (autoroads.link_stages(layout.data)[0] if rush else
+                 autoroads.link_crossings(layout.data) if options.links else [])
+        needless = [] if options.links or layout.mode.startswith("TankSuperiority") else autoroads.long_links(layout.data)[0]
+        if needless:
+            for link in needless:
+                autoroads.remove_link(layout.data, *link)
+            print(f"{name}: {len(needless)} long links the roads lead around"
+                  + (", left out" if options.write and not options.plan else ""), flush=True)
+            if options.write and not options.plan:
+                layout.data.save(options.mapfiles / f"{name}.map")
+        landings = boats.add_exits(layout.data)
+        if landings:
+            print(f"{name}: {landings} landings of boats without an exit"
+                  + (", added" if options.write and not options.plan else ""), flush=True)
+            if options.write and not options.plan:
+                layout.data.save(options.mapfiles / f"{name}.map")
+        if links:
+            print(f"{name}: {len(links)} links between {'the roads of following stages' if rush else 'crossing roads'}"
+                  + (" written" if options.write and not options.plan else " missing"), flush=True)
+            if options.write and not options.plan:
+                layout.data.save(options.mapfiles / f"{name}.map")
+        if options.links or (not legs and not (notes and options.maps)):
+            continue
+        print(f"{name}: {len(legs)} roads missing" + ("" if options.plan else f", driven in {layout.drive_mode()} with "
+                                                     f"{' and '.join(layout.test_vehicles())}"), flush=True)
+        for leg in legs:
+            print(f"  {leg['what']}: {leg['metres']} m, {[round(c) for c in leg['from']]} -> {[round(c) for c in leg['to']]}")
+        for note in notes:
+            print(f"  not possible: {note}")
+        if server is None or not legs:
+            continue
+        switch_level(server, layout.level, layout.drive_mode())
+        settings = quiet_bots(server)
+        try:
+            _ensure_bot(server)
+            driven = autoroads.drive(server, layout, lambda n, p: _pick_vehicle(server, n, p),
+                                     log=lambda message: print(f"  {message}", flush=True),
+                                     save=(lambda: layout.data.save(options.mapfiles / f"{name}.map")) if options.write else None)
+        finally:
+            restore_bots(server, settings)
+        driven = [leg for leg in driven if not leg.get("needless")]
+        paths = [leg["path"] for leg in driven if leg["path"] is not None]
+        failed += len(driven) - len(paths)
+        print(f"{name}: {len(paths)}/{len(driven)} roads driven"
+              + "".join(f"\n  failed: {leg['what']}" for leg in driven if leg["path"] is None), flush=True)
+        if paths and options.write:
+            print(f"  vehicle paths {paths} written; next: census navpaths {name} --write --db ../../mod.db", flush=True)
+    return 1 if failed else 0
+
+
+def _shortcuts(options, names: list[str], server: Server | None) -> int:
+    """Short connections between the roads that save a long way round (shortcuts.py)."""
+    from . import shortcuts  # Needs numpy, nothing else here does.
+
+    for name in names:
+        layout = autoroads.Layout(name, options.mapfiles, options.census, options.navzones)
+        found = shortcuts.find(layout)
+        print(f"{name}: {len(found)} short connections worth a road", flush=True)
+        if server is None or not found:
+            for shortcut in found:
+                print(f"  {shortcuts.describe(shortcut)}")
+            continue
+        switch_level(server, layout.level, layout.drive_mode())
+        settings = quiet_bots(server)
+        try:
+            _ensure_bot(server)
+            paths = shortcuts.drive(server, layout, found, lambda n, p: _pick_vehicle(server, n, p),
+                                    log=lambda message: print(f"  {message}", flush=True),
+                                    save=(lambda: layout.data.save(options.mapfiles / f"{name}.map")) if options.write else None)
+        finally:
+            restore_bots(server, settings)
+        print(f"{name}: {len(paths)} of them driven" + (", written" if paths and options.write else ""), flush=True)
+    return 0
 
 
 def _position(text: str) -> list[float]:
@@ -848,7 +1376,7 @@ def command_trace(options) -> int:
     profile = record.PROFILES[options.profile] if options.profile else record.VEHICLE if options.vehicle else record.FOOT
     if goal is None:
         # Off an island of the mesh: to any point of the other parts.
-        goals = record.mesh_outside(json.loads((options.navzones / f"{name}.json").read_text(encoding="utf-8")), start)
+        goals = record.mesh_outside(shared.load(options.navzones / f"{name}.json"), start)
         if not goals:
             print(f"{name}: no other part of the mesh", file=sys.stderr)
             return 1
@@ -922,7 +1450,13 @@ def main() -> int:
     run.add_argument("--apply", action="store_true", help="send the zone networks to the mod and save them")
     run.add_argument("--restart-command", metavar="CMD",
                      help="shell-command that starts the game-server again after a crash (the level is tried again)")
-    run.add_argument("--parts", help="entities,nodes,areas (default: all)")
+    run.add_argument("--parts", help="entities,nodes,rooms,areas (default: all)")
+    run.add_argument("--arena", action="store_true",
+                     help="capture the flag: mesh of the whole combat area, as in a deathmatch; rush, conquest: a wide mesh "
+                          "along the paths")
+    run.add_argument("--arena-radius", type=float, help="metres to each side of the paths (default 30)")
+    run.add_argument("--arena-fill", type=float,
+                     help="Rush and Conquest: also the ground between the paths, gaps up to twice this many metres wide")
     run.add_argument("--budget-ms", type=float, default=20.0,
                      help="ms of raycasts per update of the server (100k raycasts/s at most, from about 20 ms)")
     run.add_argument("--area-step", type=float, help="cell-size of the grids around the objectives (default 0.5)")
@@ -975,6 +1509,69 @@ def main() -> int:
     paths.add_argument("-v", "--verbose", action="store_true", help="list the dropped paths")
     paths.set_defaults(handler=command_navpaths)
 
+    levels = commands.add_parser("level", help="the ground of all modes of a level in one measurement, for census shared")
+    levels.add_argument("levels", nargs="+", help="<Level>, e.g. MP_018 (needs the censuses of its modes)")
+    levels.add_argument("--servers", default="http://127.0.0.1:8765", help="debug-servers, comma separated: each measures a "
+                        "strip")
+    levels.add_argument("--mode", help="the mode it is measured in (default: the one with the largest areas)")
+    levels.add_argument("--mapfiles", type=Path, default=MAPFILES)
+    levels.add_argument("--census", type=Path, default=CENSUS)
+    levels.add_argument("--budget-ms", type=float, default=20.0)
+    levels.add_argument("--timeout", type=float, default=3600.0, help="seconds per strip")
+    levels.set_defaults(handler=command_level)
+
+    together = commands.add_parser("shared", help="one mesh for all modes of a level, from the censuses of all of them")
+    together.add_argument("levels", nargs="+", help="<Level>, e.g. MP_018")
+    together.add_argument("--mapfiles", type=Path, default=MAPFILES)
+    together.add_argument("--navzones", type=Path, default=NAVZONES)
+    together.add_argument("--census", type=Path, default=CENSUS)
+    together.add_argument("--proven", type=Path, default=NAVZONES, help="meshes from before (checked and played): where "
+                          "the new one loses their ground, it takes their points")
+    together.add_argument("--fresh", action="store_true", help="look for lost ground again (after a new census), else the "
+                          "points of the last build stay")
+    together.add_argument("--write", action="store_true", help="write the shared mesh, the sections and the waypoint-files")
+    together.add_argument("--db", type=Path, metavar="MOD_DB", help="with --write: also into this mod.db")
+    together.add_argument("-v", "--verbose", action="store_true", help="list the dropped paths")
+    together.set_defaults(handler=command_shared)
+
+    wide = commands.add_parser("vehicles", help="the vehicle-mesh of a layout from a scan of its whole area in "
+                               "census/vehicles/, the mesh of the soldiers stays (vehicles.py)")
+    wide.add_argument("maps", nargs="+", help="<Level>_<Mode>")
+    wide.add_argument("--mapfiles", type=Path, default=MAPFILES)
+    wide.add_argument("--navzones", type=Path, default=NAVZONES)
+    wide.add_argument("--census", type=Path, default=CENSUS)
+    wide.add_argument("--learn", nargs="+", type=Path, metavar="RECORDING", help="leave out the places drivers got stuck at in "
+                      "these rounds, the mesh stays as it is else")
+    wide.add_argument("--skip", nargs="+", metavar="VEHICLE", help="with --learn: vehicles that don't count")
+    wide.add_argument("--jobs", type=int, default=3, help="with --learn: processes")
+    wide.add_argument("--write", action="store_true", help="write the shared mesh and the sections")
+    wide.add_argument("--db", type=Path, metavar="MOD_DB", help="with --write: also into this mod.db")
+    wide.set_defaults(handler=command_vehicles)
+
+    grounds = commands.add_parser("ground", help="the free ground beside the ways into the meshes as they are: beside their "
+                                  "connections, and beside the waypoints (census run --parts rooms)")
+    grounds.add_argument("maps", nargs="+", help="<Level>_<Mode>")
+    grounds.add_argument("--navzones", type=Path, default=NAVZONES)
+    grounds.add_argument("--census", type=Path, default=CENSUS)
+    grounds.add_argument("--write", action="store_true")
+    grounds.set_defaults(handler=command_ground)
+
+    learns = commands.add_parser("learn", help="the connections of the mesh bots get stuck on round after round, from "
+                                 "recordings (learn.py): left out of the next build")
+    learns.add_argument("recordings", nargs="+", type=Path, help="recordings of rounds on the mesh as it is now")
+    learns.add_argument("--map", help="<Level>_<Mode> of the recordings (default: from the recording)")
+    learns.add_argument("--level", help="from the rounds of all modes of this level, on whatever mesh they were played")
+    learns.add_argument("--build", type=Path, action="append", default=[],
+                        help="with --level: the meshes of another build of the same points that rounds were played on")
+    learns.add_argument("--jobs", type=int, default=3, help="with --level: processes")
+    learns.add_argument("--navzones", type=Path, default=NAVZONES)
+    learns.add_argument("--census", type=Path, default=CENSUS)
+    learns.add_argument("--free", action="store_true", help="the other way round: connections the check found blocked and "
+                        "bots walk along anyway are free (recordings of any mesh of the level)")
+    learns.add_argument("--write", action="store_true")
+    learns.add_argument("-v", "--verbose", action="store_true", help="with --free: list them")
+    learns.set_defaults(handler=command_learn)
+
     roadss = commands.add_parser("roads", help="vehicle paths from the roads of other layouts of the level, driven by "
                                  "bots (roads.py)")
     roadss.add_argument("map", help="<Level>_<Mode>, e.g. XP3_Alborz_TankSuperiority0")
@@ -993,6 +1590,20 @@ def main() -> int:
     roadss.add_argument("--server", default="http://127.0.0.1:8765", help="address of the debug-server")
     roadss.add_argument("--mapfiles", type=Path, default=MAPFILES)
     roadss.set_defaults(handler=command_roads)
+
+    autos = commands.add_parser("autoroads", help="the vehicle paths a layout misses, planned over the roads of the other "
+                                "layouts of the level and driven by bots (autoroads.py)")
+    autos.add_argument("maps", nargs="*", help="<Level>_<Mode> (default: all layouts with vehicles)")
+    autos.add_argument("--plan", action="store_true", help="only list what is missing (no game needed)")
+    autos.add_argument("--links", action="store_true", help="only the links where roads cross (rush: of following stages) and the exits of the boats "
+                       "(no game needed)")
+    autos.add_argument("--shortcuts", action="store_true", help="short connections between the roads that save a long way round (needs numpy)")
+    autos.add_argument("--write", action="store_true", help="add the driven roads to the waypoint-files")
+    autos.add_argument("--server", default="http://127.0.0.1:8765", help="address of the debug-server")
+    autos.add_argument("--mapfiles", type=Path, default=MAPFILES)
+    autos.add_argument("--navzones", type=Path, default=NAVZONES)
+    autos.add_argument("--census", type=Path, default=CENSUS)
+    autos.set_defaults(handler=command_autoroads)
 
     connects = commands.add_parser("connect", help="record the paths of a level with bots: ways between the islands "
                                    "of the mesh (connect.py)")

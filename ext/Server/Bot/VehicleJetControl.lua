@@ -20,6 +20,17 @@ end
 -- Ground under the way of a jet (VehicleChopperControl:GroundAhead), metres ahead, at most JET_PROBE_TIME seconds.
 local JET_LOOKAHEAD = { 150.0, 300.0, 450.0 }
 local JET_PROBE_TIME = 5.0
+-- What a jet attacks on the ground (GetGroundTarget), with rocket pods: the gun of the fighters doesn't scratch armor.
+local GROUND_TARGETS = {
+	[VehicleTypes.Tank] = true,
+	[VehicleTypes.IFV] = true,
+	[VehicleTypes.AntiAir] = true,
+	[VehicleTypes.AMTRAC] = true,
+	[VehicleTypes.LightAA] = true,
+	[VehicleTypes.LightVehicle] = true,
+	[VehicleTypes.NoArmorVehicle] = true,
+	[VehicleTypes.MobileArtillery] = true,
+}
 
 ---Where a jet flies when it doesn't attack: above the active objective, offset by team.
 ---@param p_Bot Bot
@@ -40,6 +51,56 @@ function VehicleJetControl:_GetPatrolPosition(p_Bot, p_Position)
 		s_TargetPosition.z = s_TargetPosition.z - 100
 	end
 	return s_TargetPosition, s_ObjectiveHeight
+end
+
+---A ground vehicle of the enemy for a strafing run: ahead of the jet, far enough away to aim and to pull out, nothing in
+---between (hills, houses).
+---@param p_Bot Bot
+---@return Player|nil
+---@return VehicleTypes|nil
+function VehicleJetControl:GetGroundTarget(p_Bot)
+	local s_Transform = p_Bot.m_Player.controlledControllable.transform
+	local s_Trans, s_Forward = s_Transform.trans, s_Transform.forward
+	local s_X, s_Y, s_Z = s_Trans.x, s_Trans.y, s_Trans.z
+	local s_ForwardX, s_ForwardY, s_ForwardZ = s_Forward.x, s_Forward.y, s_Forward.z
+	local s_TeamId = p_Bot.m_Player.teamId
+	local s_Best, s_BestType, s_BestPosition, s_BestScore = nil, nil, nil, nil
+	local s_Players = PlayerManager:GetPlayers()
+	for l_Index = 1, #s_Players do
+		local l_Player = s_Players[l_Index]
+		local s_Data = l_Player.teamId ~= s_TeamId and g_PlayerData:GetData(l_Player.id) or nil
+		local s_Type = s_Data and s_Data.Vehicle or VehicleTypes.NoVehicle
+		if GROUND_TARGETS[s_Type] and l_Player.controlledEntryId == 0 and l_Player.soldier ~= nil
+			and l_Player.controlledControllable ~= nil then
+			local s_Position = l_Player.controlledControllable.transform.trans
+			local s_DiffX, s_DiffY, s_DiffZ = s_Position.x - s_X, s_Position.y - s_Y, s_Position.z - s_Z
+			local s_Distance = math.sqrt(s_DiffX * s_DiffX + s_DiffY * s_DiffY + s_DiffZ * s_DiffZ)
+			if s_Distance > Registry.VEHICLES.JET_GROUND_ATTACK_MIN_DISTANCE
+				and s_Distance < Registry.VEHICLES.JET_GROUND_ATTACK_MAX_DISTANCE
+				and s_DiffY < -Registry.VEHICLES.ABORT_ATTACK_HEIGHT_JET then
+				local s_Cos = (s_ForwardX * s_DiffX + s_ForwardY * s_DiffY + s_ForwardZ * s_DiffZ) / s_Distance
+				local s_Angle = math.acos(math.max(-1.0, math.min(1.0, s_Cos)))
+				local s_Score = s_Distance + Registry.VEHICLES.JET_TARGET_ANGLE_PENALTY * s_Angle
+				if s_Angle < Registry.VEHICLES.JET_GROUND_ATTACK_ANGLE and (s_BestScore == nil or s_Score < s_BestScore) then
+					s_Best, s_BestType, s_BestPosition, s_BestScore = l_Player, s_Type, s_Position, s_Score
+				end
+			end
+		end
+	end
+	if s_BestPosition == nil then
+		return nil, nil
+	end
+	-- Up to a few metres before it: the ray also hits vehicles.
+	local s_Flags = RayCastFlags.DontCheckCharacter | RayCastFlags.DontCheckRagdoll | RayCastFlags.DontCheckWater
+	---@cast s_Flags RayCastFlags
+	---@type MaterialFlags|integer
+	local s_NoMaterialFlags = 0
+	local s_Way = Vec3(s_X - s_BestPosition.x, s_Y - s_BestPosition.y, s_Z - s_BestPosition.z):Normalize()
+	if #RaycastManager:CollisionRaycast(s_Trans + s_Forward * 15.0, s_BestPosition + s_Way * 8.0, 1, s_NoMaterialFlags,
+			s_Flags) > 0 then
+		return nil, nil
+	end
+	return s_Best, s_BestType
 end
 
 ---Another aircraft that would pass closer than JET_AVOID_DISTANCE within JET_AVOID_TIME: the point to break to (to
@@ -220,6 +281,9 @@ function VehicleJetControl:UpdateYawJet(p_Bot, p_Attacking, p_DeltaTime)
 	local s_Velocity = PhysicsEntity(s_Vehicle).velocity
 	local s_Speed = s_Velocity.magnitude
 
+	-- A strafing run: down to the ground target, then out.
+	local s_AtGround = p_Attacking and not m_Vehicles:IsAirVehicleType(p_Bot._ShootPlayerVehicleType)
+
 	local s_DeltaYaw, s_DeltaPitch = 0, 0
 	local s_FlyTo = nil -- Not attacking: where it flies to.
 	if p_Attacking then
@@ -244,7 +308,8 @@ function VehicleJetControl:UpdateYawJet(p_Bot, p_Attacking, p_DeltaTime)
 		-- still held an old point (often the climb-point right above the jet), so jets climbed higher with every attack.
 		-- And not steeper than 45° up: chasing a target upwards the jets pulled up to vertical and stalled (see below).
 		local s_Height = s_Trans.y
-		if s_Height > s_PatrolHeight + 120 or s_Height < s_PatrolHeight - 75 or s_Transform.forward.y > 0.7 then
+		if s_Height > s_PatrolHeight + 120 or (not s_AtGround and s_Height < s_PatrolHeight - 75)
+			or s_Transform.forward.y > 0.7 then
 			p_Bot._JetTakeoffActive = false
 			p_Bot:AbortAttack()
 		end
@@ -281,8 +346,9 @@ function VehicleJetControl:UpdateYawJet(p_Bot, p_Attacking, p_DeltaTime)
 			s_GroundHeight = s_Ahead
 		end
 	end
-	if not p_Bot._JetTakeoffActive and s_Trans.y + math.min(s_Velocity.y, 0.0) * Registry.VEHICLES.JET_PULL_OUT_TIME
-		< s_GroundHeight + Registry.VEHICLES.JET_MIN_ALTITUDE then
+	if not p_Bot._JetTakeoffActive and s_Trans.y + math.min(s_Velocity.y, 0.0)
+		* (s_AtGround and Registry.VEHICLES.JET_GROUND_ATTACK_PULL_OUT_TIME or Registry.VEHICLES.JET_PULL_OUT_TIME)
+		< s_GroundHeight + (s_AtGround and Registry.VEHICLES.JET_GROUND_ATTACK_MIN_ALTITUDE or Registry.VEHICLES.JET_MIN_ALTITUDE) then
 		if p_Attacking then
 			p_Bot:AbortAttack()
 		end
@@ -348,6 +414,10 @@ function VehicleJetControl:UpdateYawJet(p_Bot, p_Attacking, p_DeltaTime)
 		local s_Distance = math.max(p_Bot._DistanceToPlayer, 1.0)
 		local s_FireAngle = math.max(Registry.VEHICLES.JET_FIRE_MIN_ANGLE,
 			math.min(Registry.VEHICLES.JET_FIRE_MAX_ANGLE, math.atan(Registry.VEHICLES.JET_FIRE_HIT_RADIUS, s_Distance)))
+		if s_AtGround then
+			s_FireAngle = s_Distance < Registry.VEHICLES.JET_GROUND_FIRE_DISTANCE
+				and math.atan(Registry.VEHICLES.JET_GROUND_FIRE_HIT_RADIUS, s_Distance) or 0.0
+		end
 		p_Bot._VehicleReadyToShoot = (s_DeltaYaw * s_DeltaYaw + s_DeltaPitch * s_DeltaPitch) < s_FireAngle * s_FireAngle
 		if p_Bot._VehicleReadyToShoot then
 			m_VehicleAttacking:Fire(p_Bot)

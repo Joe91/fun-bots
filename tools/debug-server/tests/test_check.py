@@ -178,5 +178,45 @@ class VehicleSpawnsTest(unittest.TestCase):
         self.assertEqual(check.vehicle_spawns_of({}), [])
 
 
+class OverridesTest(unittest.TestCase):
+    def test_overrides_add_and_remove(self):
+        # Set by hand: a junction the rays found blocked is free, a connection they found free is blocked.
+        overrides = {"L": {"remove": {"blockedJunctions": [[0, 0, 0, 5, 0, 0]]},
+                           "add": {"blockedEdges": [[1, 0, 1, 2, 0, 2]]}}}
+        checks = {"version": 1, "blockedEdges": [], "blockedJunctions": [[0.1, 0, 0, 5, 0, 0], [3, 0, 3, 4, 0, 4]]}
+        result = check.apply_overrides("L", checks, overrides)
+        self.assertEqual(result["blockedJunctions"], [[3, 0, 3, 4, 0, 4]])
+        self.assertEqual(result["blockedEdges"], [[1, 0, 1, 2, 0, 2]])
+        # Applied twice: nothing more; another level and no checks yet.
+        self.assertEqual(check.apply_overrides("L", result, overrides), result)
+        self.assertIs(check.apply_overrides("M", checks, overrides), checks)
+        self.assertEqual(check.apply_overrides("L", None, overrides)["blockedEdges"], [[1, 0, 1, 2, 0, 2]])
+
+    def test_tracked_overrides_file(self):
+        maps = __import__("json").loads(check.OVERRIDES.read_text(encoding="utf-8"))["maps"]
+        for name, entry in maps.items():
+            for part in ("add", "remove"):
+                for key, entries in (entry.get(part) or {}).items():
+                    self.assertIn(key, (*check.FINDINGS, "obstacles", "frames"), name)
+                    self.assertTrue(all(len(found) in (3, 6) for found in entries), name)
+
+
+
+class TrapTest(unittest.TestCase):
+    def _ways(self, points: list, way: int, attach: list) -> list:
+        """Four points in a row, the way between the last two only one way."""
+        edges = [[0, 1, 5.0, []], [1, 2, 5.0, []], [2, 3, 5.0, [], 0, [], way]]
+        return [edge[6:] for edge in check.open_traps(points, edges, attach, {2})]
+
+    def test_nobody_walks_into_a_trap(self):
+        flat = [[5.0 * x, 0.0, 0.0] for x in range(4)]
+        pit = flat[:3] + [[15.0, -3.0, 0.0]]
+        self.assertEqual(self._ways(flat, 1, []), [[], [], [0]])        # In, never out: both ways.
+        self.assertEqual(self._ways(pit, 1, []), [[], []])              # Nobody climbs 3 m: left out.
+        self.assertEqual(self._ways(flat, -1, []), [[], [], [-1]])      # Only out, down a ledge.
+        path = [[7, 1, 3, 0.0], [7, 9, 0, 0.0]]                         # A path leads back.
+        self.assertEqual(self._ways(pit, 1, path), [[], [], [1]])
+
+
 if __name__ == "__main__":
     unittest.main()

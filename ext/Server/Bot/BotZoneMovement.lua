@@ -11,6 +11,8 @@ local m_NavRoutes = require('NavRoutes')
 local m_NodeCollection = require('NodeCollection')
 ---@type PathSwitcher
 local m_PathSwitcher = require('PathSwitcher')
+---@type Vehicles
+local m_Vehicles = require('Vehicles')
 ---@type DebugBridge
 local m_DebugBridge = require('Debug/DebugBridge')
 ---@type Logger
@@ -25,11 +27,28 @@ local ZONE_STEEP = 0.8           -- A target this much higher or lower (stairs, 
 local ZONE_STEEP_RANGE = 6.0     -- walks as well, running it falls off the side of narrow stairs and tries again.
 local ZONE_TURN_DISTANCE = 3.0   -- Closer than this to the target and turned away more than ZONE_TURN_ANGLE, the bot
 local ZONE_TURN_ANGLE = 1.0      -- slows down until it faces the target: else it runs circles around it.
+local ZONE_STAIR_SLOPE = 0.3     -- Stairs as well: this rise per metre between two targets, at least ZONE_STAIR_RISE (a way up a
+local ZONE_STAIR_RISE = 0.25     -- staircase with a corner every 0.7 m).
+local ZONE_STAIR_ROOM = 1.0      -- Less room than this beside the way up: the bot walks, running it falls off (XP1_003 MCOM 1).
+local ZONE_STAIR_FALL = 0.8      -- Metres below its way there: it fell off, back to the foot (ZONE_STAIR_BACK away at most).
+local ZONE_STAIR_BACK = 8.0
+local ZONE_STAIR_TRIES = 2        -- Back to the foot of the same stairs this often (within ZONE_STAIR_FORGET seconds), then it is
+local ZONE_STAIR_FORGET = 30.0    -- stuck there: a step it can't get up looks like a fall as well, it tried for minutes.
+local ZONE_STAIR_FOOT = 0.2      -- Above the bot at most: the foot, not the first step.
 local ZONE_REACH_HEIGHT = 1.5    -- Same as Registry.BOT.TARGET_HEIGHT_DISTANCE_WAYPOINT.
+local ZONE_REACH_SUNKEN = 2.2    -- A point of the network up to this far above the bot: the ground there sank since it was
+                                 -- measured (the hole MCOM 1 blows into the floor of MP_Subway, a crater).
+local ZONE_REACH_STEEP = 0.5     -- On stairs and at both ends of them, corners and narrow points only count this close and at
+local ZONE_REACH_STEEP_UP = 0.7  -- this height: a bot beside the foot of narrow stairs counted the corners above it as reached
+local ZONE_REACH_STEEP_TIME = 0.8 -- and ran into their side (XP5_004 MCOM 4). After this long without progress a bit
+local ZONE_REACH_STEEP_LATE = 0.7 -- farther (others stand on the landing): from 1 m it cut the corner into the wall again.
 local ZONE_MIN_PROGRESS = 0.3    -- Metres closer to the target that count as progress.
 local ZONE_JUMP_TIME = 1.5       -- Seconds without progress before a jump.
 local ZONE_SIDESTEP_TIME = 1.0   -- Seconds without progress, more than ZONE_SIDESTEP_OFFSET metres beside the way to
 local ZONE_SIDESTEP_OFFSET = 0.3 -- the target: the bot steps back onto it sideways.
+local ZONE_BACK_MARGIN = 0.4     -- Back onto the way (_ZoneBackOnWay): this many metres beside its free ground,
+local ZONE_BACK_AHEAD = 0.7      -- to a spot on its line this far ahead,
+local ZONE_BACK_TIME = 2.0       -- not any more after this many seconds without progress.
 local ZONE_JUMP_RANGE = 1.5      -- Horizontal metres before a corner where the way was recorded with a jump: jump.
 local ZONE_STUCK_TIME = 4.0      -- Seconds without progress before the bot gives up this way.
 local ZONE_MAX_FAILS = 3         -- Ways given up before the bot leaves the zone.
@@ -47,14 +66,22 @@ local ZONE_GIVE_UP_PATH = 50.0   -- Leaving after ZONE_MAX_FAILS onto the closes
 local ZONE_WAIT_ATTACK = { 1.0, 3.0 } -- Seconds at each point while capturing.
 local ZONE_WAIT_DEFEND = { 5.0, 12.0 } -- Seconds at each point while defending.
 local ZONE_DEFEND_COST_PER_COVER = 10.0 -- Rush defenders: metres over the mesh to the spot to disarm the MCOM that weigh
-local ZONE_DEFEND_TAKEN = 2.0    -- as much as one side of cover; a point a teammate goes to costs this much cover.
+local ZONE_MATE_COST = 3.0       -- as much as one side of cover; each teammate with a goal within ZONE_MATE_RANGE metres
+local ZONE_MATE_RANGE = 3.0      -- (horizontal, ZONE_MATE_HEIGHT up or down) of a point costs this much cover, twice in
+local ZONE_MATE_HEIGHT = 2.0     -- narrow places (ZONE_NARROW): who waits there is in the way of the others.
 local ZONE_SUBOBJECTIVE_CYCLE = 1.0 -- Seconds between two checks whether the bot shall arm / disarm the MCOM.
 local ZONE_WAIT_VEHICLE = { 3.0, 8.0 } -- Seconds a vehicle stands at each point.
+local ZONE_WAIT_VEHICLE_HOLD = { 12.0, 30.0 } -- The same at a flag of its own team: tanks turned round there 6 to 8 times a minute.
 local ZONE_GOAL_TRIES = 4        -- Random goals tried in a zone...
 local ZONE_DETOUR_FACTOR = 2.0   -- ...one whose way is at most this many times the straight distance...
 local ZONE_DETOUR_MIN = 40.0     -- ...or this many metres. None of them: the bot waits where it is...
 local ZONE_NO_GOAL_MAX = 3       -- ...this many times in a row, then it takes the closest of them anyway (XP4_Quake:
                                  -- attackers on a floor above the MCOM, all goals a long way round, waited there).
+local ZONE_FLAG_REACH = 25.0     -- Capture the flag: from the points next to a flag the soldier walks straight onto it,
+local ZONE_FLAG_FLOOR = 6.0      -- this far and this much higher or lower at most (else the route to it anew).
+local ZONE_FLAG_TOUCH = 0.5      -- On the flag (the game picks it up from about 2 m).
+local ZONE_FLAG_SPRINT = 5.0     -- Farther than this the soldier runs.
+local ZONE_FLAG_STALL = 6.0      -- Seconds without getting closer to the flag: the bot gives it up for now.
 local ZONE_ARM_DISTANCE = 1.3    -- Horizontal metres to the MCOM the soldier walks up to before it interacts.
 local ZONE_ARM_APPROACH = 4.0    -- Seconds at most for that, then it interacts from where it is...
 local ZONE_ARM_APPROACH_MAX = 15.0 -- ...unless it still gets closer (not ZONE_ARM_STALL seconds without), up to this.
@@ -100,6 +127,9 @@ local ZONE_REJOIN_STEP = 3.0     -- this many metres.
 local ZONE_REJOIN_SPEED = 3.0    -- Metres per second the bot is given for the way to the point it rejoins at.
 local ZONE_REJOIN_MIN_PART = 10  -- ...with this many points at least (NavZones MIN_PART).
 local ZONE_RECENT_EXIT_TIME = 60.0 -- Seconds a bot doesn't leave the mesh again at a junction it left it at.
+local ZONE_SEARCH_WAIT = 3.0 -- Seconds a bot waits at most for its way (_ZoneSearched), then it searches itself.
+local ZONE_SEARCH_JOIN = 4 -- The bot gets onto the way that was found at one of its first points.
+local ZONE_SEARCH_OLD = 5.0 -- Seconds a way that was found counts (a fight in between): then anew.
 local ZONE_AVOID_ENTRY_TIME = 30.0 -- Seconds a bot that came onto the mesh from a path takes no exit back to that path.
 local ZONE_REENTER_TIME = 5.0    -- Seconds a bot that left the mesh at a junction doesn't go onto it there again.
 local ZONE_REENTER_PART_TIME = 20.0 -- Seconds it doesn't go back onto that piece of the mesh mid-path (_BackOntoLeftPart).
@@ -137,6 +167,9 @@ local ZONE_ENTER_HEIGHT = 3.0    -- the bot goes onto the mesh from.
 ---@field Vehicle boolean on the vehicle-network, as driver of a land vehicle
 ---@field Reverse number seconds the vehicle still reverses
 ---@field Reverses integer reverses on the way to the current target
+---@field Straight boolean|nil the vehicle drives straight to a later point (VehicleMovement:_StraightenDrive)
+---@field NextStraight number|nil when it looks for the next straight way
+---@field Stroll NavStroll|nil a deathmatch: the recorded path it walks along (NavZones:Stroll)
 ---@field Avoid integer|nil a dead end the bot got stuck at: not the start of the next route
 ---@field Action table|nil at the goal: get into the vehicle, arm or disarm the MCOM (GameDirector:GetActionTarget)
 ---@field ActionTime number seconds of the action so far
@@ -147,9 +180,12 @@ local ZONE_ENTER_HEIGHT = 3.0    -- the bot goes onto the mesh from.
 ---@field ArmTime number seconds of interacting with the MCOM
 ---@field Entered number time the bot came onto the mesh (or onto another part of it, _ZoneRejoin)
 ---@field FallTime number time of the last fall off a way
+---@field StairFall { Point: integer|nil, Count: integer, Time: number }|nil falls off the stairs to this point
 ---@field Trail integer[]|nil the last points it reached (Bot:_ZoneTrail)
 ---@field EntryJunction NavZoneJunction|nil the junction it came onto the mesh at (from a path)
 ---@field RejoinUntil number|nil time it may take to the point of _ZoneRejoin: not snapped back before
+---@field Lead table|nil its Targets, while they only lead from the junction onto the mesh (_EnterZone)
+---@field Search NavSearch|nil its way to the objective, searched in the background (_ZoneSearched)
 ---@field NoGoals integer|nil times in a row no goal of the zone was close enough over the mesh (_ZoneNewGoal)
 ---@field Transit integer|nil a vehicle across the network at the end of this path (_VehicleZoneTransit)
 
@@ -240,6 +276,34 @@ local ZONE_SPAWN_FAR_RANGE = 80.0
 -- Onto the mesh (TeleportToMesh): a point this close (horizontal metres) on any floor before one farther on its floor.
 local TELEPORT_NEAR = 8.0
 
+-- Out of a vehicle a soldier appears about 2 m above the ground, on or beside the hull, and drops within a second.
+local EXIT_ABOVE_MIN = 0.7
+local EXIT_ABOVE_MAX = 4.5
+local EXIT_RANGE = 6.0
+local EXIT_LAND_TIME = 1.5
+local EXIT_HOLD_TIME = 30.0
+
+---The ground at a bot that just got out of a vehicle: where the vehicle stood, as long as the bot is still on it or in
+---the air. The closest point of the mesh at the height of the bot was up on the slope beside the vehicle, the bot
+---dropped down and ran against the slope.
+---@param p_Position Vec3 of the soldier
+---@return Vec3
+---@return boolean false while it may still drop
+function Bot:_OnGround(p_Position)
+	local s_Exit = self._ExitedAt
+	if s_Exit == nil or not Registry.BOT.ZONE_BACK_ON_WAY then
+		return p_Position, true
+	end
+	local s_Since = SharedUtils:GetTime() - s_Exit.Time
+	local s_Above = p_Position.y - s_Exit.Position.y
+	local s_DeltaX, s_DeltaZ = p_Position.x - s_Exit.Position.x, p_Position.z - s_Exit.Position.z
+	if s_Since > EXIT_HOLD_TIME or s_Above < EXIT_ABOVE_MIN or s_Above > EXIT_ABOVE_MAX
+		or s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ > EXIT_RANGE * EXIT_RANGE then
+		return p_Position, true
+	end
+	return Vec3(p_Position.x, s_Exit.Position.y, p_Position.z), s_Since > EXIT_LAND_TIME
+end
+
 ---After a spawn at a spawn-point of the game (BotSpawner:_UseGameSpawn): on the mesh there (a base, a capture
 ---point) the bot starts on it, and goes where its objective is.
 ---Only a point the bot can walk to straight (NavZones:ZoneAtVisible). Just spawned and none in sight (the spawn is in
@@ -313,18 +377,145 @@ function Bot:_BackOntoLeftPart(p_Waypoint)
 	return p_Waypoint.PointIndex > 1 and p_Waypoint.PointIndex < s_Count
 end
 
+-- Free driving (_StartFreeDrive): looked for a way over the mesh at every this many waypoints of a road, from a point of
+-- it this close. After a vehicle got stuck on the mesh its driver keeps to the roads for FREE_DRIVE_PAUSE seconds.
+local FREE_DRIVE_STEP = 5
+local FREE_DRIVE_RANGE = 12.0
+local FREE_DRIVE_PAUSE = 60.0
+
+---Whether this driver leaves the roads on its way to the objective: decided once per objective, so the vehicles neither
+---all follow the roads nor all the same way over the mesh.
+---@return boolean
+function Bot:_DrivesFree()
+	if not m_Vehicles:IsLandVehicle(self.m_ActiveVehicle) then
+		return false
+	elseif g_GameDirector:DrivesMeshOnly() then
+		return true
+	elseif SharedUtils:GetTime() < (self._FreeDrivePause or 0.0) then
+		return false
+	end
+	if self._FreeDriveObjective ~= self._Objective then
+		self._FreeDriveObjective = self._Objective
+		self._FreeDriveRoll = MathUtils:GetRandomInt(1, 100)
+	end
+	return self._FreeDriveRoll <= Registry.VEHICLES.FREE_DRIVE
+end
+
+---The zone of the objective on the vehicle-mesh, if the mesh leads there from the point.
+---@param p_Point integer of the vehicle-mesh
+---@return NavZone|nil
+function Bot:_FreeDriveZone(p_Point)
+	-- A flag: over the mesh from its base, wherever it is.
+	local s_Flag = g_GameDirector:GetFlag(self._Objective)
+	local s_Zone = self._Objective ~= '' and m_NavZones:GetZone(s_Flag ~= nil and s_Flag.Base or self._Objective) or nil
+	local s_Vehicle = s_Zone ~= nil and s_Zone.Vehicle or nil
+	if s_Vehicle ~= nil and #s_Vehicle.Inside > 0 and s_Vehicle.Part[s_Vehicle.Inside[1]] == s_Vehicle.Part[p_Point] then
+		return s_Vehicle
+	end
+	return nil
+end
+
+---Off the road onto the vehicle-mesh, if it leads to the objective.
+---@param p_Position Vec3
+---@param p_OffRoad boolean|nil it doesn't get back onto the road: on over the mesh on this trip, whatever was decided
+---@return boolean
+function Bot:_StartFreeDrive(p_Position, p_OffRoad)
+	if p_OffRoad and Registry.VEHICLES.FREE_DRIVE > 0 then
+		self._FreeDriveObjective = self._Objective
+		self._FreeDriveRoll = 0
+	end
+	if not self:_DrivesFree() then
+		return false
+	end
+	local s_Zone, s_Point = m_NavZones:VehicleZoneAt(p_Position, FREE_DRIVE_RANGE, self._Objective)
+	if s_Zone == nil or s_Point == nil or self:_FreeDriveZone(s_Point) == nil then
+		return false
+	end
+	local s_Target, s_Next = self._TargetPoint, self._NextTargetPoint
+	self:_EnterZone(s_Zone, s_Point, true)
+	if self:_ZoneDriveTo() then
+		return true
+	end
+	-- On along the road.
+	self.m_Zone = nil
+	self._TargetPoint, self._NextTargetPoint = s_Target, s_Next
+	return false
+end
+
+---In a vehicle on the mesh: on over it to the objective, not back to a road.
+---@return boolean false if the mesh doesn't lead there
+function Bot:_ZoneDriveTo()
+	local s_State = self.m_Zone
+	if s_State == nil or not self:_DrivesFree() then
+		return false
+	end
+	local s_Zone = self:_FreeDriveZone(s_State.Point)
+	if s_Zone == nil then
+		return false
+	end
+	s_State.Zone = s_Zone
+	local s_Goal = nil
+	if g_GameDirector:GetFlag(self._Objective) ~= nil then
+		-- There the crew gets out (GameDirector:_CheckVehicleProgress).
+		s_Goal = m_NavZones:Closest(s_Zone, g_GameDirector:_GetObjectivePosition(self._Objective))
+		if s_Goal ~= nil and s_Zone.Part[s_Goal] ~= s_Zone.Part[s_State.Point] then
+			return false
+		end
+	else
+		s_Goal = m_NavZones:RandomPoint(s_Zone, s_State.Point, false, self:_ZoneVehicleGoalScore(s_State))
+	end
+	local s_Route = s_Goal ~= nil and m_NavZones:Route(s_Zone, s_State.Point, s_Goal, self.m_RouteSeed) or nil
+	-- On the road if it doesn't get up there. Not where it slid off the road (_StartFreeDrive), nor in capture the flag: there
+	-- is no other way.
+	local s_Climb = self.m_ActiveVehicle and self.m_ActiveVehicle.Climb
+	if s_Route == nil or (s_Climb ~= nil and not g_GameDirector:DrivesMeshOnly() and self._FreeDriveRoll > 0
+		and m_NavZones:SteepestClimb(s_Zone, s_Route) > s_Climb) then
+		return false
+	end
+	s_State.Objective = self._Objective
+	s_State.Exit = nil
+	s_State.Transit = nil
+	s_State.Wait = 0.0
+	s_State.Free = true
+	self:_ZoneRouteTo(s_Goal, s_Route)
+	if m_DebugBridge.m_Enabled then
+		m_DebugBridge:Event('free_drive', { bot = self.m_Id, objective = self._Objective, points = #s_Route })
+	end
+	return true
+end
+
+---In a vehicle that left the points of its route: a new one to the same goal from the point closest to it.
+---@param p_Position Vec3
+function Bot:_ZoneDriveOnFrom(p_Position)
+	local s_State = self.m_Zone
+	if s_State == nil then
+		return
+	end
+	s_State.Point = m_NavZones:Closest(s_State.Zone, p_Position, nil) or s_State.Point
+	local s_Route = s_State.Goal ~= nil and m_NavZones:Route(s_State.Zone, s_State.Point, s_State.Goal, self.m_RouteSeed) or nil
+	if s_Route ~= nil then
+		self:_ZoneRouteTo(s_State.Goal, s_Route)
+		-- First onto the point itself: straight to the second one something may be in the way again.
+		local s_Start = s_State.Zone.Points[s_State.Point]
+		if s_State.Targets[1] == nil or s_State.Targets[1].Point ~= s_State.Point then
+			table.insert(s_State.Targets, 1, { Position = s_Start.Position, Flags = s_Start.Flags, Point = s_State.Point })
+		end
+	end
+end
+
 ---Called when the driver of a land vehicle reached a waypoint of its vehicle-path. At a junction of the vehicle-network
 ---of the capture point of its objective, it drives the network from now on (VehicleMovement).
 ---@param p_Point Waypoint
 ---@return boolean true if the vehicle is in the zone now
 function Bot:_CheckForVehicleZoneEntry(p_Point)
 	if not Registry.BOT.USE_VEHICLE_ZONE_NETWORKS or self._Objective == ''
-		or self.m_Zone ~= nil or self.m_ActiveVehicle == nil
-		-- Amphibious ones as well (the GAZ-3937 Vodnik drives on land too).
-		or (self.m_ActiveVehicle.Terrain ~= VehicleTerrains.Land and self.m_ActiveVehicle.Terrain ~= VehicleTerrains.Amphibious) then
+		or self.m_Zone ~= nil or not m_Vehicles:IsLandVehicle(self.m_ActiveVehicle) then
 		return false
 	end
 
+	if p_Point.PointIndex % FREE_DRIVE_STEP == 0 and self:_StartFreeDrive(p_Point.Position) then
+		return true
+	end
 	local s_Zone = m_NavZones:GetZone(self._Objective)
 	if s_Zone == nil or s_Zone.Kind ~= 'capturepoint' or s_Zone.Vehicle == nil then
 		return self:_VehicleZoneTransit(p_Point)
@@ -418,7 +609,9 @@ function Bot:_EnterZone(p_Zone, p_Point, p_Vehicle, p_Junction)
 	self:_StopObstacleSequence()
 	if p_Vehicle then
 		self:_ZoneNewGoal()
-	else
+	elseif not m_NavRoutes:ReachesInCore(p_Point, self._Objective) or self:_ZoneSearched() then
+		-- Else UpdateZoneMovement decides once its way is found: until then to its point (below). Only where a way leads for
+		-- sure: the caller goes on along the path if the bot didn't stay on the mesh.
 		self:_ZoneDecide()
 		if self.m_Zone == nil then
 			return
@@ -438,6 +631,7 @@ function Bot:_EnterZone(p_Zone, p_Point, p_Vehicle, p_Junction)
 		for l_Index = #s_Lead, 1, -1 do
 			table.insert(s_State.Targets, 1, s_Lead[l_Index])
 		end
+		s_State.Lead = s_State.Search ~= nil and s_State.Targets or nil
 	end
 	m_Logger:Write(self.m_Player.name .. ' on the mesh at ' .. p_Zone.Name)
 end
@@ -452,8 +646,73 @@ function Bot:CanReach(p_Objective)
 		return m_NavRoutes:Knows(p_Objective)
 	end
 	-- As _ZoneDecide: from its point, else from a point of another part close by (_ZoneRejoin).
-	return m_NavRoutes:Next(s_State.Point, p_Objective, self.m_RouteSeed, self.m_Player.teamId) ~= nil
+	return m_NavRoutes:Reaches(s_State.Point, p_Objective, self.m_RouteSeed, self.m_Player.teamId)
 		or self:_ZoneRejoinPoint(p_Objective) ~= nil
+end
+
+---The exits the bot doesn't take: back where it just came onto the mesh from, and the ones it took a short while ago.
+---@return integer|nil avoid as NavRoutes:Next
+---@return table<NavZoneJunction, boolean>|nil used as NavRoutes:Next
+function Bot:_ZoneExitsToAvoid()
+	local s_State = self.m_Zone
+	---@cast s_State -nil
+	local s_Now = SharedUtils:GetTime()
+	-- Just came onto the mesh from a path: not back there at once (NavRoutes:Next).
+	local s_Avoid = s_State.EntryJunction ~= nil and s_Now - s_State.Entered < ZONE_AVOID_ENTRY_TIME and self._NavCame or nil
+	local s_Used = nil
+	if self.m_RecentExits ~= nil then
+		for l_Junction, l_Time in pairs(self.m_RecentExits) do
+			if s_Now - l_Time > ZONE_RECENT_EXIT_TIME then
+				self.m_RecentExits[l_Junction] = nil
+			else
+				s_Used = s_Used or {}
+				s_Used[l_Junction] = true
+			end
+		end
+	end
+	return s_Avoid, s_Used
+end
+
+---The way to the objective, searched in the background (NavRoutes:Search): _ZoneDecide takes it once it is there.
+---@return boolean false while the bot waits for it
+function Bot:_ZoneSearched()
+	local s_State = self.m_Zone
+	---@cast s_State -nil
+	if self._Objective == '' or self._MeshTour ~= nil or s_State.Vehicle then
+		return true
+	end
+	local s_Search = s_State.Search
+	local s_Now = SharedUtils:GetTime()
+	if s_Search == nil or s_Search.Objective ~= self._Objective or (s_Search.Done and s_Now - s_Search.Time > ZONE_SEARCH_OLD) then
+		self:_ZoneResnap()
+		s_State.Search = m_NavRoutes:Search(self, self:_ZoneExitsToAvoid())
+		return false
+	end
+	return s_Search.Done or s_Now - s_Search.Time > ZONE_SEARCH_WAIT
+end
+
+---The rest of the way that was searched, from the point the bot is at now. nil: not on it.
+---@param p_Search NavSearch|nil
+---@return integer[]|nil
+function Bot:_ZoneSearchedRoute(p_Search)
+	local s_Route = p_Search ~= nil and p_Search.Route or nil
+	local s_Point = self.m_Zone.Point
+	for l_Index = 1, s_Route ~= nil and #s_Route or 0 do
+		if s_Route[l_Index] == s_Point then
+			return l_Index == 1 and s_Route or table.move(s_Route, l_Index, #s_Route, 1, {})
+		end
+	end
+	-- One point further meanwhile, beside it: straight onto it.
+	local s_Neighbours = s_Route ~= nil and self.m_Zone.Zone.Neighbours[s_Point] or {}
+	for l_Index = math.min(ZONE_SEARCH_JOIN, s_Route ~= nil and #s_Route or 0), 1, -1 do
+		for l_Edge = 1, #s_Neighbours do
+			local l_Neighbour = s_Neighbours[l_Edge]
+			if l_Neighbour.To == s_Route[l_Index] and not l_Neighbour.Removed and not l_Neighbour.Against then
+				return table.move(s_Route, l_Index, #s_Route, 2, { s_Point })
+			end
+		end
+	end
+	return nil
 end
 
 ---Where to go for the objective: in its zone from point to point, over the mesh to its zone, out over the junction of
@@ -474,7 +733,14 @@ function Bot:_ZoneDecide(p_Rejoined)
 	s_State.ActionVia = nil
 	s_State.ActionDetours = 0
 	s_State.ArmTime = 0.0
-	if self._Objective == '' then
+	-- The way found meanwhile (_ZoneSearched). Not from another part of the mesh (_ZoneRejoin).
+	local s_Search = s_State.Search
+	s_State.Search = nil
+	if s_Search ~= nil and (not s_Search.Done or s_Search.Objective ~= self._Objective or s_State.Vehicle
+			or not m_NavZones:SamePart(s_Search.Point, s_State.Point)) then
+		s_Search = nil
+	end
+	if self._Objective == '' or self._MeshTour ~= nil then
 		-- A deathmatch: over the whole mesh (Bot:_ZoneRoam), not in the zone it happens to be in.
 		s_State.Zone = (self:_ZoneRoams() and m_NavZones:GetMesh()) or m_NavZones:ZoneAtPoint(s_State.Point, nil)
 			or s_State.Zone
@@ -483,23 +749,12 @@ function Bot:_ZoneDecide(p_Rejoined)
 	end
 
 	-- The routes are over the mesh of the soldiers, a vehicle leaves its network at the junction closest to the objective.
-	-- Just came onto the mesh from a path: not back there at once (NavRoutes:Next).
-	local s_Avoid = s_State.EntryJunction ~= nil and SharedUtils:GetTime() - s_State.Entered < ZONE_AVOID_ENTRY_TIME
-		and self._NavCame or nil
-	local s_Used = nil
-	if self.m_RecentExits ~= nil then
-		local s_Now = SharedUtils:GetTime()
-		for l_Junction, l_Time in pairs(self.m_RecentExits) do
-			if s_Now - l_Time > ZONE_RECENT_EXIT_TIME then
-				self.m_RecentExits[l_Junction] = nil
-			else
-				s_Used = s_Used or {}
-				s_Used[l_Junction] = true
-			end
-		end
+	local s_Next = nil
+	if s_Search ~= nil then
+		s_Next = s_Search.Next
+	elseif not s_State.Vehicle then
+		s_Next = m_NavRoutes:Next(s_State.Point, self._Objective, self.m_RouteSeed, self.m_Player.teamId, self:_ZoneExitsToAvoid())
 	end
-	local s_Next = not s_State.Vehicle
-		and m_NavRoutes:Next(s_State.Point, self._Objective, self.m_RouteSeed, self.m_Player.teamId, s_Avoid, s_Used) or nil
 	if s_Next ~= nil and s_Next.Action ~= nil and s_Next.Point ~= nil then
 		-- Into the vehicle, arm the MCOM: to the point next to it, then do it there (_ZoneAction).
 		s_State.Zone = s_Next.Zone or s_State.Zone
@@ -511,7 +766,7 @@ function Bot:_ZoneDecide(p_Rejoined)
 			-- Not back to its point of the mesh first either.
 			s_State.Targets = {}
 		else
-			self:_ZoneRouteTo(s_Next.Point)
+			self:_ZoneRouteTo(s_Next.Point, self:_ZoneSearchedRoute(s_Search))
 		end
 		s_State.Wait = 0.0
 		return
@@ -525,7 +780,7 @@ function Bot:_ZoneDecide(p_Rejoined)
 		if s_Next.Zone.InsideSet[s_State.Point] then
 			self:_ZoneNewGoal()
 		else
-			self:_ZoneRouteTo(s_Next.Point)
+			self:_ZoneRouteTo(s_Next.Point, self:_ZoneSearchedRoute(s_Search))
 			s_State.Wait = 0.0
 		end
 		return
@@ -542,7 +797,7 @@ function Bot:_ZoneDecide(p_Rejoined)
 		self:_LeaveZone(nil)
 		return
 	end
-	self:_ZoneRouteToExit(s_Exit)
+	self:_ZoneRouteToExit(s_Exit, s_Next ~= nil and self:_ZoneSearchedRoute(s_Search) or nil)
 end
 
 -- No way on from the mesh: a path this close is taken (as before the mesh), else the bot waits on the mesh.
@@ -651,7 +906,11 @@ function Bot:_ZoneRejoinPoint(p_Objective)
 		local l_Part = s_Mesh.Part[l_Point]
 		if not s_Tried[l_Part] then
 			s_Tried[l_Part] = true
-			if m_NavRoutes:Next(l_Point, p_Objective, self.m_RouteSeed, self.m_Player.teamId) ~= nil then
+			-- A deathmatch has no objective: onto a larger part.
+			local s_Leads = p_Objective == '' and s_Mesh.PartSize[l_Part] > (s_Mesh.PartSize[s_Part] or 0)
+				or p_Objective ~= ''
+				and m_NavRoutes:Reaches(l_Point, p_Objective, self.m_RouteSeed, self.m_Player.teamId)
+			if s_Leads then
 				s_Result = l_Point
 				break
 			end
@@ -672,11 +931,16 @@ function Bot:_ZoneResnap()
 		return
 	end
 	local s_Current = s_State.Zone.Points[s_State.Point]
-	local s_Position = s_Soldier.worldTransform.trans
-	if s_Current ~= nil and s_Current.Position:Distance(s_Position) <= ZONE_RESNAP then
-		return
+	local s_Position = self:_OnGround(s_Soldier.worldTransform.trans)
+	if s_Current ~= nil then
+		-- Halfway round a corner to the next point it doesn't get back to its own one straight.
+		local s_Distance = s_Current.Position:Distance(s_Position)
+		if s_Distance <= ZONE_RESNAP and (s_Distance <= ZONE_OFF_POINT or not Registry.BOT.ZONE_BACK_ON_WAY
+			or m_NavZones:IsWayClear(s_Position, s_Current.Position)) then
+			return
+		end
 	end
-	local s_Point = m_NavZones:Closest(s_State.Zone, s_Position, s_State.Avoid)
+	local s_Point = m_NavZones:ClosestFree(s_State.Zone, s_Position, s_State.Avoid)
 	if s_Point ~= nil then
 		s_State.Point = s_Point
 	end
@@ -692,25 +956,49 @@ function Bot:_ZoneDefends(p_State)
 		or (Globals.IsRush and self.m_Player.teamId == TeamId.Team2 and p_State.Zone.Kind == 'mcom' and not p_State.Vehicle)
 end
 
----Rush: where a defender holds its MCOM. Cover alone sent them all to the same few points, 20 m from the MCOM behind a
----wall (MP_007 MCOM 2: eight defenders on two points, the way to disarm it 60 m round): also close to it over the mesh,
----and not where teammates go already.
----@param p_State BotZoneState
----@return (fun(p_Point: integer): number|nil)|nil
-function Bot:_ZoneDefendScore(p_State)
-	if not Globals.IsRush or p_State.Zone.Kind ~= 'mcom' then
-		return nil
-	end
-	local s_Interact = g_GameDirector:_GetSubObjectiveFromObj(p_State.Zone.Name)
-	if s_Interact == nil or not m_NavRoutes:Knows(s_Interact) then
-		return nil
-	end
-	local s_Taken = {}
+---Soldiers in a zone: what teammates that wait at a point or next to it, or go there, cost. Only the very same point
+---counted before: XP5_002 MCOM 3, seven defenders in a niche behind a doorway, nobody got out past the next ones coming.
+---@return fun(p_Point: NavZonePoint): number
+function Bot:_ZoneMatesCost()
+	local s_Goals = {}
 	local s_Mates = g_BotManager:GetBots(self.m_Player.teamId) or {}
 	for l_Index = 1, #s_Mates do
 		local l_Zone = s_Mates[l_Index] ~= self and s_Mates[l_Index].m_Zone or nil
-		if l_Zone ~= nil and l_Zone.Goal ~= nil then
-			s_Taken[l_Zone.Goal] = (s_Taken[l_Zone.Goal] or 0) + 1
+		local l_Goal = l_Zone ~= nil and not l_Zone.Vehicle and l_Zone.Goal ~= nil and l_Zone.Zone.Points[l_Zone.Goal] or nil
+		if l_Goal then
+			s_Goals[#s_Goals + 1] = l_Goal.Position
+		end
+	end
+	return function(p_Point)
+		local s_Position = p_Point.Position
+		local s_Count = 0
+		for l_Index = 1, #s_Goals do
+			local l_Goal = s_Goals[l_Index]
+			if (l_Goal.x - s_Position.x) ^ 2 + (l_Goal.z - s_Position.z) ^ 2 < ZONE_MATE_RANGE ^ 2
+				and math.abs(l_Goal.y - s_Position.y) < ZONE_MATE_HEIGHT then
+				s_Count = s_Count + 1
+			end
+		end
+		return s_Count * ZONE_MATE_COST * (p_Point.Clearance < ZONE_NARROW and 2.0 or 1.0)
+	end
+end
+
+---Where a soldier waits in a zone: not where teammates do already (Bot:_ZoneMatesCost). Rush defenders also close to
+---the MCOM over the mesh: cover alone sent them all to the same few points, 20 m from the MCOM behind a wall (MP_007
+---MCOM 2: eight defenders on two points, the way to disarm it 60 m round).
+---@param p_State BotZoneState
+---@param p_Defend boolean
+---@return fun(p_Point: integer): number|nil
+function Bot:_ZoneSoldierGoalScore(p_State, p_Defend)
+	local s_Points = p_State.Zone.Points
+	local s_MatesCost = self:_ZoneMatesCost()
+	local s_Interact = nil
+	if p_Defend and Globals.IsRush and p_State.Zone.Kind == 'mcom' then
+		s_Interact = g_GameDirector:_GetSubObjectiveFromObj(p_State.Zone.Name)
+	end
+	if s_Interact == nil or not m_NavRoutes:MeshCostReady(s_Interact) then
+		return function(p_Point)
+			return -s_MatesCost(s_Points[p_Point])
 		end
 	end
 	return function(p_Point)
@@ -718,7 +1006,53 @@ function Bot:_ZoneDefendScore(p_State)
 		if s_Cost == nil then
 			return nil
 		end
-		return -s_Cost / ZONE_DEFEND_COST_PER_COVER - (s_Taken[p_Point] or 0) * ZONE_DEFEND_TAKEN
+		return -s_Cost / ZONE_DEFEND_COST_PER_COVER - s_MatesCost(s_Points[p_Point])
+	end
+end
+
+-- Vehicles in a zone: a point another vehicle goes to, or one that stands this close (horizontal metres) to it, is
+-- taken. XP3_Alborz tank superiority: all tanks of both teams on the 13 points of the flag, over the same few.
+local ZONE_VEHICLE_TAKEN_RANGE = 12.0
+
+---Vehicles in a zone: points no other vehicle goes to or stands at score higher (NavZones:RandomPoint).
+---@param p_State BotZoneState
+---@return fun(p_Point: integer): number
+function Bot:_ZoneVehicleGoalScore(p_State)
+	local s_Taken = {}
+	local s_Vehicles = {}
+	local s_Own = self.m_Player.controlledControllable ~= nil and self.m_Player.controlledControllable.transform or nil
+	local s_Bots = g_BotManager:GetBots() or {}
+	for l_Index = 1, #s_Bots do
+		local l_Bot = s_Bots[l_Index]
+		local l_Zone = l_Bot ~= self and l_Bot.m_Zone or nil
+		if l_Zone ~= nil and l_Zone.Vehicle and l_Zone.Zone == p_State.Zone then
+			if l_Zone.Goal ~= nil then
+				s_Taken[l_Zone.Goal] = (s_Taken[l_Zone.Goal] or 0) + 1
+			end
+			local l_Vehicle = l_Bot.m_Player.controlledControllable
+			if l_Vehicle ~= nil then
+				s_Vehicles[#s_Vehicles + 1] = l_Vehicle.transform.trans:Clone()
+			end
+		end
+	end
+	return function(p_Point)
+		local s_Position = p_State.Zone.Points[p_Point].Position
+		local s_Count = s_Taken[p_Point] or 0
+		for l_Index = 1, #s_Vehicles do
+			local l_Position = s_Vehicles[l_Index]
+			if (l_Position.x - s_Position.x) ^ 2 + (l_Position.z - s_Position.z) ^ 2 < ZONE_VEHICLE_TAKEN_RANGE ^ 2 then
+				s_Count = s_Count + 1
+			end
+		end
+		-- Of the free ones rather one in front of the vehicle, 0 to 0.9 for the angle to it.
+		if s_Own ~= nil then
+			local s_X, s_Z = s_Position.x - s_Own.trans.x, s_Position.z - s_Own.trans.z
+			local s_Length = math.sqrt(s_X * s_X + s_Z * s_Z)
+			if s_Length > 0.1 then
+				s_Count = s_Count + 0.45 * (1.0 - (s_X * s_Own.forward.x + s_Z * s_Own.forward.z) / s_Length)
+			end
+		end
+		return -s_Count
 	end
 end
 
@@ -737,6 +1071,11 @@ function Bot:_ZoneNewGoal()
 		self:_ZoneRouteTo(nil)
 		return
 	end
+	-- The flag was taken somewhere else meanwhile.
+	if s_State.Vehicle and g_GameDirector:GetFlag(self._Objective) ~= nil and self:_ZoneDriveTo() then
+		s_State.Wait = ZONE_WAIT_VEHICLE[1]
+		return
+	end
 	local s_Defend = self:_ZoneDefends(s_State)
 	-- Only goals the mesh leads to directly: two points of a zone can be connected only over a long way round
 	-- (another floor, through the area behind), the bot would walk far away from its objective.
@@ -747,15 +1086,22 @@ function Bot:_ZoneNewGoal()
 	local s_Far = nil
 	local s_FarRoute = nil
 	local s_FarCost = math.huge
-	local s_Score = s_Defend and not s_State.Vehicle and self:_ZoneDefendScore(s_State) or nil
+	local s_TooFar = false
+	local s_TakesFar = (s_State.NoGoals or 0) + 1 >= ZONE_NO_GOAL_MAX
+	local s_Score = s_State.Vehicle and self:_ZoneVehicleGoalScore(s_State)
+		or self:_ZoneSoldierGoalScore(s_State, s_Defend)
 	for _ = 1, ZONE_GOAL_TRIES do
 		local l_Goal = m_NavZones:RandomPoint(s_State.Zone, s_State.Point, s_Defend and not s_State.Vehicle, s_Score)
 		if l_Goal == nil or s_From == nil then
 			break
 		end
-		local l_Route, l_Cost = m_NavZones:Route(s_State.Zone, s_State.Point, l_Goal, self.m_RouteSeed)
 		local s_Straight = s_From.Position:Distance(s_State.Zone.Points[l_Goal].Position)
-		if l_Route ~= nil and l_Cost <= math.max(ZONE_DETOUR_MIN, ZONE_DETOUR_FACTOR * s_Straight) then
+		local s_Limit = math.max(ZONE_DETOUR_MIN, ZONE_DETOUR_FACTOR * s_Straight)
+		-- The long ways only when the bot takes one of them (below).
+		local l_Route, l_Cost = m_NavZones:Route(s_State.Zone, s_State.Point, l_Goal, self.m_RouteSeed, nil, nil, nil,
+			not s_TakesFar and s_Limit or nil)
+		s_TooFar = s_TooFar or (l_Route == nil and l_Cost < math.huge)
+		if l_Route ~= nil and l_Cost <= s_Limit then
 			s_Goal = l_Goal
 			s_Route = l_Route
 			break
@@ -768,44 +1114,73 @@ function Bot:_ZoneNewGoal()
 	end
 	if s_Goal ~= nil then
 		s_State.NoGoals = 0
-	elseif s_Far ~= nil then
+	elseif s_Far ~= nil or s_TooFar then
 		s_State.NoGoals = (s_State.NoGoals or 0) + 1
-		if s_State.NoGoals >= ZONE_NO_GOAL_MAX then
+		if s_State.NoGoals >= ZONE_NO_GOAL_MAX and s_Far ~= nil then
 			s_State.NoGoals = 0
 			s_Goal = s_Far
 			s_Route = s_FarRoute
 		end
 	end
 	self:_ZoneRouteTo(s_Goal, s_Route)
-	local s_Wait = s_State.Vehicle and ZONE_WAIT_VEHICLE or (s_Defend and ZONE_WAIT_DEFEND or ZONE_WAIT_ATTACK)
+	local s_Wait = s_State.Vehicle and (s_Defend and ZONE_WAIT_VEHICLE_HOLD or ZONE_WAIT_VEHICLE) or (s_Defend and ZONE_WAIT_DEFEND or ZONE_WAIT_ATTACK)
 	s_State.Wait = MathUtils:GetRandom(s_Wait[1], s_Wait[2])
 end
 
 -- Deathmatch modes on a mesh (Bot:_ZoneRoam): a new goal at least this far away (horizontal metres), found in this many
--- tries; with this probability (%) it is the point next to an enemy (where the fight is), else any point.
+-- tries. Which goals and ways: Registry.BOT.ROAM_*.
 local ZONE_ROAM_MIN = 25.0
 local ZONE_ROAM_TRIES = 6
-local ZONE_ROAM_HUNT = 40
+-- Metres of a walk along the recorded paths (NavZones:Stroll).
+local ZONE_ROAM_STROLL = { 30.0, 70.0 }
 
 ---Whether the bot roams the mesh: no objective in a deathmatch mode (TDM, SDM, GunMaster, Scavenger).
 ---@return boolean
 function Bot:_ZoneRoams()
-	return self._Objective == '' and (Globals.IsTdm or Globals.IsSdm or Globals.IsGm or Globals.IsScavenger)
+	return self._MeshTour ~= nil or self._Objective == '' and (Globals.IsTdm or Globals.IsSdm or Globals.IsGm or Globals.IsScavenger)
 end
 
----A deathmatch on a mesh: the bot walks to a point of the level, waits a moment there, then the next one. Now and then
----the one next to an enemy (where the fight is). Without objectives it stood where it came onto the mesh.
+---A deathmatch on a mesh prefers the recorded paths (stairs, passages, jumps): how much longer the other ways seem.
+---nil: all the same (no deathmatch, a mesh without them).
+---@return number|nil
+function Bot:_ZoneOtherWays()
+	return self:_ZoneRoams() and self.m_Zone.Zone.Mesh.Recorded and Registry.BOT.ROAM_OTHER_WAYS or nil
+end
+
+---A deathmatch on a mesh: the bot walks on along the recorded paths (if the mesh has them), or to a point of the level,
+---now and then the one next to an enemy (where the fight is), and waits a moment there. Without objectives it stood where
+---it came onto the mesh.
 function Bot:_ZoneRoam()
 	local s_State = self.m_Zone
 	---@cast s_State -nil
+	if self._MeshTour ~= nil then
+		g_MeshTour:Next(self, s_State)
+		return
+	end
 	local s_Mesh = s_State.Zone
 	local s_From = s_Mesh.Points[s_State.Point]
 	local s_Goal = nil
 	local s_Route = nil
 	if s_From ~= nil and #s_Mesh.Points > 0 then
 		local s_Part = s_Mesh.Part[s_State.Point]
-		local s_Enemy = MathUtils:GetRandomInt(1, 100) <= ZONE_ROAM_HUNT and self:_ZoneRoamEnemy() or nil
-		for _ = 1, ZONE_ROAM_TRIES do
+		-- Spawned on a piece of the mesh the census didn't join to the rest (XP5_002: behind a ledge): on from the rest,
+		-- _ZoneRouteTo leads straight to its closest point first.
+		if (s_Mesh.PartSize[s_Part] or 0) * 2 < #s_Mesh.Points and self:_ZoneRejoin() then
+			s_From = s_Mesh.Points[s_State.Point]
+			s_Part = s_Mesh.Part[s_State.Point]
+		end
+		local s_Enemy = MathUtils:GetRandomInt(1, 100) <= Registry.BOT.ROAM_HUNT and self:_ZoneRoamEnemy() or nil
+		if s_Enemy == nil and s_Mesh.Mesh.Recorded and MathUtils:GetRandomInt(1, 100) <= Registry.BOT.ROAM_RECORDED then
+			s_State.Stroll = s_State.Stroll or {}
+			local s_Length = MathUtils:GetRandom(ZONE_ROAM_STROLL[1], ZONE_ROAM_STROLL[2])
+			-- Twice: at a dead end the second walk leads back.
+			for _ = 1, 2 do
+				s_Route = s_Route or m_NavZones:Stroll(s_Mesh, s_State.Point, s_State.Stroll, s_Length, self.m_RouteSeed,
+					Registry.BOT.ROAM_OTHER_WAYS)
+			end
+			s_Goal = s_Route ~= nil and s_Route[#s_Route] or nil
+		end
+		for _ = 1, s_Goal == nil and ZONE_ROAM_TRIES or 0 do
 			local l_Point = s_Enemy ~= nil and m_NavZones:Closest(s_Mesh, s_Enemy)
 				or MathUtils:GetRandomInt(1, #s_Mesh.Points)
 			s_Enemy = nil
@@ -813,7 +1188,7 @@ function Bot:_ZoneRoam()
 			if l_Target ~= nil and s_Mesh.Part[l_Point] == s_Part and not m_NavZones:IsDeadly(l_Point)
 				and (l_Target.X - s_From.X) ^ 2 + (l_Target.Z - s_From.Z) ^ 2 >= ZONE_ROAM_MIN * ZONE_ROAM_MIN then
 				local l_Route = m_NavZones:Route(s_Mesh, s_State.Point, l_Point, self.m_RouteSeed,
-					m_NavRoutes:Danger(self.m_RouteSeed, self.m_Player.teamId))
+					m_NavRoutes:Danger(self.m_RouteSeed, self.m_Player.teamId), self:_ZoneOtherWays())
 				if l_Route ~= nil then
 					s_Goal = l_Point
 					s_Route = l_Route
@@ -857,9 +1232,14 @@ function Bot:_ZoneRouteTo(p_Goal, p_Route)
 	if p_Goal ~= nil then
 		-- Away from where its team was killed lately (not in a vehicle: the danger is on the mesh of the soldiers).
 		local s_Danger = not s_State.Vehicle and m_NavRoutes:Danger(self.m_RouteSeed, self.m_Player.teamId) or nil
-		local s_Route = p_Route or m_NavZones:Route(s_State.Zone, s_State.Point, p_Goal, self.m_RouteSeed, s_Danger)
+		local s_Route = p_Route or m_NavZones:Route(s_State.Zone, s_State.Point, p_Goal, self.m_RouteSeed, s_Danger,
+			self:_ZoneOtherWays(), not s_State.Vehicle and m_NavZones:GetTrail(self.m_Player.teamId) or nil)
 		if s_Route ~= nil then
-			s_State.Targets = m_NavZones:Positions(s_State.Zone, s_Route)
+			if not s_State.Vehicle then
+				m_NavZones:MarkTrail(s_State.Zone, s_Route, self.m_Player.teamId, self.m_RouteSeed)
+			end
+			s_State.Targets = m_NavZones:Positions(s_State.Zone, s_Route,
+				not s_State.Vehicle and self.m_RouteSeed or nil)
 		end
 	end
 	-- The route starts at the point of the bot: if it isn't there (spawned up to ZONE_SPAWN_RANGE away, halfway to the
@@ -887,18 +1267,10 @@ end
 ---@param p_NewGoal boolean
 function Bot:_ZoneReplan(p_NewGoal)
 	local s_State = self.m_Zone
-	local s_Soldier = self.m_Player.soldier
-	if s_State == nil or s_Soldier == nil then
+	if s_State == nil or self.m_Player.soldier == nil then
 		return
 	end
-
-	local s_Position = s_State.Vehicle and self.m_Player.controlledControllable ~= nil
-		and self.m_Player.controlledControllable.transform.trans or s_Soldier.worldTransform.trans
-	local s_Point = m_NavZones:Closest(s_State.Zone, s_Position, s_State.Avoid)
-	if s_Point ~= nil then
-		s_State.Point = s_Point
-	end
-	s_State.Avoid = nil
+	self:_ZoneBackOnMesh()
 
 	if s_State.Exit ~= nil then
 		self:_ZoneRouteToExit(s_State.Exit)
@@ -907,6 +1279,21 @@ function Bot:_ZoneReplan(p_NewGoal)
 	else
 		self:_ZoneRouteTo(s_State.Goal)
 	end
+end
+
+---The point of the bot is the one closest to where it is now.
+function Bot:_ZoneBackOnMesh()
+	local s_State = self.m_Zone
+	---@cast s_State -nil
+	local s_Soldier = self.m_Player.soldier
+	local s_Position = s_State.Vehicle and self.m_Player.controlledControllable ~= nil
+		and self.m_Player.controlledControllable.transform.trans or self:_OnGround(s_Soldier.worldTransform.trans)
+	local s_Point = s_State.Vehicle and m_NavZones:Closest(s_State.Zone, s_Position, s_State.Avoid)
+		or not s_State.Vehicle and m_NavZones:ClosestFree(s_State.Zone, s_Position, s_State.Avoid) or nil
+	if s_Point ~= nil then
+		s_State.Point = s_Point
+	end
+	s_State.Avoid = nil
 end
 
 ---Without a route over the mesh (NavRoutes): the junction of a path of the routes closest to the objective, else of
@@ -962,11 +1349,12 @@ function Bot:_ZoneBestExit(p_Objective)
 end
 
 ---@param p_Junction NavZoneJunction
-function Bot:_ZoneRouteToExit(p_Junction)
+---@param p_Route? integer[] the points of the way there, if known
+function Bot:_ZoneRouteToExit(p_Junction, p_Route)
 	local s_State = self.m_Zone
 	---@cast s_State -nil
 	s_State.Exit = p_Junction
-	self:_ZoneRouteTo(p_Junction.Point)
+	self:_ZoneRouteTo(p_Junction.Point, p_Route)
 	-- At last the way to the waypoint of the junction, and the waypoint itself.
 	for l_Index = 1, #p_Junction.Corners do
 		s_State.Targets[#s_State.Targets + 1] = { Position = p_Junction.Corners[l_Index], Flags = 0 }
@@ -1008,6 +1396,9 @@ end
 ---@param p_Junction NavZoneJunction|nil
 function Bot:_LeaveZone(p_Junction)
 	local s_State = self.m_Zone
+	if s_State ~= nil and s_State.Vehicle and s_State.Fails > 0 then
+		self._FreeDrivePause = SharedUtils:GetTime() + FREE_DRIVE_PAUSE
+	end
 	self.m_Zone = nil
 	self._TargetPoint = nil
 	self._NextTargetPoint = nil
@@ -1022,7 +1413,9 @@ function Bot:_LeaveZone(p_Junction)
 	end
 	self.m_LeftMeshTime = SharedUtils:GetTime()
 	if s_Waypoint == nil and s_State ~= nil and s_State.Vehicle and self.m_Player.controlledControllable ~= nil then
-		s_Waypoint = g_GameDirector:FindClosestPath(self.m_Player.controlledControllable.transform.trans, true, false,
+		-- The closest point of all: of the first ones only, the road 20 m beside it wasn't found and it drove straight to the
+		-- start of another one 390 m away (MP_012).
+		s_Waypoint = g_GameDirector:FindClosestPath(self.m_Player.controlledControllable.transform.trans, true, true,
 			VehicleTerrains.Land)
 	elseif s_Waypoint == nil and self.m_Player.soldier ~= nil then
 		s_Waypoint = g_GameDirector:FindClosestPath(self.m_Player.soldier.worldTransform.trans, false, true, nil)
@@ -1081,7 +1474,7 @@ end
 ---stage before fell, but the objectives are the new MCOMs at once. On the mesh the bot walks back to the point it
 ---reached last (inside) and waits there, off the mesh it turns around on its path. Then it tries again.
 function Bot:OnCombatAreaLeft()
-	if self.m_Player.soldier == nil then
+	if self.m_Player.soldier == nil or self._MeshTour ~= nil then
 		return
 	end
 	local s_Border = { Left = SharedUtils:GetTime(), Returned = nil, Inverted = false }
@@ -1168,9 +1561,26 @@ function Bot:UpdateBorder()
 	else
 		return
 	end
+	-- Decides anew where to go (UpdateZoneMovement). Not here: all bots that wait at the border try again in one frame.
 	if self.m_Zone ~= nil and not self.m_Zone.Vehicle then
-		self:_ZoneDecide()
+		self.m_Zone.Objective = nil
+		self.m_Zone.Exit = nil
 	end
+end
+
+---Whether the bot is in the zone it was sent to. Not while it only crosses the spawns or another zone on its way: on small
+---levels nearly the whole mesh is in some zone (MP_001 Rush, four of five points), the attackers walked to the first MCOM.
+---@param p_State BotZoneState
+---@return boolean
+function Bot:_ZoneArrived(p_State)
+	local s_Zone = p_State.Zone
+	if s_Zone.Kind == 'mesh' then
+		return true
+	end
+	if s_Zone.Kind == 'base' and self._Objective ~= '' then
+		return false
+	end
+	return s_Zone.InsideSet[p_State.Point] == true
 end
 
 ---Movement in the zone, instead of Bot:UpdateNormalMovement.
@@ -1193,17 +1603,36 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 	-- After a fight: back on the network from where the bot is now.
 	if #self._ShootWayPoints > 0 then
 		self._ShootWayPoints = {}
-		self:_ZoneReplan(false)
+		if self._Objective ~= '' and self._MeshTour == nil and self.m_Border == nil
+			and (s_State.Exit ~= nil or not s_State.Zone.InsideSet[s_State.Point]) then
+			-- A long way: searched in the background (below).
+			self:_ZoneBackOnMesh()
+			s_State.Objective = nil
+			s_State.Exit = nil
+			s_State.Targets = {}
+			s_State.Step = 1
+		else
+			self:_ZoneReplan(false)
+		end
 	end
 
 	self:UpdateZoneSubObjective(p_DeltaTime)
 
 	-- New objective: decide anew where to go (not while it waits at the border of the combat area, UpdateBorder).
-	if self._Objective ~= s_State.Objective and (s_State.Exit == nil or self._Objective ~= '') and self.m_Border == nil then
+	-- Until its way is found it goes on as before.
+	local s_Undecided = self._Objective ~= s_State.Objective and (s_State.Exit == nil or self._Objective ~= '') and self.m_Border == nil
+	if s_Undecided and self:_ZoneSearched() then
+		-- Still on the way from the waypoint of the junction onto the mesh (_EnterZone): that first.
+		local s_Lead = s_State.Lead == s_State.Targets and table.move(s_State.Lead, s_State.Step, #s_State.Lead, 1, {}) or {}
+		s_State.Lead = nil
 		self:_ZoneDecide()
 		if self.m_Zone == nil then
 			return false
 		end
+		for l_Index = #s_Lead, 1, -1 do
+			table.insert(s_State.Targets, 1, s_Lead[l_Index])
+		end
+		s_Undecided = false
 	end
 
 	-- The fast update skipped a target that was passed already.
@@ -1212,12 +1641,20 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 		local s_Passed = s_State.Targets[s_State.Step]
 		if s_Passed ~= nil and s_Passed.Point ~= nil then
 			s_State.Point = s_Passed.Point
+			if self._MeshTour ~= nil then
+				g_MeshTour:Passed(self, s_Passed.Point)
+			end
 			self:_ZoneTrail(s_State)
 		end
 		s_State.Step = s_State.Step + 1
 	end
 
 	local s_Target = s_State.Targets[s_State.Step]
+	if s_Target == nil and s_Undecided then
+		s_State.Waiting = true
+		self:LookAround(p_DeltaTime)
+		return true
+	end
 	if s_Target == nil then
 		-- At the goal: the ways given up on the way there don't count anymore (not at each point: after giving a way
 		-- up the bot walks back over points it reaches and would try the same way again forever).
@@ -1257,7 +1694,7 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 	end
 
 	-- On the way to a vehicle: in as soon as the bot is next to it, or doesn't get closer from where it gets in.
-	if s_State.Action ~= nil and s_State.Action.Kind == 'vehicle' then
+	if s_State.Action ~= nil and s_State.Action.Kind == 'vehicle' and not s_Undecided then
 		local s_Ok, s_VehiclePosition = pcall(function() return s_State.Action.Entity.transform.trans end)
 		if s_Ok and s_VehiclePosition ~= nil then
 			local s_Here = s_Soldier.worldTransform.trans
@@ -1282,6 +1719,9 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 	local s_Distance = math.sqrt(s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ)
 	local s_Narrow = (s_TargetPoint ~= nil and s_TargetPoint.Clearance < ZONE_NARROW)
 		or (s_Distance < ZONE_STEEP_RANGE and math.abs(s_Target.Position.y - s_Position.y) > ZONE_STEEP)
+	local s_OnStairs = self:_ZoneOnStairs(s_State, s_Target)
+	s_Narrow = s_Narrow or (s_OnStairs and not s_State.Vehicle and s_Distance < ZONE_TURN_DISTANCE
+		and math.min(s_Target.RoomLeft or 0.0, s_Target.RoomRight or 0.0) < ZONE_STAIR_ROOM)
 	-- Rush: a defender still far from its MCOM runs to it (walked the last 50 m in the zone, the attackers were there
 	-- first), and while it is armed (walked until it had the job to disarm it; always sprinting in the zone the
 	-- defenders held it worse).
@@ -1294,7 +1734,7 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 		self.m_ActiveSpeedValue = BotMoveSpeeds.SlowCrouch
 		self._ZoneSpeedReason = 'crouch'
 	elseif s_Narrow or (s_State.Exit == nil and s_State.Action == nil and s_Target.Flags & NavZoneFlags.InZone ~= 0
-			and not s_ToMcom) then
+			and self:_ZoneArrived(s_State) and not s_ToMcom) then
 		-- Walking around in the zone. On the way out (to the next objective) and to arm or disarm the bot runs: the fuse is
 		-- 25 s (MP_013: 23 m in 18 s walking to disarm).
 		self.m_ActiveSpeedValue = BotMoveSpeeds.Normal
@@ -1339,10 +1779,27 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 		s_Reach = s_Reach * ZONE_REACH_SPRINT
 	end
 	s_Reach = self:_ZoneSmooth(s_State, s_Target, s_TargetPoint, s_Distance, s_Reach, s_Narrow)
-	if (s_Distance < s_Reach and math.abs(s_Target.Position.y - s_Position.y) < ZONE_REACH_HEIGHT)
+	local s_Above = s_Target.Position.y - s_Position.y
+	local s_Below, s_Up = ZONE_REACH_HEIGHT, ZONE_REACH_HEIGHT
+	if s_TargetPoint ~= nil and s_TargetPoint.Clearance >= ZONE_NARROW then
+		s_Up = ZONE_REACH_SUNKEN
+	elseif s_OnStairs then
+		if s_State.Stuck < ZONE_REACH_STEEP_TIME then
+			s_Reach, s_Below, s_Up = math.min(s_Reach, ZONE_REACH_STEEP), ZONE_REACH_STEEP_UP, ZONE_REACH_STEEP_UP
+		else
+			-- The ground can lie lower than the census measured it (MP_018 at (-415, -463): 1.7 m, the bots circled below
+			-- the corner for good): right below it counts.
+			s_Reach = math.min(s_Reach, ZONE_REACH_STEEP_LATE)
+			s_Up = s_Distance < ZONE_REACH_STEEP and ZONE_REACH_SUNKEN or ZONE_REACH_HEIGHT
+		end
+	end
+	if (s_Distance < s_Reach and s_Above > -s_Below and s_Above < s_Up)
 		or self:_ZoneInLine(s_State, s_Target, s_TargetPoint, s_Position, s_Distance) then
 		if s_Target.Point ~= nil then
 			s_State.Point = s_Target.Point
+			if self._MeshTour ~= nil then
+				g_MeshTour:Passed(self, s_Target.Point)
+			end
 			self:_ZoneTrail(s_State)
 		end
 		s_State.Step = s_State.Step + 1
@@ -1367,6 +1824,12 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 			s_Share = math.max(0.0, math.min(1.0, 1.0 - s_Distance / s_Length))
 		end
 		local s_Expected = s_FromPosition.y + (s_Target.Position.y - s_FromPosition.y) * s_Share
+		if s_OnStairs and s_Position.y < s_Expected - ZONE_STAIR_FALL
+			and s_Position.y < math.min(s_FromPosition.y, s_Target.Position.y) - ZONE_STAIR_FALL * 0.5
+			and self:_ZoneBackToStairs(s_State, s_Position) then
+			s_State.FallTime = SharedUtils:GetTime()
+			return true
+		end
 		if s_Position.y < s_Expected - ZONE_FALL
 			and s_Position.y < math.min(s_FromPosition.y, s_Target.Position.y) - ZONE_FALL_BELOW then
 			s_State.FallTime = SharedUtils:GetTime()
@@ -1386,6 +1849,9 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 		s_State.Stuck = s_State.Stuck + p_DeltaTime
 	end
 
+	-- Beside the free ground of its way: back onto it first.
+	local s_Back = s_State.Stuck < ZONE_BACK_TIME and self:_ZoneBackOnWay(s_State, s_Target, s_FromPosition, s_Position)
+
 	-- Another bot in the way (Bot:_CrowdHandling): step aside. The way is free, it doesn't count as stuck.
 	if self:_CrowdHandling(s_Position, s_Target.Position, p_DeltaTime, s_State.Stuck > ZONE_SIDESTEP_TIME) then
 		s_State.Stuck = math.max(0.0, s_State.Stuck - p_DeltaTime)
@@ -1401,7 +1867,7 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 
 	-- Off the line of the way (pushed aside, cut a corner): back onto it sideways, the way itself is free. Else a pillar
 	-- beside the line holds the bot.
-	if s_State.Stuck > ZONE_SIDESTEP_TIME and s_FromPosition ~= nil then
+	if s_State.Stuck > ZONE_SIDESTEP_TIME and s_FromPosition ~= nil and not s_Back then
 		local s_LineX = s_Target.Position.x - s_FromPosition.x
 		local s_LineZ = s_Target.Position.z - s_FromPosition.z
 		local s_LineLength = math.sqrt(s_LineX * s_LineX + s_LineZ * s_LineZ)
@@ -1431,6 +1897,47 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 	return true
 end
 
+---Back onto the way (Registry.BOT.ZONE_BACK_ON_WAY): a running bot overshoots a turn, counts a point as reached beside
+---it, is pushed aside or strafes in a fight. Straight on to its target from there it ran into what the way leads round (a
+---pillar, a railing): most bots that got stuck stood beside the free ground of the mesh. Then it steers to the line of
+---its way first, a little ahead, and doesn't sprint. On the free ground (NavZones _Lanes) it goes straight on.
+---@param p_State BotZoneState
+---@param p_Target { Position: Vec3, RoomLeft: number|nil, RoomRight: number|nil, Point: integer|nil }
+---@param p_From Vec3|nil where the way to the target starts
+---@param p_Position Vec3 of the soldier
+---@return boolean true if it steers back
+function Bot:_ZoneBackOnWay(p_State, p_Target, p_From, p_Position)
+	if not Registry.BOT.ZONE_BACK_ON_WAY or p_State.Vehicle or p_From == nil then
+		return false
+	end
+	local s_FromX, s_FromZ = p_From.x, p_From.z
+	local s_LineX, s_LineZ = p_Target.Position.x - s_FromX, p_Target.Position.z - s_FromZ
+	local s_Length = math.sqrt(s_LineX * s_LineX + s_LineZ * s_LineZ)
+	-- To its own point there is no way of the mesh (NavZones:ClosestFree).
+	if s_Length < 0.5 then
+		return false
+	end
+	s_LineX, s_LineZ = s_LineX / s_Length, s_LineZ / s_Length
+	local s_DeltaX, s_DeltaZ = p_Position.x - s_FromX, p_Position.z - s_FromZ
+	local s_Aside = s_DeltaX * s_LineZ - s_DeltaZ * s_LineX -- metres to the right
+	local s_Room = s_Aside > 0.0 and p_Target.RoomRight or s_Aside <= 0.0 and p_Target.RoomLeft or 0.0
+	if math.abs(s_Aside) <= s_Room + ZONE_BACK_MARGIN then
+		return false
+	end
+	local s_Along = s_DeltaX * s_LineX + s_DeltaZ * s_LineZ + ZONE_BACK_AHEAD
+	s_Along = math.max(0.0, math.min(s_Length, s_Along))
+	self._TargetPoint = {
+		Position = Vec3(s_FromX + s_LineX * s_Along, p_Position.y, s_FromZ + s_LineZ * s_Along),
+	}
+	-- The fast update doesn't skip it (UpdateTargetMovement).
+	self._NextTargetPoint = nil
+	if self.m_ActiveSpeedValue == BotMoveSpeeds.Sprint then
+		self.m_ActiveSpeedValue = BotMoveSpeeds.Normal
+		self._ZoneSpeedReason = 'back'
+	end
+	return true
+end
+
 ---Smoothing (Registry.BOT.ZONE_SMOOTHING): from a point of the mesh on to the next one, the bot turns before it gets
 ---there instead of walking to it and turning on the spot. Within ZONE_SMOOTH_ROOM of the point it already steers to a
 ---spot on the way to the next one (further along the closer it gets), and it counts the point as reached as soon as it
@@ -1451,7 +1958,8 @@ function Bot:_ZoneSmooth(p_State, p_Target, p_TargetPoint, p_Distance, p_Reach, 
 		return p_Reach
 	end
 	local s_NextPoint = p_State.Zone.Points[s_Next.Point]
-	local s_Room = math.min(ZONE_SMOOTH_ROOM, p_TargetPoint.Clearance, s_NextPoint and s_NextPoint.Clearance or 0.0)
+	local s_Room = math.min(ZONE_SMOOTH_ROOM, p_TargetPoint.Clearance - (p_Target.Shift or 0.0),
+		s_NextPoint and s_NextPoint.Clearance - (s_Next.Shift or 0.0) or 0.0)
 	if s_Room <= p_Reach then
 		return p_Reach
 	end
@@ -1469,6 +1977,73 @@ function Bot:_ZoneSmooth(p_State, p_Target, p_TargetPoint, p_Distance, p_Reach, 
 		end
 	end
 	return s_Room
+end
+
+---Whether the way climbs or drops steeply right before or after the target (stairs, a ramp).
+---@param p_State BotZoneState
+---@param p_Target { Position: Vec3 }
+---@return boolean
+function Bot:_ZoneOnStairs(p_State, p_Target)
+	local s_Here = p_Target.Position
+	for l_Offset = -1, 1, 2 do
+		local s_Other = p_State.Targets[p_State.Step + l_Offset]
+		local s_Position = s_Other ~= nil and s_Other.Position
+		if not s_Position and l_Offset == -1 and p_State.Zone.Points[p_State.Point] ~= nil then
+			s_Position = p_State.Zone.Points[p_State.Point].Position
+		end
+		if s_Position then
+			local s_Rise = math.abs(s_Position.y - s_Here.y)
+			local s_Away = math.sqrt((s_Position.x - s_Here.x) ^ 2 + (s_Position.z - s_Here.z) ^ 2)
+			if (s_Rise > ZONE_STEEP and s_Away < ZONE_STEEP_RANGE)
+				or (s_Rise > ZONE_STAIR_RISE and s_Rise > ZONE_STAIR_SLOPE * s_Away) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+---Fell off the stairs: back to the last target of this connection at the height it is at now, their foot.
+---@param p_State BotZoneState
+---@param p_Position Vec3 of the soldier
+---@return boolean
+function Bot:_ZoneBackToStairs(p_State, p_Position)
+	local s_Now = SharedUtils:GetTime()
+	local s_To = nil
+	for l_Step = p_State.Step, #p_State.Targets do
+		s_To = p_State.Targets[l_Step].Point
+		if s_To ~= nil then
+			break
+		end
+	end
+	local s_Fall = p_State.StairFall
+	if s_Fall == nil or s_Fall.Point ~= s_To or s_Now - s_Fall.Time > ZONE_STAIR_FORGET then
+		s_Fall = { Point = s_To, Count = 0, Time = s_Now }
+		p_State.StairFall = s_Fall
+	end
+	if s_Fall.Count >= ZONE_STAIR_TRIES then
+		return false
+	end
+	for l_Step = p_State.Step - 1, 1, -1 do
+		local s_Target = p_State.Targets[l_Step]
+		if (s_Target.Position.x - p_Position.x) ^ 2 + (s_Target.Position.z - p_Position.z) ^ 2 > ZONE_STAIR_BACK ^ 2 then
+			return false
+		end
+		if s_Target.Position.y - p_Position.y < ZONE_STAIR_FOOT then
+			s_Fall.Count = s_Fall.Count + 1
+			s_Fall.Time = s_Now
+			p_State.Step = l_Step
+			p_State.Progress = math.huge
+			p_State.Stuck = 0.0
+			m_Logger:Write(self.m_Player.name .. ' fell off the stairs in the zone of ' .. p_State.Zone.Name)
+			return true
+		end
+		-- The point it passed last: before it the way is another connection.
+		if s_Target.Point ~= nil then
+			return false
+		end
+	end
+	return false
 end
 
 ---Look-ahead: the bot goes on to the next target already when the straight way there is free, through the open space
@@ -1495,8 +2070,9 @@ function Bot:_ZoneInLine(p_State, p_Target, p_TargetPoint, p_Position, p_Distanc
 	if s_NextPoint == nil then
 		return false
 	end
-	local s_Radius = p_TargetPoint.Clearance * ZONE_INLINE_SHARE - ZONE_INLINE_MARGIN
-	local s_NextRadius = s_NextPoint.Clearance * ZONE_INLINE_SHARE - ZONE_INLINE_MARGIN
+	-- In a lane (NavZones _Lanes) the target lies beside its point.
+	local s_Radius = p_TargetPoint.Clearance * ZONE_INLINE_SHARE - ZONE_INLINE_MARGIN - (p_Target.Shift or 0.0)
+	local s_NextRadius = s_NextPoint.Clearance * ZONE_INLINE_SHARE - ZONE_INLINE_MARGIN - (s_Next.Shift or 0.0)
 	if s_Radius < ZONE_INLINE_MIN or s_NextRadius < ZONE_INLINE_MIN or p_Distance > s_Radius then
 		return false
 	end
@@ -1556,6 +2132,10 @@ function Bot:_ZoneAction(p_DeltaTime)
 		end
 		self:SetObjective('')
 		return true
+	end
+
+	if s_Action.Kind == 'flag' then
+		return self:_ZoneFlag(p_DeltaTime, s_Action)
 	end
 
 	-- MCOM: up to it (where the soldier stood on the recorded path, else close to the MCOM), then interact.
@@ -1661,6 +2241,65 @@ function Bot:_ZoneAction(p_DeltaTime)
 		end
 		self:SetObjective(s_Parent or '', self._ObjectiveMode)
 	end
+	return true
+end
+
+---Capture the flag, at the points of the mesh next to a flag: onto it. The game picks the flag of the others up for
+---the soldier that touches it, scores for the one that brings it to its own flag at its stand, and takes its own flag
+---home from where it lies. Its own flag at home the bot guards from where it is; the one that carries the other flag
+---walks onto the stand of its own (p_Action.AtStand) and waits there until its flag is back.
+---@param p_DeltaTime number
+---@param p_Action table
+---@return boolean true while the bot is in the zone
+function Bot:_ZoneFlag(p_DeltaTime, p_Action)
+	local s_State = self.m_Zone
+	---@cast s_State -nil
+	local s_Flag = p_Action.Flag
+	local s_Position = self.m_Player.soldier.worldTransform.trans
+	local s_Goal = p_Action.AtStand and s_Flag.Stand or s_Flag.Position
+	local s_DeltaX = s_Goal.x - s_Position.x
+	local s_DeltaZ = s_Goal.z - s_Position.z
+	local s_Distance = math.sqrt(s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ)
+	if s_Distance > ZONE_FLAG_REACH or math.abs(s_Goal.y - s_Position.y) > ZONE_FLAG_FLOOR then
+		-- It was taken away meanwhile: the way to where it is now.
+		s_State.Action = nil
+		self:_ZoneDecide()
+		return self.m_Zone ~= nil
+	end
+	local s_OwnFlag = s_Flag.Team == self.m_Player.teamId
+	-- Its own flag at home: it guards it. At the stand of the others while a mate takes their flag to the own base
+	-- (GameDirector:_FlagForward): it waits there, the flag comes back.
+	local s_Guards = s_OwnFlag and not p_Action.AtStand and s_Flag.State == 'home'
+		or not s_OwnFlag and p_Action.AtStand
+	if s_Guards then
+		s_State.Waiting = true
+		self:LookAround(p_DeltaTime)
+		return true
+	end
+	if s_Distance > ZONE_FLAG_TOUCH then
+		s_State.ActionTime = s_State.ActionTime + p_DeltaTime
+		if s_Distance < s_State.ActionBest - ZONE_MIN_PROGRESS then
+			s_State.ActionBest = s_Distance
+			s_State.ActionStall = 0.0
+		else
+			s_State.ActionStall = s_State.ActionStall + p_DeltaTime
+		end
+		if s_State.ActionStall > ZONE_FLAG_STALL then
+			-- Something in the way: from another point next to it.
+			m_Logger:Write(self.m_Player.name .. ' does not get to ' .. tostring(self._Objective))
+			self:SetObjective('')
+			return true
+		end
+		self.m_ActiveSpeedValue = s_Distance > ZONE_FLAG_SPRINT and BotMoveSpeeds.Sprint or BotMoveSpeeds.Normal
+		self._TargetPoint = { Position = s_Goal }
+		self._NextTargetPoint = nil
+		return true
+	end
+	-- On it: the game does the rest.
+	self.m_ActiveSpeedValue = BotMoveSpeeds.NoMovement
+	self._TargetPoint = nil
+	s_State.Waiting = true
+	self:LookAround(p_DeltaTime)
 	return true
 end
 
@@ -1869,7 +2508,7 @@ function Bot:_ZoneGiveUpConnection(p_Position, p_Target)
 			s_From = nil
 		end
 	end
-	if s_From ~= nil then
+	if s_From ~= nil and self._MeshTour == nil then
 		---@cast s_Next -nil
 		m_NavZones:BlockEdge(s_State.Zone, s_From, s_Next)
 		-- The only way on, and the bots keep getting stuck there: without it they would wait for good (MP_013 Rush, the
@@ -1882,7 +2521,7 @@ function Bot:_ZoneGiveUpConnection(p_Position, p_Target)
 	-- Trapped: the last ways all given up from the same spot (MP_003: in a pit at (-372, -291), 13 ways in 65 s until
 	-- it was killed). Out onto the next point, else back onto its own one (XP1_003: on stairs at MCOM 2 the mesh doesn't
 	-- cover, 20 m from it).
-	if not s_State.Vehicle then
+	if not s_State.Vehicle and self._MeshTour == nil then
 		local s_Now = SharedUtils:GetTime()
 		local s_Trap = self.m_ZoneTrap or {}
 		s_Trap[#s_Trap + 1] = { Position = p_Position:Clone(), Time = s_Now }
@@ -1933,6 +2572,11 @@ function Bot:_ZoneGiveUpConnection(p_Position, p_Target)
 			bot = self.m_Id,
 			crowded = s_Crowded or nil,
 		})
+	end
+
+	if self._MeshTour ~= nil then
+		g_MeshTour:GaveUp(self, s_State, s_Crowded)
+		return false
 	end
 
 	if s_State.Fails >= ZONE_MAX_FAILS then

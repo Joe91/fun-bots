@@ -85,6 +85,9 @@ function Bot:__init(p_Player)
 	-- TODO: this whole block could be moved to an inner class `Bot.Loadout = class('Bot.Loadout')`.
 	---@type BotKits|integer
 	self.m_Kit = nil
+	-- The kit its weapons are of, nil without weapons of a kit (Scavenger).
+	---@type BotKits|integer|nil
+	self.m_WeaponKit = nil
 	-- Kit of the name of the bot. The spawner uses it, as long as the kit-limits allow it.
 	---@type BotKits|nil
 	self.m_PreferredKit = nil
@@ -147,7 +150,6 @@ function Bot:__init(p_Player)
 	self._MeleeCooldownTimer = 0.0
 	self._ShootTraceTimer = 0.0
 	self._ActionTimer = 0.0
-	self._BrakeTimer = 0.0
 	self._SpawnProtectionTimer = 0.0
 	self._DefendTimer = 0.0
 	self._SidewardsTimer = 0.0
@@ -185,8 +187,8 @@ function Bot:__init(p_Player)
 	self.m_StrafeValue = 0.0
 
 	-- Path-offset (see Bot:ApplyPathOffset).
-	---@type integer|nil
-	self.m_PathSide = nil
+	---@type number|nil
+	self.m_PathLane = nil
 	self.m_OffsetDistance = 0.0
 	self.m_OffsetFactor = 0.0
 	self.m_OffsetCenterTimer = 0.0
@@ -242,6 +244,9 @@ function Bot:__init(p_Player)
 	self._BreachCount = 0
 	-- Out of a vehicle: onto the mesh once on the ground (VehicleActions, UpdateNormalMovement).
 	self._MeshAfterExit = false
+	-- Where the vehicle stood it got out of last, and when (Bot:_OnGround).
+	---@type { Position: Vec3, Time: number }|nil
+	self._ExitedAt = nil
 	self._MeshRetryTimer = 0.0
 	-- The node of the paths the bot decided at last (NavRoutes:Step): it doesn't go straight back there.
 	self._NavCame = nil
@@ -255,7 +260,12 @@ function Bot:__init(p_Player)
 	self._GroundProbeTime = 0.0
 	-- Seconds the chopper still levels out and climbs (attacking too low, VehicleChopperControl).
 	self._ChopperRecoverTime = 0.0
+	-- Seconds the chopper hangs on something, and still backs off from it (VehicleChopperControl:_CheckWedged).
+	self._ChopperWedgedTime = 0.0
+	self._ChopperBackOffTime = 0.0
 	self._PassengerExitTime = nil
+	-- Capture the flag, in a vehicle close to the flag (GameDirector:_StaysAtFlag).
+	self._FlagDrive = nil
 	-- The point of the mesh the bot was put onto last, and when (Bot:OnDiedAfterPut).
 	self._PutOnto = nil
 	-- The last answer of _ZoneRejoinPoint: { Point, Objective, Time, Result }.
@@ -278,6 +288,29 @@ function Bot:__init(p_Player)
 	self._VehicleAnchor = nil
 	self._VehicleGoal = nil
 	self._VehicleStart = nil
+	---@type table|nil the start of a drive (VehicleMovement:UpdateStartVehicle)
+	self._StartTurn = nil
+	---@type number|nil since when the driver waits for an objective
+	self._StartWait = nil
+	-- Other vehicles in the way of the driver (VehicleMovement:UpdateTraffic): where it drives round one, how long it
+	-- waited, whether it brakes for one (no obstacle, not stuck).
+	self._TrafficDetour = nil
+	self._TrafficWait = 0.0
+	self._TrafficBraking = false
+	---@type table|nil where the driver turns round (VehicleMovement:_TurnToObjective)
+	self._TurnPlan = nil
+	-- Radians between the heading of the vehicle and where the driver wants to go, and the turn on the spot it makes
+	-- (VehicleMovement:_TurnsOnTheSpot).
+	self._DrivingTurn = 0.0
+	---@type table|nil
+	self._Pivot = nil
+	-- On the brake while it turns: a tracked vehicle steers the other way round then, as in reverse.
+	self._PivotBraking = false
+	---@type number|nil speed the bends ahead allow (VehicleMovement:_BendSpeed)
+	self._BendLimit = nil
+	---@type table|nil the points ahead on its route (VehicleMovement:_RouteAhead)
+	self._RouteAhead = nil
+	self._TrafficState = nil
 	self._VehicleGoalBest = 0.0
 	self._VehicleGoalTime = 0.0
 	self._VehicleStuckTime = 0.0
@@ -298,6 +331,11 @@ function Bot:__init(p_Player)
 	self._JetAbortAttackActive = false
 	self._JetTakeoffActive = false
 	self._ExitVehicleHealth = 0.0
+	-- The vehicle it got out of to repair it (_CheckOwnRepair).
+	---@type ControllableEntity|nil
+	self._OwnRepairEntity = nil
+	self._OwnRepairSoldierHealth = 0.0
+	self._NextOwnRepair = 0.0
 	-- When a passenger checks next whether it can get out here (_CheckShouldExitVehicleIfPassenger).
 	self._PassengerExitCheck = 0.0
 	self._LastVehicleHealth = 0.0
@@ -309,6 +347,10 @@ function Bot:__init(p_Player)
 	-- Normal driving (also chopper yaw).
 	---@type PidController
 	self._Pid_Drv_Yaw = PidController(5, 1.5, 0.007, 1.0)
+	-- Vehicles that go on turning by themselves (SwingsWhenSteering). Damped by how fast they turn: without it the skid
+	-- loader swung 25 degrees to both sides and hardly moved.
+	---@type PidController
+	self._Pid_Drv_YawSwinging = PidController(2, 0.3, 1.0, 1.0, true)
 	-- Plane (speed).
 	---@type PidController
 	self._Pid_Drv_Throttle = PidController(3, 1.5, 0.007, 1.0)
@@ -350,6 +392,9 @@ function Bot:__init(p_Player)
 	self._AimAcquire = true
 	self._AimDriftYaw = 0.0
 	self._AimDriftPitch = 0.0
+	-- How far the bot pulled the sight back onto the target against recoil and spread.
+	self._AimCorrectionPitch = 0.0
+	self._AimCorrectionYaw = 0.0
 	self._AimAcquireYaw = 0.0
 	self._AimAcquirePitch = 0.0
 	self._AimFlinchYaw = 0.0
@@ -494,17 +539,31 @@ function Bot:_CheckForVehicleActions(p_DeltaTime, p_AttackActive)
 		local s_CurrentVehicleHealth = 0
 		if s_VehicleEntity then
 			s_CurrentVehicleHealth = PhysicsEntity(s_VehicleEntity).internalHealth
+			g_GameDirector:NoteVehicleHealth(s_VehicleEntity, s_CurrentVehicleHealth)
 		end
 
 		if s_CurrentVehicleHealth <= self._ExitVehicleHealth then
-			if math.random(0, 100) <= Registry.VEHICLES.VEHICLE_PROBABILITY_EXIT_LOW_HEALTH then
+			if math.random(1, 100) <= Registry.VEHICLES.VEHICLE_PROBABILITY_EXIT_LOW_HEALTH then
 				self:AbortAttack()
 				self:ExitVehicle()
+			else
+				-- Rolled once: stays in it (the limit is set again when it enters a vehicle).
+				self._ExitVehicleHealth = -1.0
 			end
 		end
 	end
 
+	if s_InVehicle then
+		self:_CheckExtinguisher(s_VehicleEntity)
+		self:_CheckOwnRepair(s_VehicleEntity, p_AttackActive)
+	end
+
 	self:_CheckShouldExitVehicleIfPassenger(s_VehicleEntity, s_OnVehicle)
+
+	-- It gets out (_DoExitVehicle): no other seat. The passenger of a stuck Vodnik took the wheel as the driver left it.
+	if self._ExitVehicleActive then
+		return
+	end
 
 	if m_Vehicles:IsVehicleType(self.m_ActiveVehicle, VehicleTypes.MobileArtillery)
 		or m_Vehicles:IsVehicleType(self.m_ActiveVehicle, VehicleTypes.LightAA)
@@ -536,7 +595,9 @@ function Bot:_CheckForVehicleActions(p_DeltaTime, p_AttackActive)
 			self._VehicleSeatTimer = 0
 
 			if s_InVehicle and self.m_ActiveVehicle.Type ~= VehicleTypes.Gunship then -- In vehicle.
-				for l_SeatIndex = 0, self.m_Player.controlledEntryId do
+				-- Not the seat of the driver who repairs it.
+				local s_First = g_GameDirector:IsRepairedByOther(s_VehicleEntity, self.m_Id) and 1 or 0
+				for l_SeatIndex = s_First, self.m_Player.controlledEntryId do
 					if s_VehicleEntity:GetPlayerInEntry(l_SeatIndex) == nil then
 						-- Better seat available → switch seats.
 						m_Logger:Write('switch to better seat')
@@ -874,8 +935,15 @@ local VEHICLE_ZONE_START_RANGE = 20.0
 function Bot:FindVehiclePath(p_Position)
 	local s_Node = g_GameDirector:FindClosestPath(p_Position, true, true, self.m_ActiveVehicle.Terrain)
 
+	if self.m_Player.controlledEntryId == 0 and self.m_Zone == nil and self:_StartFreeDrive(p_Position) then
+		if s_Node ~= nil then
+			self._PathIndex = s_Node.PathIndex
+			self._CurrentWayPoint = s_Node.PointIndex
+		end
+		return
+	end
 	if Registry.BOT.USE_VEHICLE_ZONE_NETWORKS
-		and (self.m_ActiveVehicle.Terrain == VehicleTerrains.Land or self.m_ActiveVehicle.Terrain == VehicleTerrains.Amphibious)
+		and m_Vehicles:IsLandVehicle(self.m_ActiveVehicle)
 		and self.m_Player.controlledEntryId == 0 and self.m_Zone == nil then
 		local s_Zone, s_Point = m_NavZones:VehicleZoneAt(p_Position, VEHICLE_ZONE_START_RANGE, self._Objective)
 		local s_PathDistance = s_Node ~= nil and s_Node.Position:Distance(p_Position) or math.huge
@@ -952,6 +1020,7 @@ function Bot:AbortAttack()
 
 		self._JetAbortAttackActive = true
 		self._Pid_Drv_Yaw:Reset()
+		self._Pid_Drv_YawSwinging:Reset()
 		self._Pid_Drv_Tilt:Reset()
 		self._Pid_Drv_Roll:Reset()
 		self._Pid_Jet_Pitch:Reset()

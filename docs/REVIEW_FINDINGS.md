@@ -1,134 +1,153 @@
-# Review Findings (branch `dev`)
+# Review Findings
 
-Open items from the code reviews of `ext/`, `WebUI/` and `fun-bots-helper/` and from the clientless playtests. Fixed
-items are removed; their write-ups are in the git history of this file. Checked against the code and playtests of
-2026-10-29 for v3.6.0 (47 rounds on 36 layouts: Rush, Squad Rush, Conquest, Conquest Assault, Tank and Air
-Superiority, Scavenger, Domination, CTF, TDM, Gun Master, Squad Deathmatch).
+Open items of `ext/`, `WebUI/`, the tools and the level data from the review of 2026-12-02, looked through again on 2026-12-30.
+Fixed items and the measurements are in the git history of this file. What comes next: [TASKS.md](TASKS.md).
+
+Rating: **High** = players or the test rounds are affected in most rounds, **Medium** = on some levels or in some
+setups, **Low** = rare, cosmetic or cleanup. Effort: S = up to an hour, M = a session, L = several sessions.
 
 ---
+
+## Stability and security
+
+**P7. Server crashes. High, not fixable in the mod so far.** The most frequent one is `vu.com+0xab404a/d/f`: 25 times
+since 2026-09-24, all with the same call chain in a worker thread of the engine, no Lua frame, the read addresses are
+freed memory (use-after-free). It also happens without a client, and the recordings before it show no common trigger.
+`vu.com` is encrypted on disk, the dumps hold no code: no disassembly. It gets more frequent under load: no more than 7
+game-servers on the host. A second one jumps to a bad address on the main thread (return addresses `vu.com+0x6c1023`,
+`+0x6c3c67`, `+0x6c5a44`): 2026-10-21, 10-30 and 12-23 (MP_Subway TDM). Other crashes and hangs seen once each: MP_017 Rush right after two `stranded` respawns into a
+mate's vehicle (not reproduced), loading XP5_003 CQL and MP_003 Rush, XP1_003 CAL, `modList.reloadExtensions` on
+several instances at once, `vu.com+0xd374f` at a level change from MP_012 to XP3_Desert CQL (2026-12-23), a hang on MP_017 conquest large (idle, no dump, RCON dead) and a lost bridge on MP_018 Rush. 2026-12-23 one on XP1_003 squad deathmatch after a
+minute (main thread in an endless loop, no dump; not again in four more rounds there).
+Open: send the dumps to the VU developers.
+
+**X2. NetEvents of the clients are not checked for their shape. Mostly done 2026-12-23.** Left:
+`FunBotServer:OnClientRayStats` formats client values with `%d` (debug stats only).
+
+**I4. Permissions are keyed by player name. Medium, M.** The GUID is stored, not used: whoever joins with the name of
+an admin has their permissions. `PermissionManager:AddPermission` stores the name as typed, the lookup uses the name of
+the player: `funbots.Permissions joe91 ...` does nothing for the player `Joe91` until the next start.
 
 ## Gameplay
 
-**P0. Rush balance differs by level.** 2026-10-18 (12 layouts, 900 s, factor 0.85): 1.7 MCOMs destroyed per 10 min.
-XP4_Parl lost all 8 in 9 min and MP_001 lost 6, while XP1_003, XP5_001, XP4_Quake and MP_018 lost only MCOM 1 before
-the attackers ran out of tickets (XP5_003: 0-1 MCOMs in four rounds of 10 min). MP_017 varies most: since the kills of
-the mod cost no tickets (2026-10-18) one of two rounds destroyed 5 MCOMs, the other armed none (the attackers didn't get ashore: 46 of 117 lives began there,
-against 198 of 239). 2026-10-20 (22 rounds of 900 s): 0-6 MCOMs per round, 0 in most. With the attackers getting off
-the ship again (2026-10-20: boats, AMTRAC passenger seats) stage 1 still mostly holds: the attack fails at the beach
-and the MCOMs, not on the ship.
+**P0. Rush: the attack differs by level. High, L.** Factor 1.0 (`RUSH_DEFENDER_FACTOR`): 1.59 MCOMs destroyed per 10 min, with
+0.9: 1.95 (13 layouts, one round of 15 min each). The same layout differs by up to 4 MCOMs between two rounds, so the numbers
+don't support a factor per level. Weak with both: MP_018, XP5_003, XP3_Valley and MP_007. The attackers rarely reach the MCOM
+there: they spawn 190-540 m away and 50-75 % die within 30 m of one spot. Since then wide meshes on 13 levels, own ways for each
+bot and defenders that stay at destroyed MCOMs. Not tried: some defenders further forward instead of all at the MCOM.
 
-**P4. Connections with a single way.** From the recordings (`routes.py`): MP_007 Rush spawn 6 ↔ spawn us 3 (paths
-39/5), mcom 2 ↔ spawn us 3, mcom 1 ↔ spawn 5; XP3_Valley Rush mcom 2 ↔ spawn ru 8 (path 38). Record another path
-there.
+**P10. MP_017 and MP_018 Rush: the ships. Medium, M.** MP_017: the helicopters on the top deck (y 88) have no mesh
+around them, bots only get in by spawning into them. Bots that spawn in the well deck after all boats left are stranded
+(34 `stranded` kills a round at spawn us 2, (-210, 69, 590)) and respawn at a mate. Boats wedge in the well deck at
+(-212, 66, 578) and unload at the beach end of path 74 (-331, 68, 320, about 20 `vehicle_stuck` a round). The AAV stops
+at the lip of the quay ramp at (-151.5, 69, 220) on path 75, points 20-23, then skips ten points and turns into the
+edge (52-162 s a round): it needs another landing, found with a drive test. MP_018: stranded kills on the ship (spawn us
+6), its boats lie 3.7-5.5 m below the deck, 60-120 `zone_stuck` a round in the water at (-239..-244, 88, -842..-859).
 
-**P5. Obstacles on deathmatch paths** (squad deathmatch has no mesh): XP4_Parl path 10 waypoints 80-88, path 4
-waypoints 440-442; MP_011 path 1 waypoints 58-66, paths 2 and 4 at (5-26, -5, 45).
+**P4. Connections with a single way. Low, S each (in game).** MP_007 Rush spawn 6 ↔ spawn us 3 (paths 39/5),
+mcom 2 ↔ spawn us 3, mcom 1 ↔ spawn 5; XP3_Valley Rush mcom 2 ↔ spawn ru 8 (path 38); MP_012 Squad Rush, the way
+between foot paths 2 and 1 (36 m). Record another path there.
 
-**P8. Rush: a defender stuck on the way to the arm spot interacts from where it is** (MP_Subway MCOM 2: 4.7 m away,
-`_ZoneAction` stall).
+**P5. Obstacles on deathmatch paths.** **Low, S each (in game).** MP_011 path 9 a trap
+of about 40 s at (26, -5, 46), paths 2 and 4 at (5-26, -5, 45), path 1 waypoints 58-66; XP4_Parl path 10 waypoints
+80-88, path 4 waypoints 440-442 (no trap over 30 s, a few `standing_still`).
 
-**P10. MP_017 Rush: the helicopters on the top deck of the ship** (y 88) have no mesh around them: bots only get in
-by spawning into them. Boats wedge in the well deck at (-212, 66, 578): marked stuck, nobody takes them for a while.
-MP_018 Rush is alike: 27 stranded kills a round on the ship (spawn us 6), its boats lie 3.7-5.5 m below the deck
-(far ring raised to 6 m), 120 `zone_stuck` of bots in the water next to it at (-243, 87, -856).
+**P12. Grenades are rare. Low, M.** 0.00-0.05 throws per bot-minute: only at the last known position of a target out
+of sight for 1.2 s, and only with a free arc (`_IsGrenadeArcFree`). The throws themselves work.
 
-**P11. Bots repair only on request.** `Bot:Repair` runs only from the commo rose of a player
-(`BotManager:RepairVehicle`): engineers never repair the vehicles of bots (0 repairs in 8 rounds with vehicles).
+**P8. Rush: a defender stuck on the way to the arm spot interacts from where it is. Low, S.** MP_Subway MCOM 2: 4.7 m
+away (`_ZoneAction` stall).
 
-**P12. Grenades are rare** (0.00-0.05 throws per bot-minute, 0 in two rounds of MP_Subway conquest): only at the last
-known position of a target out of sight for 1.2 s, and only with a free arc (`_IsGrenadeArcFree`, ceilings in the metro).
-The throws themselves work (median 1.4 s, no timeouts).
+**Mobile artillery and light AA: untested in game. Low, S.** Their drivers attack from the gunner seat
+(`Bot:_CheckForVehicleActions`) and drive on after it (`_DriveOnAfterSeatChange`). Check that they switch, score and
+drive on. It needs a level where the team holds the flag of its artillery: on XP3_Alborz conquest small the BM-23 (STAR
+1466) spawns at B, which RU holds nearly all the round, and only bots without an objective take vehicles.
 
-**Mobile artillery and light AA (test in game).** Their drivers attack from the gunner seat (`Bot:_CheckForVehicleActions`)
-and drive on after it (`Bot:_DriveOnAfterSeatChange`). Check on an Armored Kill map that they switch, score and drive on.
+**G1. Conquest: only the flag in the middle is fought over. Medium, M (feature).** MP_012 conquest small, 16-19 min: B
+changes hands, A and C never. The 7-8 bots a team sends to the far flag die around B on the way.
+Tried 2026-12-23: half of the lives go around the other flags (branch `conquest-flanks`). Three rounds of 8 min per
+setting on MP_012, XP3_Desert and MP_018: the flags away from the middle change hands as often as before (5.4 -> 5.9 per
+10 min), 14 % fewer kills. Not merged. The bots are sent there (20-47 % of a team), so neither the choice of the flag nor
+the way seems to be the reason; open: whether they arrive one by one and lose against the defenders.
+
+**M1. Scavenger has no objectives. Low, L (feature).** No mesh, no labels: a mesh per layout and the mode in
+`SetGameMode`, like Domination. An idea from `TODO.txt` of the same kind: the paths of all layouts of a level combined.
 
 ## Navigation
 
-**Z6. The parts of the mesh ignore one-way connections.** `_ComputeParts` joins both ends of a jump down, so a goal on a
-deck can be picked from below (`Route` nil, the bot waits a cycle). There are more of them since the rescan: 107 on
-34 levels. The lint could flag areas only a drop leads into.
+**Z6. The parts of the mesh ignore one-way connections. Medium, M.** `NavZones._ComputeParts` follows every connection
+and puts both ends into one part, so a goal on a deck only a jump leads down from can be picked from below (`Route` nil,
+the bot waits a cycle). 107 such connections on 34 levels. Parts per direction (strongly connected) would stop a bot on
+such a deck from picking a goal below it; it needs the order of the parts (which part leads into which) as well. The
+lint could flag areas only a drop leads into.
 
-**P9. What is left after the rescan of all levels.** XP3_Valley Rush is back to 4.0 `zone_stuck`/min. MP_Subway: the
-junction of path 23 at its first waypoint clips a pillar at (-97.7, 69.8, -123.3). MP_017: bots on path 74 (boat/AAV to
-the beach) stand off the mesh for 30-70 s.
+**P17. XP4_FD Rush stage 3: the routes lead the attackers out of the combat area. Medium, M.** Up the staircases at (40,
+68, -20) and (40, 68, -40) onto the floor above (y 70): they turn back, wait at the border and take the same way again
+(130-190 border waits a round, 7-10 `no_progress` respawns). The combat areas of XP4_FD are per team: that floor is used
+by the defenders in stages 2 and 3, but is outside the area of the attackers in stage 3. So the stairs can't be left out
+of the mesh; the routes need a cost per team and stage where its soldiers leave the area. The team danger doesn't do it
+(it weighs for 75 % of the lives and fades in a minute). A new census lists the shapes in the layer of the mode
+(`combatAreas[].candidates`), which one belongs to which team and stage is still open.
 
-**P13. What is left of the corners at the ends of obstacles.** All 97 layouts were cut again on 2026-10-24 with
-`navzones._center_corners` (a corner with less than 1 m room moves up to 2 cells to more room; routes keep the cost of
-the census corners; a connection the check blocks with moved corners gets the census corners again, `blockedCentered`)
-and the check casting across each corner, twice. MP_Subway conquest: the bots that ran into the barrier at (-167, 65,
--432) went from 29 to 6 a round. Left there: bots that drift 1.5 m east of 387-614 into a structure at the south end of
-the barrier (-167.8, 65, -435.9), about 10 a round. Gains elsewhere are modest (per rush stage `zone_stuck` 0-25 % lower, conquest about the same); a new
-census changes nothing (cells measured again: 0.00 % differ).
+**M0. Domination (XP2). Medium, M.**
+- The zone of Factory's C has a single mesh point (capture radius 4 m, points 5 m apart): the census needs a point at
+  the flag for small zones.
+- Each level has two HQs per team of the same name; NavZones keeps the first in the mesh file. On XP2_Factory and
+  XP2_Palace that is the one on the ground, on XP2_Office and XP2_Skybar the one high above the middle of the level.
+  Which one the game uses is open.
+- A third of the spawns land next to enemies (XP2_Office 34 %, XP2_Factory 31 %).
+- Stuck spots: XP2_Office (-78, 4, -45), about 40 `zone_stuck`/`zone_force` a round, south of the connection blocked
+  by hand; XP2_Factory (-22, 14, 4) about 100 `zone_stuck` and (-12, 14, -25) about 30.
 
-**Checks edited by hand** (2026-10-30, in `tools/debug-server/census/<map>.checks.json`, which is not in git: a new check
-of these levels writes them anew, put the entries back). MP_001 squad rush: the check blocked the junctions of path 1 to
-its waypoints 1-8 one after another, the cut ended at waypoint 9 behind something on the way (the path walks over it, the
-bots on the mesh don't): the attackers stayed at spawn us 1, 19-40 `no_progress` a round, no MCOM destroyed. The junction
-to waypoint 1 is no longer blocked (as before the rescan): both MCOMs fall, 0-1 `no_progress`. XP2_Office: point (26, 1.3,
--41.5) is boxed in by something the census and the check don't see (60-80 bots a round put across its two connections)
-and the connection (-78.5, 3.8, -28.5)-(-78, 4.4, -34.5) leads into the side of the stairs: both blocked. Domination 74 ->
-3 bots put across a round, Gun Master 76 -> 32.
+**P16. MP_013 Rush: bots slide down the slope off paths 8 and 9. Low, M.** Stage 3, MCOMs 5/6: they walk straight back
+to their waypoint 30 m away at the same height, traps of 30-55 s at (-10..15, 215, 0) and (-112, 225, -14). 0-6 a
+round, more the longer stage 3 lasts.
 
-**P15. XP3_Desert conquest: a corner of the mesh under a parked vehicle.** The Tunguska at spawn ru 1 (-815.5, 68.7,
--148.4) stands on a corner of the mesh (the check leaves out hits next to vehicle spawns: they usually drive off). The
-bots take no AA vehicle, it stays: 1-2 bots a round walk into it (21-46 `zone_stuck`, `vehicle_unreachable` every 30 s
-for the buggies behind it).
-
-**P16. MP_013 rush: bots slide down the slope off paths 8 and 9** (stage 3, MCOMs 5/6) and walk straight back to
-their waypoint 30 m away at the same height: traps of 30-55 s at (-10..15, 215, 0) and (-112, 225, -14), then
-`off_mesh` / `no_progress`. 0-6 traps a round on the old and the new mesh (P13 pilot: 2.1 vs 1.3 in 8 / 9 rounds),
-more the longer a round stays in stage 3.
-
-**P17. XP4_FD rush stage 3: the routes lead the attackers out of the combat area.** Up the staircases at (40, 68,
--20) and (40, 68, -40) onto the floor above (y 70), outside the area of stage 3: they turn back, wait at the border
-(`Bot:OnCombatAreaLeft`, `BORDER_WAIT`) and take the same way again, 20-25 times a minute while stage 3 lasts (2026-10-29:
-130-190 border waits a round, 7-10 `no_progress` respawns). The routes don't know the combat area. Tried: the spot where a
-bot leaves the area as team danger (`NavZones:OnKilled`): no change (23 vs 25 a minute), removed.
-
-**M0. Domination (XP2).** The zone of Factory's C has a single mesh point (capture radius 4 m, points 5 m apart): the
-census needs a point at the flag for small zones. Each level has two HQs per team of the same name (NavZones warns and
-drops the second). Many spawns land next to enemies (XP2_Office 49 %, XP2_Factory 35 %). XP2_Office (also its
-Gun Master and TDM): bots get stuck on (-82.5, 3.8, -61.5)-(-78.5, 3.8, -65.5) between desks
-(6-12 put across a round), the only way into 23 points of the mesh: not blocked.
-
-**P18. MP_017 conquest large: a spawn 28 m from path 12** at (-663, 68, 63), no mesh within 140 m. The bots walk straight
-to waypoint 81 and stand at (-663, 68, 59) for 50-70 s (5 a round), skipping through the waypoints of the path without
-moving (`_ObstacleHandling`: a target more than 1.5 m higher or lower counts as reached at once). The spawn rule of
-2026-10-29 (`SPAWN_PATH_RANGE`, onto the waypoint) should put them onto the path but doesn't there, cause unknown.
-
-**M1. Scavenger and CTF have no objectives** (no mesh, no labels). Scavenger needs a mesh per layout and the mode in
-`SetGameMode`, like Domination. CTF also needs flag pickup (Interact) and carrying the flag to the own stand.
-
-## Stability
-
-**P7. Server crashes.** 2026-10-29/30: three in 1¾ h with 8 game-servers on the host (load ~10 on 12 cores, 8 GB in
-swap), none in the 1¾ h after with 7 (~12 server-hours, about 60 rounds). MP_007 conquest large 394 s into the round (a bot
-spawned into a vehicle 4 s before), XP1_002 TDM 194 s in and XP5_002 squad deathmatch 140 s in (infantry only); nothing
-in the logs (wine output included), nothing common in the last events, the reruns played. Likely the load of the host,
-not proven. 2026-10-18: MP_017 Rush 94 s into the round, the log ends without an error. It came ~1 s after
-two `stranded` kills on the ship. Those bots respawn into a mate's AAV/boat ~300 m away (`_EnterVehicleEntity` right
-after the spawn), similar to the two crashes from debug commands (engine null-read at `vu.com+0x119501f`). Four reruns
-with ~120 such respawns didn't crash, so it isn't proven. Earlier: loading XP5_003 CQL and MP_003 Rush once each, and
-`modList.reloadExtensions` on several instances at once.
+**P18. MP_017 conquest large: bots stand at a vehicle spawn off the paths. Low, M.** At (-663, 68, 60), no mesh within
+140 m: bots stand there for 30-70 s and skip through the waypoints without moving (`Bot:_ObstacleHandling`: a target
+more than 1.5 m higher or lower sets the retry counter to its end at once). The closest waypoint (path 12, point 79) is
+27.6 m away and 2.6 m higher. Likely cause: bots that get out of the vehicles stuck at their spawn at (-667, 67, 67)
+stand there on foot, where the `SPAWN_PATH_RANGE` rule doesn't apply. Also on that layout: about 50
+`zone_stuck`/`zone_force` a round at (-508, 68, 143).
 
 ## Code
 
-- **I3.** `Chat.lua` and `UIServer:_onBotEditorEvent` are long `if/elseif` chains: a table of `{permission, handler}`;
-  debug-only commands (`!car`, `!caryaw`, `!cardiff`, `!weap`, `!dbg`, `!perks`, `!objectives`) behind `Registry.DEBUG`.
-- **I4.** Key permissions by account GUID instead of player name (the GUID is stored, not used).
+**C5. `DisableUserInterface = false` from the database is ignored over a `true` in `Config.lua`. Low, S.** The events
+are subscribed when the files are loaded, before the saved settings are read. (`DisableRCONCommands` is checked with each
+command since 2026-12-23.)
+
+**C6. `FunBotServer:OnBulletEntityCollision` looks the game settings up for every bullet of a bot. Low, S.**
+`ResourceManager:GetSettings`, a cast and `MakeWritable` per collision: keep the instance. Measure it first
+(`profile_functions`), it is not among the profiled functions.
+
+**I3. Long `if/elseif` chains. Low, M.** `ChatCommands:Execute` (661 lines), `FunBotUIServer:_onBotEditorEvent` (320)
+and `FunBotUIPathMenu:_OnPathMenuRequest` (779): a table of `{permission, handler}`; debug-only commands (`!car`,
+`!caryaw`, `!cardiff`, `!weap`, `!dbg`, `!perks`, `!objectives`) behind `Registry.DEBUG`.
+
+**T11. Size and structure. Low, L.** `GameDirector.lua` has about 4600 lines (objectives, vehicles, rush, capture the
+flag, progress checks, spawn helpers): split it by these subjects. Longest functions: `Bot:UpdateNormalMovement` 468
+lines, `GameDirector:OnEngineUpdate` 414, `VehicleMovement:UpdateNormalMovementVehicle` 342,
+`BotSpawner:UpdateBotAmountAndTeam` 308 (four spawn modes with the same loop). Older ideas: inner classes for persona
+and loadout in `Bot.lua`, own states for revive/repair/C4, weapon selection with reload, the gunship state, defib checks
+that assume vanilla kits, Enter in `BotEditor.js`.
+
+**T12. The language server is not part of CI. Low, M.** 131 warnings locally, most of them soldiers and actions the
+server can't prove non-nil. Annotate or guard the real ones (`BotZoneMovement:_ZoneAction`, `BotMovement` 1071-1500,
+`VehicleMovement` 700-870), then the check can fail on new ones.
+
+**Small ones, Low, S each.**
 - **T2.** `FunBotServer:OnServerSettingsCallback` sets `isRenderDamageEvents = true` ("TODO: what is this doing?").
 - **T4.** `_UpdateLookAroundPassenger` uses relative yaws (`StateOnVehicleIdle`).
-- **T5.** `UpdateVehicleMovableId` calls `ResetSpawnVars()` on every seat change. Check whether resetting the inputs
-  and the PID controllers is enough.
+- **T5.** `UpdateVehicleMovableId` calls `ResetSpawnVars()` on every seat change: are the inputs and PID controllers
+  enough?
 - **T7.** `BotSpawner:_ConquestSpawn` has its own spawn path ("unify it?").
 - **T10.** Projectile speed of the IFV TOW missile is unknown (`VehicleData.lua`).
-- **T11.** Refactoring ideas: inner classes for persona/loadout in `Bot.lua`, own states for revive/repair/C4, weapon
-  selection with reload, the gunship state, `OnAutoTeamEntityDataCallback`, defib checks that assume vanilla kits,
-  Enter in `BotEditor.js`.
+- `waypoints_show_spawns/lines/labels` change `Config` for everybody but only tell the player who asked.
 
----
+## Repository
 
-## Next
-
-1. **Z6:** the parts of the mesh with the one-way connections (107 on 34 levels now).
-2. **P4/P5:** record the missing paths (single ways, deathmatch obstacles).
+**R1. `mod.db` is tracked, 57 MB, and changed by every server start. Medium, M.** It is in `.gitignore` and in the
+index: 356 commits touch it, and the working copy always differs because the servers write their settings into it
+(the release rule "drop `FB_Settings` / `FB_Config_Trace`" exists for that). Build it from `mapfiles/` and `navzones/`
+in the release workflow, or add a script that writes the clean file into the index. `.git` takes 4.2 GB on disk with a
+pack of 631 MB: `git gc` gets most of it back.

@@ -6,6 +6,8 @@ A census file (census/<level>_<mode>.json.gz) holds:
      "entities": {capturePoints, spawns, vehicleSpawns, combatAreas, mcoms, vehicles, objectives, entityTypes, ...},
      "nodes": {"<path>": {"loops", "objectives", "vehicles", "points", "inputs", "ground", "normal", "water",
                           "ceiling", "left", "right", "next", "nextHit", "actions"}},
+     "recorded": {"<path>": ...},   (foot paths of the census before, as recorded, if they are cut by now)
+     "rooms": {"<path>": {"left", "right", "sum"}},
      "links": [[path, point, path, point, [fraction | false, ...], kind | false], ...],
      "areas": [{"name", "kind", "center", "radius", "x0", "z0", "step", "columns", "rows", "layers",
                 "cells": [[cell, ...] per row]}]}
@@ -38,10 +40,14 @@ class Census:
         self.mode = str(event.get("mode") or "")
         self.paths_name = str(event.get("paths") or "")
         self.parts = as_list(event.get("parts"))
+        # A strip of the ground of a level (census level): only saved, for level.join.
+        self.strip = bool(event.get("strip"))
         self.created = time.strftime("%Y-%m-%d %H:%M:%S")
         self.entities: dict | None = None
         self.nodes: dict[int, dict] = {}
         self.links: list[list] = []
+        # Metres a soldier can walk beside each waypoint, sum: of x + z of the waypoints.
+        self.rooms: dict[int, dict] = {}
         self.areas: dict[int, dict] = {}
         self.summary: dict | None = None
         self.error: str | None = None
@@ -68,6 +74,12 @@ class Census:
             point, other_path, other_point, fractions, kind = as_list(link)
             self.links.append([path, int(point), int(other_path), int(other_point), as_list(fractions), kind])
 
+    def add_rooms(self, event: dict) -> None:
+        entry = self.rooms.setdefault(int(event["path"]), {"left": [], "right": [], "sum": 0.0})
+        entry["left"].extend(int(value) for value in as_list(event.get("left")))
+        entry["right"].extend(int(value) for value in as_list(event.get("right")))
+        entry["sum"] = round(entry["sum"] + float(event.get("sum") or 0.0), 2)
+
     def add_area(self, event: dict) -> dict:
         area = {key: event.get(key) for key in ("name", "kind", "center", "radius", "x0", "z0", "step", "columns",
                                                  "rows", "layers")}
@@ -75,6 +87,8 @@ class Census:
             area["spawns"] = as_list(event.get("spawns"))  # spawn areas: where the soldiers appear, on the ground
         if event.get("discs"):
             area["discs"] = as_list(event.get("discs"))  # ways: [x, z, radius] along the way, only they are measured
+        if event.get("polygon"):
+            area["polygon"] = as_list(event.get("polygon"))  # arena: [x, z] of the combat area of a deathmatch
         area["cells"] = [None] * int(event.get("rows") or 0)
         self.areas[int(event["area"])] = area
         return area
@@ -114,20 +128,22 @@ class Census:
             "entities": self.entities or {},
             "nodes": {str(path): entry for path, entry in sorted(self.nodes.items())},
             "links": self.links,
+            "rooms": {str(path): entry for path, entry in sorted(self.rooms.items())},
             "areas": [area for _, area in sorted(self.areas.items())],
             "zones": self.zones,
         }
 
 
-PARTS = ("entities", "nodes", "areas")
+PARTS = ("entities", "nodes", "rooms", "areas")
 
 
 def merge(data: dict, file: Path) -> dict:
     """A census of some parts only (--parts areas): the other parts from the census file there is, if it is of the same
     level. The census of the paths stays the one of the paths as recorded (taken before the cut), the grids are made
     again (more floors per cell)."""
+    # Also with a part this version doesn't know (a debug-server older than the mod): nothing of the old file gets lost.
     parts = [part for part in as_list(data.get("parts")) if part in PARTS]
-    if not parts or set(parts) == set(PARTS) or not file.is_file():
+    if not file.is_file():
         return data
     try:
         with gzip.open(file, "rt", encoding="utf-8") as stream:
@@ -137,11 +153,18 @@ def merge(data: dict, file: Path) -> dict:
     if old.get("level") != data.get("level") or old.get("mode") != data.get("mode"):
         return data
     merged = dict(data)
+    recorded = recorded_paths(data, old) if "nodes" in parts else as_dict(old.get("recorded"))
+    if recorded:
+        merged["recorded"] = recorded
+    if set(parts) == set(PARTS):
+        return merged
     if "entities" not in parts:
         merged["entities"] = old.get("entities") or {}
     if "nodes" not in parts:
         merged["nodes"] = old.get("nodes") or {}
         merged["links"] = old.get("links") or []
+    if "rooms" not in parts:
+        merged["rooms"] = old.get("rooms") or {}
     if "areas" not in parts:
         merged["areas"] = old.get("areas") or []
     # The capture zones: measured again, else as measured before (the zone probe found nobody this time).
@@ -153,6 +176,22 @@ def merge(data: dict, file: Path) -> dict:
     merged["parts"] = [part for part in PARTS if part in parts or part in as_list(old.get("parts"))]
     merged["merged"] = {"parts": parts, "into": old.get("created"), "summary": old.get("summary")}
     return merged
+
+
+def recorded_paths(data: dict, old: dict) -> dict:
+    """The foot paths as recorded, for a new census of a level whose paths are cut by now (they end at the mesh): the
+    ones the census before kept, else its own if it saw more of them. The mesh gets the stairs, jumps and upper floors
+    from them (navpaths.with_recorded), a new census alone lost them (MP_018 rush: the floor above MCOM 7 and 8)."""
+    if old.get("recorded"):
+        return as_dict(old["recorded"])
+
+    def foot(census: dict) -> dict:
+        return {path: entry for path, entry in as_dict(census.get("nodes")).items() if not entry.get("vehicles")}
+
+    before, now = foot(old), foot(data)
+    if sum(len(entry["points"]) for entry in before.values()) <= sum(len(entry["points"]) for entry in now.values()):
+        return {}
+    return before
 
 
 class CensusStore:
@@ -181,6 +220,8 @@ class CensusStore:
             census.entities = as_dict(event.get("data"))
         elif kind == "census_nodes":
             census.add_nodes(event)
+        elif kind == "census_rooms":
+            census.add_rooms(event)
         elif kind == "census_area":
             census.add_area(event)
         elif kind == "census_area_row":

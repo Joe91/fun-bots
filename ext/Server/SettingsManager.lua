@@ -123,17 +123,22 @@ function SettingsManager:OnExtensionLoaded()
 			if Debug.Server.SETTINGS then
 				print('Updating Config Variable: ' .. tostring(l_Value.Key) .. ' = ' .. tostring(l_Value.Value) .. ' (' .. tostring(l_Value.Time) .. ')')
 			end
-			local s_TempValue = tonumber(l_Value.Value)
-
-			if s_TempValue then -- Number?
-				Config[l_Value.Key] = s_TempValue
-			else       -- String.
-				if l_Value.Value == 'true' then
-					Config[l_Value.Key] = true
-				elseif l_Value.Value == 'false' then
-					Config[l_Value.Key] = false
+			local s_Item = self:GetDefinition(l_Value.Key)
+			if s_Item == nil then
+				-- A setting that no longer exists: not taken over (it would be sent to the clients).
+				if Debug.Server.SETTINGS then
+					print('SettingsManager: SKIP unknown saved setting ' .. tostring(l_Value.Key))
+				end
+			elseif s_Item.Type == Type.DynamicList or l_Value.Key == 'Language' then
+				-- The weapon lists are filled later, the language may be NULL: as saved.
+				Config[l_Value.Key] = l_Value.Value
+			else
+				local s_Valid, s_Parsed = self:ParseValue(s_Item, l_Value.Value)
+				if s_Valid then
+					Config[l_Value.Key] = s_Parsed
 				else
-					Config[l_Value.Key] = l_Value.Value
+					print('SettingsManager: saved value of ' .. l_Value.Key .. ' (' .. tostring(l_Value.Value)
+						.. ') is not valid, keeping ' .. tostring(Config[l_Value.Key]))
 				end
 			end
 		end
