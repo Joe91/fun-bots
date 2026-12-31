@@ -3,9 +3,9 @@
 What is being worked on. Details of older open items: [REVIEW_FINDINGS.md](REVIEW_FINDINGS.md). How it was measured is in the git
 history of this file (until 2026-12-30).
 
-## Where we are (2026-12-30)
+## Where we are (2026-12-31)
 
-- `v3.7.0-dev7` is out, tidying up for the release of 3.7.0. Nothing is half done in the code.
+- `V3.7.0-RC1` is out (master, VUMM beta). Until 3.7.0 only fixes. Nothing is half done in the code.
 - All 29 maps have one mesh for all their modes (`navzones/shared`), built by the tools alone.
 - Report on dev5, "bots freeze all the time in Rush": not reproduced with 64 bots on 12 Rush maps, nor with a real client. Found on the
   way: attackers waited on their ship (MP_017), too small teams (#389), long searches for ways on the big maps.

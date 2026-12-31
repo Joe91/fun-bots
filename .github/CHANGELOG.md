@@ -4,7 +4,7 @@
 ![Image](https://img.shields.io/github/stars/Joe91/fun-bots?style=for-the-badge)
 
 ## Welcome to the changelogs for release **V3.7.0**
-This is the changelog for release **V3.7.0** (in development). Don't forget to [join us on Discord](https://discord.com/invite/FKamccAEqz)
+This is the changelog for release **V3.7.0**. Don't forget to [join us on Discord](https://discord.com/invite/FKamccAEqz)
 
 
 ## Changelog
@@ -76,3 +76,6 @@ This is the changelog for release **V3.7.0** (in development). Don't forget to [
 ### Updated maps
 * New meshes on all maps, new vehicle roads on many
 * Removed (no navigation mesh): COOP_006 Conquest Small, XP2_Factory and XP2_Office Squad Rush
+
+### Known issues
+* The game server itself crashes now and then, in about one of 100 rounds, most often on MP_017 Conquest Large. V3.6.0 does as well
