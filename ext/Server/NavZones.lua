@@ -36,6 +36,8 @@ NavZoneFlags = {
 	Crouch = 4,
 	-- A corner of a connection along waypoints where the soldier who recorded them jumped (Bot:UpdateZoneMovement).
 	Jump = 8,
+	-- With Jump: a corner over the obstacle the soldier jumped over (_JumpFlags). The bot jumps while it is below it.
+	Over = 16,
 }
 
 -- The row of the table with the mesh.
@@ -44,6 +46,10 @@ local MESH_ROW = '@mesh'
 local JUNCTION_TOLERANCE = 1.0
 -- Points this far above or below a position are on another floor.
 local FLOOR_HEIGHT = 1.5
+-- A jump over an obstacle (_JumpFlags): its corners are this far above the ground in front of it, and at most this many (a
+-- longer way up there isn't an obstacle).
+local JUMP_OVER_RISE = 0.3
+local JUMP_OVER_CORNERS = 4
 -- Metres a connection of the mesh counts longer with one, two, three and more corners (Registry.BOT.NAV_CORNERS). In 22
 -- rounds of Conquest the bots got stuck on 0.15 of 100 straight ones they walked, on 0.7, 1.1 and 4.6 of those.
 local CORNER_COSTS = { 2.0, 5.0, 20.0 }
@@ -102,7 +108,7 @@ local GRID_MAX_RINGS = 16
 ---@field Center Vec3
 ---@field Radius number
 ---@field Points NavZonePoint[]
----@field Neighbours table<integer, { To: integer, Cost: number, Corners: Vec3[], Width: integer|nil, Jumps: table<integer, boolean>|nil, Penalty: number|nil, Recorded: boolean|nil, Paths: integer[]|nil, Removed: boolean|nil, OneWay: boolean|nil, Against: boolean|nil }[]>
+---@field Neighbours table<integer, { To: integer, Cost: number, Corners: Vec3[], Width: integer|nil, Jumps: table<integer, integer>|nil, Penalty: number|nil, Recorded: boolean|nil, Paths: integer[]|nil, Removed: boolean|nil, OneWay: boolean|nil, Against: boolean|nil }[]>
 ---@field Widths string|nil the free ground beside the connections: Width of a connection is its first digit there, against
 ---the direction they are saved in minus the last one (_Sides)
 ---@field Inside integer[] the points in the zone (the mesh itself: none)
@@ -551,6 +557,40 @@ local function _PointsAround(p_Grid, p_Position, p_Range)
 	return s_Result
 end
 
+---Where to jump on a connection, as flags by corner, in its direction and in the other one. The recording only says where
+---the soldier jumped off. Over an obstacle a bot from the other side has to jump in front of that side (it ran into the wall
+---and only jumped once it was stuck): there the corners over the obstacle say it.
+---@param p_Jumps number[] corners (from 0) where the soldier jumped
+---@param p_Corners Vec3[]
+---@param p_From number height of the point it starts at
+---@param p_To number height of the point it ends at
+---@return table<integer, integer> forward
+---@return table<integer, integer> back
+local function _JumpFlags(p_Jumps, p_Corners, p_From, p_To)
+	local s_Forward, s_Back = {}, {}
+	local s_Count = #p_Corners
+	local s_Over = NavZoneFlags.Jump | NavZoneFlags.Over
+	for l_Index = 1, #p_Jumps do
+		local s_Jump = math.floor(p_Jumps[l_Index]) + 1
+		local s_Ground = (p_Corners[s_Jump - 1] and p_Corners[s_Jump - 1].y or p_From) + JUMP_OVER_RISE
+		local s_Last = s_Jump
+		while p_Corners[s_Last + 1] ~= nil and p_Corners[s_Last + 1].y > s_Ground do
+			s_Last = s_Last + 1
+		end
+		local s_Land = p_Corners[s_Last + 1] and p_Corners[s_Last + 1].y or p_To
+		s_Forward[s_Jump] = NavZoneFlags.Jump
+		if s_Last > s_Jump and s_Last - s_Jump <= JUMP_OVER_CORNERS and s_Land <= s_Ground then
+			for l_Corner = s_Jump + 1, s_Last do
+				s_Forward[l_Corner] = s_Forward[l_Corner] or s_Over
+				s_Back[s_Count - l_Corner + 1] = s_Back[s_Count - l_Corner + 1] or s_Over
+			end
+		else
+			s_Back[s_Count - s_Jump + 1] = NavZoneFlags.Jump
+		end
+	end
+	return s_Forward, s_Back
+end
+
 ---One mesh (points, edges, attach).
 ---@param p_Data table
 ---@return NavZone
@@ -624,13 +664,7 @@ local function _ParseMesh(p_Data)
 			local s_Jumps = nil
 			local s_JumpsReversed = nil
 			if type(l_Edge[6]) == 'table' and #l_Edge[6] > 0 then
-				s_Jumps = {}
-				s_JumpsReversed = {}
-				for l_Jump = 1, #l_Edge[6] do
-					local s_Corner = math.floor(l_Edge[6][l_Jump]) + 1
-					s_Jumps[s_Corner] = true
-					s_JumpsReversed[#s_Corners - s_Corner + 1] = true
-				end
+				s_Jumps, s_JumpsReversed = _JumpFlags(l_Edge[6], s_Corners, s_Mesh.Points[s_A].Y, s_Mesh.Points[s_B].Y)
 			end
 			local s_Cost = tonumber(l_Edge[3]) or s_Mesh.Points[s_A].Position:Distance(s_Mesh.Points[s_B].Position)
 			-- A jump down: one way only.
@@ -2595,7 +2629,7 @@ function NavZones:Positions(p_Zone, p_Route, p_Seed)
 				for l_Corner = 1, #s_Corners do
 					s_Result[#s_Result + 1] = {
 						Position = s_Corners[l_Corner],
-						Flags = (s_Jumps ~= nil and s_Jumps[l_Corner]) and NavZoneFlags.Jump or 0,
+						Flags = s_Jumps ~= nil and s_Jumps[l_Corner] or 0,
 					}
 				end
 				break

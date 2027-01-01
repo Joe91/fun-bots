@@ -50,6 +50,7 @@ local ZONE_BACK_MARGIN = 0.4     -- Back onto the way (_ZoneBackOnWay): this man
 local ZONE_BACK_AHEAD = 0.7      -- to a spot on its line this far ahead,
 local ZONE_BACK_TIME = 2.0       -- not any more after this many seconds without progress.
 local ZONE_JUMP_RANGE = 1.5      -- Horizontal metres before a corner where the way was recorded with a jump: jump.
+local ZONE_JUMP_OVER = 0.3       -- ...over an obstacle: while it is this far (metres) below it.
 local ZONE_STUCK_TIME = 4.0      -- Seconds without progress before the bot gives up this way.
 local ZONE_MAX_FAILS = 3         -- Ways given up before the bot leaves the zone.
 local ZONE_FORCE_RANGE = 10.0    -- Stuck on the only way between two parts of the mesh that all bots gave up a few times
@@ -1789,7 +1790,9 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 	end
 
 	-- Where the soldier who recorded the way jumped (a step into a train, over a railing): jump as well.
-	if s_Target.Flags & NavZoneFlags.Jump ~= 0 and s_Distance < ZONE_JUMP_RANGE then
+	-- Over an obstacle as long as the bot is still in front of it.
+	if s_Target.Flags & NavZoneFlags.Jump ~= 0 and s_Distance < ZONE_JUMP_RANGE
+		and (s_Target.Flags & NavZoneFlags.Over == 0 or s_Target.Position.y - s_Position.y > ZONE_JUMP_OVER) then
 		self:_SetInput(EntryInputActionEnum.EIAJump, 1)
 		self:_SetInput(EntryInputActionEnum.EIAQuicktimeJumpClimb, 1)
 	end
