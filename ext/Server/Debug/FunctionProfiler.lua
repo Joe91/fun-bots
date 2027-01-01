@@ -22,6 +22,7 @@ local TARGETS = {
 	} },
 	{ 'NavRoutes', 'g_NavRoutes', { '_Ensure', '_MeshField', '_Field', '_JunctionCosts', '_Crowd', 'Next', 'Step', 'OnEngineUpdate' } },
 	{ 'NavZones', 'g_NavZones', { 'Closest', 'ZoneAtVisible', 'Route' } },
+	{ 'NodeCollection', 'g_NodeCollection', { 'ObjectiveDirection', 'VehicleStep', '_BuildVehicleField', 'UpdateVehicleFields' } },
 	{ 'PathSwitcher', 'g_PathSwitcher', { 'GetNewPath' } },
 	{ 'VehicleMovement', 'g_VehicleMovement', {
 		'UpdateNormalMovementVehicle', 'UpdateShootMovementVehicle', 'UpdateSpeedOfMovementVehicle',

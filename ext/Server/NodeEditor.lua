@@ -1361,6 +1361,7 @@ function NodeEditor:OnEngineUpdate(p_DeltaTime, p_SimulationDeltaTime)
 	if m_NodeCollection:UpdateLoading() then
 		return
 	end
+	m_NodeCollection:UpdateVehicleFields()
 
 	-- TRACE-Handling.
 	for l_PlayerGuid, l_Active in pairs(self.m_ActiveTracePlayers) do

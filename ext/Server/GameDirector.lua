@@ -1605,7 +1605,7 @@ function GameDirector:_CheckStranded(p_Bot)
 				and l_Objective.position:Distance(s_Here) <= Registry.GAME_DIRECTOR.MAX_VEHICLE_OBJECTIVE_DISTANCE then
 				s_Vehicles[#s_Vehicles + 1] = { name = l_Objective.name, active = l_Objective.active, team = l_Objective.team,
 					seats = l_Objective.seats, assigned = l_Objective.assigned[s_TeamId],
-					reach = p_Bot:CanReach(l_Objective.name), known = g_NavRoutes ~= nil and g_NavRoutes:Knows(l_Objective.name),
+					reach = p_Bot:CanReach(l_Objective.name, true), known = g_NavRoutes ~= nil and g_NavRoutes:Knows(l_Objective.name),
 					pos = DebugBridge.Vec(l_Objective.position) }
 			end
 		end
@@ -4008,6 +4008,10 @@ function GameDirector:_InitObjectives()
 		end
 
 		self.m_AllObjectives[#self.m_AllObjectives + 1] = s_Objective
+		-- The drivers ask for the way there, and at once it took up to 300 ms.
+		if Config.UseVehicles and s_Objective.active and not s_Objective.isBase and l_ObjectiveName:sub(-9) ~= ' interact' then
+			m_NodeCollection:PrepareVehicleField(l_ObjectiveName)
+		end
 		::continue_with_next_name::
 	end
 	self.m_VehicleObjectives = {}
