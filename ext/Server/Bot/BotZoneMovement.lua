@@ -1281,6 +1281,24 @@ function Bot:_ZoneReplan(p_NewGoal)
 	end
 end
 
+---As _ZoneReplan, for a long way (not within the zone of the objective): it is searched in the background
+---(_ZoneSearched). At once it took up to 80 ms on a wide mesh.
+---@return boolean false: no long way, nothing changed
+function Bot:_ZoneSearchAgain()
+	local s_State = self.m_Zone
+	if s_State == nil or s_State.Vehicle or self._Objective == '' or self._MeshTour ~= nil or self.m_Border ~= nil
+		or (s_State.Exit == nil and s_State.Zone.InsideSet[s_State.Point]) then
+		return false
+	end
+	self:_ZoneBackOnMesh()
+	s_State.Objective = nil
+	s_State.Exit = nil
+	s_State.Search = nil
+	s_State.Targets = {}
+	s_State.Step = 1
+	return true
+end
+
 ---The point of the bot is the one closest to where it is now.
 function Bot:_ZoneBackOnMesh()
 	local s_State = self.m_Zone
@@ -1603,15 +1621,7 @@ function Bot:UpdateZoneMovement(p_DeltaTime)
 	-- After a fight: back on the network from where the bot is now.
 	if #self._ShootWayPoints > 0 then
 		self._ShootWayPoints = {}
-		if self._Objective ~= '' and self._MeshTour == nil and self.m_Border == nil
-			and (s_State.Exit ~= nil or not s_State.Zone.InsideSet[s_State.Point]) then
-			-- A long way: searched in the background (below).
-			self:_ZoneBackOnMesh()
-			s_State.Objective = nil
-			s_State.Exit = nil
-			s_State.Targets = {}
-			s_State.Step = 1
-		else
+		if not self:_ZoneSearchAgain() then
 			self:_ZoneReplan(false)
 		end
 	end
@@ -2585,6 +2595,9 @@ function Bot:_ZoneGiveUpConnection(p_Position, p_Target)
 			m_NavRoutes:BlockExit(s_State.Exit)
 			s_State.ExitFails = s_State.ExitFails + 1
 			s_State.Fails = 0
+			if self:_ZoneSearchAgain() then
+				return false
+			end
 			self:_ZoneReplan(false)
 			self:_ZoneDecide()
 			return self.m_Zone == nil
@@ -2609,6 +2622,8 @@ function Bot:_ZoneGiveUpConnection(p_Position, p_Target)
 		self:_LeaveZone(nil)
 		return true
 	end
-	self:_ZoneReplan(true)
+	if not self:_ZoneSearchAgain() then
+		self:_ZoneReplan(true)
+	end
 	return false
 end

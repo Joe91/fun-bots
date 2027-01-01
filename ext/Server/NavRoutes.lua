@@ -789,16 +789,43 @@ function NavRoutes:Knows(p_Objective)
 	return self:Target(p_Objective) ~= nil
 end
 
----Whether a way leads from the point of the mesh to the objective (as Next). At once within the core of the mesh: the
----GameDirector asks for many bots and objectives in one frame.
+---Whether a way leads from the point of the mesh to the objective (as Next). Without a search if possible (the core of
+---the mesh, a field that is there already): the GameDirector asks for many bots and objectives in one frame. When a
+---stage of MP_013 rush fell, the searches took 230-380 ms at once.
 ---@param p_Point integer
 ---@param p_Objective string
 ---@param p_Seed? number
 ---@param p_Team? TeamId|integer
 ---@return boolean
 function NavRoutes:Reaches(p_Point, p_Objective, p_Seed, p_Team)
-	return self:ReachesInCore(p_Point, p_Objective)
-		or self:Target(p_Objective) ~= nil and self:Next(p_Point, p_Objective, p_Seed, p_Team) ~= nil
+	if self:ReachesInCore(p_Point, p_Objective) then
+		return true
+	end
+	local s_Target = self:Target(p_Objective)
+	if s_Target == nil then
+		return false
+	end
+	local s_Field = self:_ReadyField(s_Target, p_Objective)
+	if s_Field ~= nil then
+		return s_Field.Mesh[p_Point] ~= nil
+	end
+	return self:Next(p_Point, p_Objective, p_Seed, p_Team) ~= nil
+end
+
+---The plain field to the target if it is measured already. Until then it is measured in the background, and for
+---something to do in a zone (an MCOM) the field to the zone is good enough.
+---@param p_Target NavTarget
+---@param p_Objective string
+---@return { Mesh: table<integer, number> }|nil
+function NavRoutes:_ReadyField(p_Target, p_Objective)
+	if self:_Prepared(self._Fields, p_Target, self._SolveField) then
+		return self:_Field(p_Target)
+	end
+	local s_Zone = p_Target.Action ~= nil and self._Targets[p_Objective] or nil
+	if s_Zone ~= nil and s_Zone ~= p_Target and self:_Prepared(self._Fields, s_Zone, self._SolveField) then
+		return self:_Field(s_Zone)
+	end
+	return nil
 end
 
 ---Whether the point and the objective are in the core of the mesh: a way leads there, without a search.
