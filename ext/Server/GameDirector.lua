@@ -2280,7 +2280,9 @@ function GameDirector:_FallenHolders(p_Bots, p_ArmedDefenders)
 		end
 		return p_A.m_Id < p_B.m_Id
 	end)
-	for l_Index = 1, math.min(#s_Free, math.floor(#p_Bots * Registry.GAME_DIRECTOR.RUSH_FALLEN_MCOM_SHARE)) do
+	-- Of the living ones: counted with the dead, after a clash 16 of 17 stood there and nobody at the MCOM that is left
+	-- (MP_013 stage 1: it fell with 0 defenders and 20 attackers around it).
+	for l_Index = 1, math.floor(#s_Free * Registry.GAME_DIRECTOR.RUSH_FALLEN_MCOM_SHARE) do
 		if self:_CanReach(s_Free[l_Index], s_Fallen.Name) then
 			s_Result[s_Free[l_Index]] = s_Fallen.Name
 		end
