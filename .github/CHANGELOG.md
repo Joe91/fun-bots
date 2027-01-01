@@ -12,8 +12,8 @@ This is the changelog for release **V3.7.0**. Don't forget to [join us on Discor
 ### New features / improvements
 
 **Soldiers**
-* One navigation mesh per map, shared by all game modes. Deathmatch covers the whole arena, open maps in Rush and Conquest
-  the ground between the objectives
+* One navigation mesh per map, shared by all game modes. Deathmatch covers the whole arena. On MP_001, MP_011, MP_013,
+  MP_Subway, XP1_001 - XP1_004 and all XP4 maps the other modes do as well, and bots climb over barriers
 * Bots spread out: each walks its own lane, avoids the way a teammate just took, and attacks also come from the flank
 * Far fewer bots get stuck. Bots walked the meshes of all 29 maps, and the places where they failed were removed
 * Bots walk up narrow stairs instead of running past or falling off them
@@ -22,7 +22,6 @@ This is the changelog for release **V3.7.0**. Don't forget to [join us on Discor
 * Bots pull the sight back onto the target against recoil and spread
 
 **Rush**
-* MP_013: the mesh covers all the ground between the MCOMs, and attackers climb over barriers
 * Attackers guard an armed MCOM until it blows up, and half of the defenders hold the ground of a destroyed one
 * Attackers get through all stages on MP_011 and MP_Subway
 * Attackers come over the open ground on XP3_Desert Squad Rush

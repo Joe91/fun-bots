@@ -23,15 +23,15 @@ history of this file (until 2026-12-30).
 ## To do: soldiers and meshes
 
 - [ ] Wide mesh for all modes of all maps: outline, one scan, ways over barriers, walks (see the README of the debug-server). Done:
-      MP_013. A map goes in when its rounds are at least as good as on the mesh before
+      MP_001, MP_011, MP_013, MP_Subway, XP1_001 - XP1_004, XP4_FD, XP4_Parl, XP4_Quake, XP4_Rubble. A map
+      goes in when its rounds are at least as good as on the mesh before
 - [ ] Crowds: groups of 4 to 8 that meet on stairs, in doors and on narrow ways. XP5_004 Rush MCOM 4 (-918, 150, -906), MP_013 Squad
-      Rush second stage (14, 618, -132), up to 29 of 32, and (19, 219, 85)
+      Rush second stage (14, 618, -132), up to 29 of 32, and (19, 219, 85), XP1_003 Squad Rush (294, 90, -108), MP_011 Squad Rush
+      (54, 12, 132)
 - [ ] MP_013 Rush, second stage: the small entrance (8, 627, -240) still jams in some rounds, they climb over it in two steps
 - [ ] MP_001 Rush, not urgent: with a real client among the attackers the first stage held in 5 of 5 rounds (dev6 too), with bots only it
       falls in about 7 of 10. With one bot more for the attackers it fell in 2 of 3. Too few rounds to tell why
 - [ ] Metro Rush: find what the old mesh did better, as a rule for the tools
-- [ ] The other 24 Squad Rush layouts with the open ground between, as XP3_Desert (`census run --arena --arena-fill 100`). XP3_Alborz has
-      to learn from rounds first
 - [ ] Steep steps on recorded paths where a person jumped (most of what is left on Metro)
 - [ ] Ways that work in one direction only are dropped in both when they lead past an obstacle (`tour.walked_ways`)
 - [ ] Walks over straight lines across the map, for ground, ways and breakable things the mesh misses
@@ -40,8 +40,6 @@ history of this file (until 2026-12-30).
 - [ ] Single places: XP2_Office glass door (-41, 1, -29) and pane (-36, 6, -28), XP1_001 Squad Deathmatch stairs (-194, 162, 60), Squad
       Rush MP_001, MP_017 Conquest pit at D (-499, 68, 151)
 - [ ] `census learn` over recorded rounds of the modes other than Conquest Large
-- [ ] Conquest Large on open meshes: XP1_002 and XP3_Shield (two more pairs), XP3_Desert, XP3_Valley, XP3_Alborz (smaller
-      `--arena-radius`), XP4_Parl and XP5_004 (need a recorded path first). Conquest Small and Assault
 
 ## To do: vehicles
 
