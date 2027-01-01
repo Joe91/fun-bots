@@ -40,7 +40,7 @@ from pathlib import Path
 
 from ..backups import backup
 from ..paths.mapfile import MapData
-from . import autoroads, boats, check, connect, fit, learn, level as level_census, lint, navpaths, navzones, record, roads, shared, vehicles
+from . import autoroads, boats, check, climbs, connect, fit, learn, level as level_census, lint, navpaths, navzones, record, roads, shared, vehicles
 from .report import build_report
 from .store import load
 
@@ -817,6 +817,41 @@ def measure_strip(server: Server, name: str, level: str, mode: str, strip: dict,
         restore_bots(server, settings)
 
 
+OUTLINE_MARGIN = 15.0
+
+
+def command_outline(options) -> int:
+    """census outline: where a wide mesh of these layouts would be, without measuring it: into census/<Level>.outlines.json.
+    census level measures them all at once then."""
+    server, failed = Server(options.server), 0
+    for entry in options.maps:
+        level, _, mode = entry.rpartition("_")
+        name = f"{entry}.outline"
+        settings = quiet_bots(server)
+        try:
+            switch_level(server, level, mode, fresh=True)
+            wait_objectives(server, mode)
+            file = Path(run_census(server, {"parts": ["areas"], "arena": True, "arenaFill": options.arena_fill, "outline": True,
+                                            "save": name}, options.timeout, quiet=True)["last"]["file"])
+            areas = load(file).get("areas") or []
+            file.unlink()
+        except RuntimeError as error:
+            print(f"{entry}: {error}", file=sys.stderr)
+            failed += 1
+            continue
+        finally:
+            restore_bots(server, settings)
+        if not areas:
+            # Tank superiority: nothing to walk to. The mode keeps the mesh along its paths.
+            print(f"{entry}: no wide area (no spawns, no paths, or no combat area), stays as it is", flush=True)
+            continue
+        outlines = level_census.load_outlines(options.census, level)
+        outlines[entry] = {key: value for key, value in areas[0].items() if key != "cells"}
+        level_census.outline_file(options.census, level).write_text(json.dumps(outlines, separators=(",", ":")), encoding="utf-8")
+        print(f"{entry}: {len(areas[0].get('discs') or [])} discs", flush=True)
+    return 1 if failed else 0
+
+
 def command_level(options) -> int:
     """census level: the ground of all modes of a level in one measurement (level.py), strips of it on several servers."""
     servers = [Server(url) for url in options.servers.split(",")]
@@ -829,12 +864,18 @@ def command_level(options) -> int:
             if file.stem.rpartition("_")[0] == level and census_file.is_file():
                 censuses[file.stem] = load(census_file)
         modes = {name: [area for area in census.get("areas") or [] if area.get("cells")] for name, census in censuses.items()}
+        outlines = {name: area for name, area in level_census.load_outlines(options.census, level).items() if name in modes}
+        for name, area in outlines.items():
+            modes[name].append(area)
         if not modes:
             print(f"{level}: no census of a mode", file=sys.stderr)
             failed += 1
             continue
         ground = level_census.raster(modes)
         low, high = level_census.heights(list(censuses.values()))
+        if outlines:
+            # Hills and hollows between the paths.
+            low, high = low - OUTLINE_MARGIN, high + OUTLINE_MARGIN
         cells = {name: sum(area["columns"] * area["rows"] for area in areas) for name, areas in modes.items()
                  if not name.rpartition("_")[2].startswith(("GunMaster", "BFLAG"))}
         mode = options.mode or max(cells, key=cells.get).rpartition("_")[2]
@@ -909,6 +950,11 @@ def command_shared(options) -> int:
         ground = level_census.load_ground(options.census, level)
         grid = None
         if ground is not None:
+            # Wide areas nobody measured mode by mode: they are in the ground of the level.
+            outlines = level_census.load_outlines(options.census, level)
+            for name, (census, _) in modes.items():
+                if name in outlines:
+                    census["areas"] = (census.get("areas") or []) + [{**outlines[name], "cells": [[]]}]
             areas = {name: [area for area in census.get("areas") or [] if area.get("cells")]
                      for name, (census, _) in modes.items()}
             grid = level_census.Ground(ground, areas)
@@ -969,6 +1015,11 @@ def command_shared(options) -> int:
             for _, networks in cuts.values():
                 fit.apply(networks, lines)
             base["id"] = shared.make_id(base)
+        # Over the barriers the bots get over (climbs.py).
+        over = climbs.load(level)
+        if over:
+            print(f"  climbs, of {len(over)}: " + ", ".join(f"{name.rpartition('_')[2]} {climbs.apply(networks, over)}"
+                                                           for name, (_, networks) in cuts.items()))
         file = shared.base_file(options.navzones, level)
         file.parent.mkdir(exist_ok=True)
         backup(level, "shared", [file], None)
@@ -1508,6 +1559,14 @@ def main() -> int:
     paths.add_argument("--db", type=Path, metavar="MOD_DB", help="with --write: also into the tables of this mod.db")
     paths.add_argument("-v", "--verbose", action="store_true", help="list the dropped paths")
     paths.set_defaults(handler=command_navpaths)
+
+    outline = commands.add_parser("outline", help="where a wide mesh would be, for census level (seconds instead of a scan)")
+    outline.add_argument("maps", nargs="+", help="<Level>_<Mode>, e.g. MP_012_RushLarge0")
+    outline.add_argument("--server", default="http://127.0.0.1:8765", help="address of the debug-server")
+    outline.add_argument("--census", type=Path, default=CENSUS)
+    outline.add_argument("--arena-fill", type=float, default=100.0, metavar="METRES", help="also the ground between the paths")
+    outline.add_argument("--timeout", type=float, default=300.0)
+    outline.set_defaults(handler=command_outline)
 
     levels = commands.add_parser("level", help="the ground of all modes of a level in one measurement, for census shared")
     levels.add_argument("levels", nargs="+", help="<Level>, e.g. MP_018 (needs the censuses of its modes)")

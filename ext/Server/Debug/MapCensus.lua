@@ -2139,6 +2139,13 @@ function CensusTask:_StartAreas()
 		s_Wide = _ArenaDiscs(tonumber(self.Args.arenaRadius) or ARENA_WIDE_RADIUS, true, s_Border and s_Border.polygon or nil,
 			s_Shapes, Globals.IsRush and ARENA_ROAD_RADIUS or nil, tonumber(self.Args.arenaFill))
 	end
+	-- Only where it would be measured (census outline): the ground of all modes is measured at once later (census level).
+	if self.Args.outline == true then
+		self.Areas = { s_Wide }
+		self.AreaSlot = 0
+		self.Area = nil
+		return
+	end
 	if s_Wide ~= nil then
 		self.Areas[#self.Areas + 1] = s_Wide
 	end
@@ -2230,6 +2237,9 @@ function CensusTask:_NextArea(p_Bridge)
 		discs = s_Area.discs,
 		polygon = s_Area.polygon,
 	})
+	if self.Args.outline == true then
+		return self:_NextArea(p_Bridge)
+	end
 	return true
 end
 

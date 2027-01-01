@@ -181,6 +181,16 @@ def join(parts: list[dict]) -> dict:
             "radius": round(math.hypot(columns, len(cells)) * step / 2, 2), "cells": cells}
 
 
+def outline_file(folder: Path, level: str) -> Path:
+    return folder / f"{level}.outlines.json"
+
+
+def load_outlines(folder: Path, level: str) -> dict[str, dict]:
+    """The wide areas of the modes of a level that weren't measured for themselves (census outline): {<Level>_<Mode>: area}."""
+    file = outline_file(folder, level)
+    return json.loads(file.read_text(encoding="utf-8")) if file.is_file() else {}
+
+
 def load_ground(folder: Path, level: str) -> dict | None:
     """The area of census/<Level>.json.gz, None without one."""
     file = folder / f"{level}.json.gz"

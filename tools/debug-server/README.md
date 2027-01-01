@@ -654,6 +654,9 @@ python -m funbots_debug.census shared MP_018 --write --db ../../mod.db          
   the censuses of two modes disagree on 3 to 5 % of the floors they share. The rows are split between the servers. The
   censuses of the modes are still needed: objectives, spawns, waypoints, zones, and which of the ground is theirs. Ground
   only one mode has (a carrier, containers) is taken from its own census.
+- A wide mesh (the ground between the objectives) for a mode that has none yet: `census outline MP_018_RushLarge0 MP_018_ConquestLarge0
+  --server URL` asks the game where it would be (a few seconds per mode, nothing is measured) and keeps it in
+  `census/<Level>.outlines.json`. `census level` then measures it along with the rest, `census shared --fresh` opens the modes.
 - What stands in one mode only (sandbags around an MCOM) is missing in the census of the level: where the census of the mode
   has a wall and the level none, the ground isn't the mode's. A gap one cell wide in a wall no census of a mode has is a ray
   that missed: no connection leads through.
@@ -719,6 +722,23 @@ places), `--apply` puts the lines into finished meshes, the same as another buil
 
 A soldier needs **0.4 m to each side**: bots that got stuck stood 0.39 to 0.42 m from what held them. Connections it finds no way
 for ("closed") stay and are listed. After another build only the connections with a new line are measured again.
+
+### Climbing over barriers
+
+Where a wall, a crate or a ledge leads the bots a long way round, `census/climbs.py` looks for a way over it: pairs of points close
+to each other with a long way between them, a map of the heights there, jumps up to 1.6 m, drops up to 3 m (MP_013 Rush: about two
+minutes). The bots try each one, what works in less than 60 % of the tries is left out, each way judged for itself.
+
+```
+python -m funbots_debug.census.climbs MP_013 RushLarge0 --server http://127.0.0.1:8766       # writes census/climbs/<Level>.json
+python -m funbots_debug.census.climbs MP_013 RushLarge0 --apply --navzones /tmp/try           # into a copy of the mesh, prints them for --only
+python -m funbots_debug.census.tour MP_013 RushLarge0 --navzones /tmp/try --only 18-51,51-18 --out walk1.json    # each one 6 times
+python -m funbots_debug.census.climbs MP_013 RushLarge0 --navzones /tmp/try --learn walk1.json
+python -m funbots_debug.census shared MP_013 --write                                        # puts them into every mode
+```
+
+The server has to run the mesh with the climbs (its mod.db) for the walk. A climb that is there already doesn't count as a way round:
+a second one beside it keeps the bots from queueing at the first.
 
 ### Recording missing ways with a bot
 
