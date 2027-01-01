@@ -641,15 +641,19 @@ end
 ---Whether the bot gets to the objective: on the mesh a route leads there from its point (NavRoutes:Next: not from a
 ---ship to a boat at the shore), off the mesh the objective has a target on the mesh at all.
 ---@param p_Objective string
----@return boolean
-function Bot:CanReach(p_Objective)
+---@param p_Later? boolean nil as long as the answer needs a search (NavRoutes:Reaches)
+---@return boolean|nil
+function Bot:CanReach(p_Objective, p_Later)
 	local s_State = self.m_Zone
 	if s_State == nil or s_State.Vehicle then
 		return m_NavRoutes:Knows(p_Objective)
 	end
 	-- As _ZoneDecide: from its point, else from a point of another part close by (_ZoneRejoin).
-	return m_NavRoutes:Reaches(s_State.Point, p_Objective, self.m_RouteSeed, self.m_Player.teamId)
-		or self:_ZoneRejoinPoint(p_Objective) ~= nil
+	local s_Reaches = m_NavRoutes:Reaches(s_State.Point, p_Objective, self.m_RouteSeed, self.m_Player.teamId, p_Later)
+	if s_Reaches or self:_ZoneRejoinPoint(p_Objective, p_Later) ~= nil then
+		return true
+	end
+	return s_Reaches
 end
 
 ---The exits the bot doesn't take: back where it just came onto the mesh from, and the ones it took a short while ago.
@@ -859,8 +863,9 @@ local ZONE_REJOIN_CACHE_TIME = 3.0
 ---The closest point of another part of the mesh (ZONE_REJOIN_RANGE, at least ZONE_REJOIN_MIN_PART points) from which
 ---a route leads to the objective (_ZoneRejoin). nil if there is none.
 ---@param p_Objective string
+---@param p_Later? boolean not the ones that need a search (NavRoutes:Reaches)
 ---@return integer|nil
-function Bot:_ZoneRejoinPoint(p_Objective)
+function Bot:_ZoneRejoinPoint(p_Objective, p_Later)
 	local s_State = self.m_Zone
 	local s_Mesh = m_NavZones:GetMesh()
 	local s_Current = s_State ~= nil and s_State.Zone.Points[s_State.Point] or nil
@@ -911,14 +916,17 @@ function Bot:_ZoneRejoinPoint(p_Objective)
 			-- A deathmatch has no objective: onto a larger part.
 			local s_Leads = p_Objective == '' and s_Mesh.PartSize[l_Part] > (s_Mesh.PartSize[s_Part] or 0)
 				or p_Objective ~= ''
-				and m_NavRoutes:Reaches(l_Point, p_Objective, self.m_RouteSeed, self.m_Player.teamId)
+				and m_NavRoutes:Reaches(l_Point, p_Objective, self.m_RouteSeed, self.m_Player.teamId, p_Later)
 			if s_Leads then
 				s_Result = l_Point
 				break
 			end
 		end
 	end
-	self._RejoinCache = { Point = s_State.Point, Objective = p_Objective, Time = s_Now, Result = s_Result }
+	-- Not without the ones that need a search: the bot itself asks for the same objective (_ZoneRejoin).
+	if s_Result ~= nil or not p_Later then
+		self._RejoinCache = { Point = s_State.Point, Objective = p_Objective, Time = s_Now, Result = s_Result }
+	end
 	return s_Result
 end
 

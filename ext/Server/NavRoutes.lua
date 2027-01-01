@@ -789,6 +789,32 @@ function NavRoutes:Knows(p_Objective)
 	return self:Target(p_Objective) ~= nil
 end
 
+-- A search on a part of the mesh with at most this many points (an island, a ship) is quick enough at once.
+local SMALL_PART = 1000
+
+---The point of the target in the part of the mesh, closest to the position. nil if none is in it.
+---@param p_Target NavTarget
+---@param p_Part integer|nil
+---@param p_Position Vec3
+---@return integer|nil, number
+local function _TargetIn(p_Target, p_Part, p_Position)
+	local s_Mesh = m_NavZones:GetMesh()
+	---@cast s_Mesh -nil
+	local s_Best = nil
+	local s_BestDistance = math.huge
+	for l_Index = 1, #p_Target.Points do
+		local l_Point = p_Target.Points[l_Index]
+		if s_Mesh.Part[l_Point] == p_Part then
+			local s_Distance = p_Position:Distance(s_Mesh.Points[l_Point].Position)
+			if s_Distance < s_BestDistance then
+				s_Best = l_Point
+				s_BestDistance = s_Distance
+			end
+		end
+	end
+	return s_Best, s_BestDistance
+end
+
 ---Whether a way leads from the point of the mesh to the objective (as Next). Without a search if possible (the core of
 ---the mesh, a field that is there already): the GameDirector asks for many bots and objectives in one frame. When a
 ---stage of MP_013 rush fell, the searches took 230-380 ms at once.
@@ -796,8 +822,9 @@ end
 ---@param p_Objective string
 ---@param p_Seed? number
 ---@param p_Team? TeamId|integer
----@return boolean
-function NavRoutes:Reaches(p_Point, p_Objective, p_Seed, p_Team)
+---@param p_Later? boolean never searches at once: nil as long as the field isn't measured
+---@return boolean|nil
+function NavRoutes:Reaches(p_Point, p_Objective, p_Seed, p_Team, p_Later)
 	if self:ReachesInCore(p_Point, p_Objective) then
 		return true
 	end
@@ -808,6 +835,19 @@ function NavRoutes:Reaches(p_Point, p_Objective, p_Seed, p_Team)
 	local s_Field = self:_ReadyField(s_Target, p_Objective)
 	if s_Field ~= nil then
 		return s_Field.Mesh[p_Point] ~= nil
+	end
+	if p_Later then
+		-- From the ship to the boats next to it: at once.
+		local s_Mesh = m_NavZones:GetMesh()
+		---@cast s_Mesh -nil
+		local s_Part = s_Mesh.Part[p_Point]
+		local s_Action = s_Target.Action
+		local s_Direct = s_Action ~= nil and (s_Mesh.PartSize[s_Part] or 0) <= SMALL_PART
+			and _TargetIn(s_Target, s_Part, s_Action.Stand or s_Action.Position) or nil
+		if s_Direct and m_NavZones:Route(s_Mesh, p_Point, s_Direct) ~= nil then
+			return true
+		end
+		return nil
 	end
 	return self:Next(p_Point, p_Objective, p_Seed, p_Team) ~= nil
 end
@@ -842,29 +882,6 @@ function NavRoutes:ReachesInCore(p_Point, p_Objective)
 		end
 	end
 	return false
-end
-
----The point of the target in the part of the mesh, closest to the position. nil if none is in it.
----@param p_Target NavTarget
----@param p_Part integer|nil
----@param p_Position Vec3
----@return integer|nil, number
-local function _TargetIn(p_Target, p_Part, p_Position)
-	local s_Mesh = m_NavZones:GetMesh()
-	---@cast s_Mesh -nil
-	local s_Best = nil
-	local s_BestDistance = math.huge
-	for l_Index = 1, #p_Target.Points do
-		local l_Point = p_Target.Points[l_Index]
-		if s_Mesh.Part[l_Point] == p_Part then
-			local s_Distance = p_Position:Distance(s_Mesh.Points[l_Point].Position)
-			if s_Distance < s_BestDistance then
-				s_Best = l_Point
-				s_BestDistance = s_Distance
-			end
-		end
-	end
-	return s_Best, s_BestDistance
 end
 
 -- Share of the bots (per life, by their seed) that avoid where their team was killed lately (NavZones:GetDanger): the

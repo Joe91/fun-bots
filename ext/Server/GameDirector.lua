@@ -573,8 +573,12 @@ function GameDirector:OnEngineUpdate(p_DeltaTime)
 				-- Spawned for a vehicle (ReserveVehicle): that one, once the bot is on the mesh.
 				local s_Reserved = self:GetReservedVehicle(l_Bot)
 				if s_Reserved ~= nil then
-					if not s_Reserved.active or s_Reserved.destroyed
-						or (l_Bot.m_Zone ~= nil and not l_Bot:CanReach(s_Reserved.name)) then
+					local s_Reaches = s_Reserved.active and not s_Reserved.destroyed
+						and (l_Bot.m_Zone == nil or l_Bot:CanReach(s_Reserved.name, true))
+					if s_Reaches == nil then
+						goto continue_with_next_bot -- Not known yet, asked again in the next cycle.
+					end
+					if not s_Reaches then
 						-- Taken by someone else meanwhile, or no way leads there from the spawn (a boat at the shore, the
 						-- bot spawned on the ship).
 						self.m_VehicleReservations[s_Reserved.name] = nil
@@ -621,7 +625,7 @@ function GameDirector:OnEngineUpdate(p_DeltaTime)
 						self:_GetDistanceFromObjective(l_Objective.name, l_Bot.m_Player.soldier.worldTransform.trans)
 						<= Registry.GAME_DIRECTOR.MAX_VEHICLE_OBJECTIVE_DISTANCE and
 						-- A way leads there (last: the route costs most).
-						(m_NavZones:GetMesh() == nil or l_Bot:CanReach(l_Objective.name)) then
+						(m_NavZones:GetMesh() == nil or l_Bot:CanReach(l_Objective.name, true)) then
 						if l_Bot:SetObjectiveIfPossible(l_Objective.name, BotObjectiveModes.Attack) then
 							l_Objective.assigned[l_BotTeam] = l_Objective.assigned[l_BotTeam] + 1
 							m_Logger:Write("assigned bot to " .. l_Objective.name)
@@ -1154,12 +1158,13 @@ function GameDirector:_GetVehicleReservations()
 end
 
 ---Whether the bot gets to the objective. On the mesh only if a route leads there from where it is (a soldier on the ship
----of the attackers only gets to the boats), else it waits there for one it gets to.
+---of the attackers only gets to the boats), else it waits there for one it gets to. Also not as long as the ways aren't
+---measured (a moment at the start of the round, for bots on an island of the mesh): that took up to 226 ms at once.
 ---@param p_Bot Bot
 ---@param p_Objective string
 ---@return boolean
 function GameDirector:_CanReach(p_Bot, p_Objective)
-	return p_Bot.m_Zone == nil or m_NavZones:GetMesh() == nil or p_Bot:CanReach(p_Objective)
+	return p_Bot.m_Zone == nil or m_NavZones:GetMesh() == nil or p_Bot:CanReach(p_Objective, true) == true
 end
 
 ---@param p_Bot Bot
@@ -1558,7 +1563,8 @@ end
 
 ---A bot on the mesh without an objective, where no way leads to any objective nor to a vehicle (a beach of MP_018 the
 ---mesh of the spawn doesn't connect to the rest, all its mates spawned there at the start): after STRANDED_TIME it
----respawns at a squad mate away from there (BotSpawner, _RespawnAway).
+---respawns at a squad mate away from there (BotSpawner, _RespawnAway). Only with ways that are measured already, asked
+---again in the next cycle: the searches took up to 95 ms at once on a mesh of 11000 points (XP1_004).
 ---@param p_Bot Bot
 function GameDirector:_CheckStranded(p_Bot)
 	local s_Soldier = p_Bot.m_Player.soldier
@@ -1569,7 +1575,7 @@ function GameDirector:_CheckStranded(p_Bot)
 		return
 	end
 	local s_Here = s_Soldier.worldTransform.trans
-	if not self:IsStranded(s_Here, p_Bot.m_Player.teamId, p_Bot.m_Zone.Point) then
+	if not self:IsStranded(s_Here, p_Bot.m_Player.teamId, p_Bot.m_Zone.Point, true) then
 		p_Bot._StrandedTime = 0.0
 		return
 	end
@@ -1578,9 +1584,14 @@ function GameDirector:_CheckStranded(p_Bot)
 	for l_Index = 1, #self.m_AllObjectives do
 		local l_Objective = self.m_AllObjectives[l_Index]
 		if l_Objective.isVehicleEntity and l_Objective.active
-			and (l_Objective.team == s_TeamId or l_Objective.team == TeamId.TeamNeutral) and p_Bot:CanReach(l_Objective.name) then
-			p_Bot._StrandedTime = 0.0
-			return
+			and (l_Objective.team == s_TeamId or l_Objective.team == TeamId.TeamNeutral) then
+			local s_Reaches = p_Bot:CanReach(l_Objective.name, true)
+			if s_Reaches then
+				p_Bot._StrandedTime = 0.0
+			end
+			if s_Reaches ~= false then
+				return
+			end
 		end
 	end
 	p_Bot._StrandedTime = (p_Bot._StrandedTime or 0.0) + Registry.GAME_DIRECTOR.UPDATE_OBJECTIVES_CYCLE
@@ -3480,8 +3491,9 @@ end
 ---@param p_Position Vec3
 ---@param p_TeamId TeamId|integer
 ---@param p_Point integer|nil the point of the mesh the bot is at, if known (else the one in sight of the position)
+---@param p_Later boolean|nil false as long as the answer needs a search (NavRoutes:Reaches)
 ---@return boolean
-function GameDirector:IsStranded(p_Position, p_TeamId, p_Point)
+function GameDirector:IsStranded(p_Position, p_TeamId, p_Point, p_Later)
 	-- A deathmatch has no objectives to get to: its bots roam the mesh (Bot:_ZoneRoam).
 	if m_NavZones:GetMesh() == nil or g_NavRoutes == nil or not (Globals.IsConquest or Globals.IsRush) then
 		return false
@@ -3495,7 +3507,7 @@ function GameDirector:IsStranded(p_Position, p_TeamId, p_Point)
 		return false
 	end
 	return not self:_AnyObjective(p_TeamId, function(p_Name)
-		return g_NavRoutes:Reaches(s_Point, p_Name)
+		return g_NavRoutes:Reaches(s_Point, p_Name, nil, nil, p_Later) ~= false
 	end)
 end
 
