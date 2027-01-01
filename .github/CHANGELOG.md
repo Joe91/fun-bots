@@ -22,6 +22,7 @@ This is the changelog for release **V3.7.0**. Don't forget to [join us on Discor
 * Bots pull the sight back onto the target against recoil and spread
 
 **Rush**
+* MP_013: the mesh covers all the ground between the MCOMs, and attackers climb over barriers
 * Attackers guard an armed MCOM until it blows up, and half of the defenders hold the ground of a destroyed one
 * Attackers get through all stages on MP_011 and MP_Subway
 * Attackers come over the open ground on XP3_Desert Squad Rush
