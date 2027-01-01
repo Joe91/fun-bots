@@ -69,6 +69,7 @@ local ZONE_DEFEND_COST_PER_COVER = 10.0 -- Rush defenders: metres over the mesh 
 local ZONE_MATE_COST = 3.0       -- as much as one side of cover; each teammate with a goal within ZONE_MATE_RANGE metres
 local ZONE_MATE_RANGE = 3.0      -- (horizontal, ZONE_MATE_HEIGHT up or down) of a point costs this much cover, twice in
 local ZONE_MATE_HEIGHT = 2.0     -- narrow places (ZONE_NARROW): who waits there is in the way of the others.
+local ZONE_STAIRS_COST = 6.0     -- On stairs as much as two teammates next to it: they have to get past there.
 local ZONE_SUBOBJECTIVE_CYCLE = 1.0 -- Seconds between two checks whether the bot shall arm / disarm the MCOM.
 local ZONE_WAIT_VEHICLE = { 3.0, 8.0 } -- Seconds a vehicle stands at each point.
 local ZONE_WAIT_VEHICLE_HOLD = { 12.0, 30.0 } -- The same at a flag of its own team: tanks turned round there 6 to 8 times a minute.
@@ -983,6 +984,16 @@ function Bot:_ZoneMatesCost()
 	end
 end
 
+---What a point costs a soldier that wants to wait there: the teammates (Bot:_ZoneMatesCost), and stairs.
+---@param p_Zone NavZone
+---@return fun(p_Point: integer): number
+function Bot:_ZoneWaitCost(p_Zone)
+	local s_MatesCost = self:_ZoneMatesCost()
+	return function(p_Point)
+		return s_MatesCost(p_Zone.Points[p_Point]) + (m_NavZones:IsOnStairs(p_Zone, p_Point) and ZONE_STAIRS_COST or 0.0)
+	end
+end
+
 ---Where a soldier waits in a zone: not where teammates do already (Bot:_ZoneMatesCost). Rush defenders also close to
 ---the MCOM over the mesh: cover alone sent them all to the same few points, 20 m from the MCOM behind a wall (MP_007
 ---MCOM 2: eight defenders on two points, the way to disarm it 60 m round).
@@ -990,15 +1001,14 @@ end
 ---@param p_Defend boolean
 ---@return fun(p_Point: integer): number|nil
 function Bot:_ZoneSoldierGoalScore(p_State, p_Defend)
-	local s_Points = p_State.Zone.Points
-	local s_MatesCost = self:_ZoneMatesCost()
+	local s_WaitCost = self:_ZoneWaitCost(p_State.Zone)
 	local s_Interact = nil
 	if p_Defend and Globals.IsRush and p_State.Zone.Kind == 'mcom' then
 		s_Interact = g_GameDirector:_GetSubObjectiveFromObj(p_State.Zone.Name)
 	end
 	if s_Interact == nil or not m_NavRoutes:MeshCostReady(s_Interact) then
 		return function(p_Point)
-			return -s_MatesCost(s_Points[p_Point])
+			return -s_WaitCost(p_Point)
 		end
 	end
 	return function(p_Point)
@@ -1006,7 +1016,7 @@ function Bot:_ZoneSoldierGoalScore(p_State, p_Defend)
 		if s_Cost == nil then
 			return nil
 		end
-		return -s_Cost / ZONE_DEFEND_COST_PER_COVER - s_MatesCost(s_Points[p_Point])
+		return -s_Cost / ZONE_DEFEND_COST_PER_COVER - s_WaitCost(p_Point)
 	end
 end
 

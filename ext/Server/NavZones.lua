@@ -118,6 +118,7 @@ local GRID_MAX_RINGS = 16
 ---@field Core table<integer, boolean>|nil the points of the largest part that all lead to each other (IsCore)
 ---@field ByWaypoint table<string, NavZoneJunction> waypoint-ID -> junction, set by _LinkJunctions
 ---@field Mesh NavZone the mesh the zone is on
+---@field OnStairs table<integer, boolean>|nil the points asked for so far (IsOnStairs)
 ---@field Recorded boolean|nil the mesh of a deathmatch: it has points right on the recorded paths
 ---@field Grid NavZoneGrid the points by cells (Closest)
 
@@ -2231,6 +2232,9 @@ local LANE_STAIR_RISE = 0.2
 local LANE_STAIR_SLOPE = 0.3
 local LANE_STAIR_WIDTH = 2.0
 local LANE_STEP_MAX = 2.0
+-- Who waits on stairs with less room than this (metres) is in the way, at their ends with less than this (IsOnStairs).
+local STAIRS_ROOM = 3.0
+local STAIRS_END_ROOM = 1.5
 -- Straight ways: over at most this many points at once, moved this share of the room next to them at most.
 local STRAIGHT_POINTS = 14
 local STRAIGHT_SHARE = 0.8
@@ -2604,6 +2608,35 @@ function NavZones:Positions(p_Zone, p_Route, p_Seed)
 		_Lanes(p_Zone, s_Result, p_Route[1], p_Seed)
 	end
 	return s_Result
+end
+
+---Whether a point is in the way of others on stairs: between two flights or steps (up on one side, down on the other), or
+---at the end of them with little room.
+---@param p_Zone NavZone
+---@param p_Point integer
+---@return boolean
+function NavZones:IsOnStairs(p_Zone, p_Point)
+	local s_Known = p_Zone.Mesh.OnStairs
+	if s_Known == nil then
+		s_Known = {}
+		p_Zone.Mesh.OnStairs = s_Known
+	end
+	if s_Known[p_Point] == nil then
+		local s_Here = p_Zone.Points[p_Point]
+		local s_Up, s_Down = false, false
+		local s_Neighbours = p_Zone.Neighbours[p_Point]
+		for l_Index = 1, #s_Neighbours do
+			local l_Next = s_Neighbours[l_Index].Corners[1] or p_Zone.Points[s_Neighbours[l_Index].To].Position
+			local s_Rise = l_Next.y - s_Here.Y
+			local s_Length = math.sqrt((l_Next.x - s_Here.X) ^ 2 + (l_Next.z - s_Here.Z) ^ 2)
+			if math.abs(s_Rise) > LANE_STAIR_RISE and math.abs(s_Rise) > LANE_STAIR_SLOPE * s_Length then
+				s_Up, s_Down = s_Up or s_Rise > 0.0, s_Down or s_Rise < 0.0
+			end
+		end
+		s_Known[p_Point] = s_Here.Clearance < STAIRS_ROOM and s_Up and s_Down
+			or s_Here.Clearance < STAIRS_END_ROOM and (s_Up or s_Down)
+	end
+	return s_Known[p_Point]
 end
 
 ---A random point in the zone that can be reached from p_From, other than p_From. With p_Cover the ones with more cover

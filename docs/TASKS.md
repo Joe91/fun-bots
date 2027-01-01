@@ -22,8 +22,11 @@ history of this file (until 2026-12-30).
 
 ## To do: soldiers and meshes
 
+- [ ] Wide mesh for all modes of all maps: outline, one scan, ways over barriers, walks (see the README of the debug-server). Done:
+      MP_013. A map goes in when its rounds are at least as good as on the mesh before
 - [ ] Crowds: groups of 4 to 8 that meet on stairs, in doors and on narrow ways. XP5_004 Rush MCOM 4 (-918, 150, -906), MP_013 Squad
-      Rush second stage (14, 618, -132) and (19, 219, 85)
+      Rush second stage (14, 618, -132), up to 29 of 32, and (19, 219, 85)
+- [ ] MP_013 Rush, second stage: the small entrance (8, 627, -240) still jams in some rounds, they climb over it in two steps
 - [ ] MP_001 Rush, not urgent: with a real client among the attackers the first stage held in 5 of 5 rounds (dev6 too), with bots only it
       falls in about 7 of 10. With one bot more for the attackers it fell in 2 of 3. Too few rounds to tell why
 - [ ] Metro Rush: find what the old mesh did better, as a rule for the tools
@@ -72,9 +75,7 @@ To make a mesh better with new rounds: play and record, `census learn --level <L
 - Half a team takes the same route
 - Narrow connections count as longer (branch `nav-narrow`)
 - Danger of a death reaches 20 m instead of 6 m on open ground
-- Rush on a wide mesh: XP1_002, XP1_003, XP1_004, XP3_Alborz, XP4_FD, XP4_Quake, XP4_Rubble, XP5_004, MP_001, MP_011, MP_013, MP_Subway.
-  With the ground between the paths: MP_007, XP3_Shield, XP5_002, XP5_003
-- Conquest Large on an open mesh: MP_007, MP_012, XP4_FD, XP4_Parl, XP4_Quake, XP5_004
+- Bots that queue up at a barrier until the one before them is over it: new jams at other barriers
 - Vehicles freely over the mesh on XP4_FD and XP4_Parl (they slide into cracks)
 - Capture the Flag: soldiers on lanes beside the direct way, vehicles over new roads instead of the mesh
 
