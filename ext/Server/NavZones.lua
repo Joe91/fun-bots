@@ -154,6 +154,9 @@ function NavZones:Clear()
 	self._DangerTime = nil
 	-- path (as a string) -> { sum, digits }, false: of other waypoints (PathRoom).
 	self._Rooms = {}
+	-- The height of the surface of the sea, on the levels where soldiers could swim (IsDeep).
+	---@type number|nil
+	self._Water = nil
 	---@type table<integer, table<integer, NavTrail>> per team and point (MarkTrail)
 	self._Trails = {}
 	-- Counts up whenever the danger changed (NavRoutes measures the ways of the team anew then).
@@ -278,6 +281,7 @@ local function _Expand(p_Base, p_Section)
 		s_Mesh.vehicle, s_VehicleLocal = _ExpandNetwork(p_Base.vehicle, p_Section.vehicle)
 	end
 	s_Mesh.rooms = p_Section.rooms
+	s_Mesh.water = p_Base.water
 	s_Mesh.zones = p_Section.zones or {}
 	for l_Index = 1, #s_Mesh.zones do
 		local l_Zone = s_Mesh.zones[l_Index]
@@ -957,6 +961,7 @@ end
 function NavZones:_Build(p_Data)
 	self._Mesh = _ParseMesh(p_Data)
 	self._Rooms = type(p_Data.rooms) == 'table' and p_Data.rooms or {}
+	self._Water = tonumber(p_Data.water)
 	if type(p_Data.vehicle) == 'table' then
 		local s_Vehicle = _ParseMesh(p_Data.vehicle)
 		if #s_Vehicle.Points > 0 then
@@ -1082,6 +1087,16 @@ function NavZones:SamePart(p_A, p_B)
 	return self._Mesh ~= nil and self._Mesh.Part[p_A] ~= nil and self._Mesh.Part[p_A] == self._Mesh.Part[p_B]
 end
 
+-- Water deeper than this: the soldier swims (report.py SWIM_DEPTH). One that swims is 1.45 m below the surface.
+local SWIM_DEPTH = 1.3
+
+---Whether a soldier at the position swims (the ground there, or where somebody swam along).
+---@param p_Position Vec3
+---@return boolean
+function NavZones:IsDeep(p_Position)
+	return self._Water ~= nil and p_Position.y < self._Water - SWIM_DEPTH
+end
+
 ---The mesh (a zone without name and points of its own). nil without mesh.
 ---@return NavZone|nil
 function NavZones:GetMesh()
@@ -1199,12 +1214,13 @@ function NavZones:PointsAround(p_Zone, p_Position, p_Range)
 end
 
 ---Whether the mesh (a part of it with MIN_PART points at least) has a point up to p_Range metres around the position
----(horizontally), from p_Below metres below it up to its floor.
+---(horizontally), from p_Below metres below it up to its floor, that p_Accept is true for.
 ---@param p_Position Vec3
 ---@param p_Range number
 ---@param p_Below number
+---@param p_Accept fun(p_Point: integer): boolean
 ---@return boolean
-function NavZones:HasPointBelow(p_Position, p_Range, p_Below)
+function NavZones:HasPointBelow(p_Position, p_Range, p_Below, p_Accept)
 	local s_Mesh = self._Mesh
 	if s_Mesh == nil then
 		return false
@@ -1218,7 +1234,7 @@ function NavZones:HasPointBelow(p_Position, p_Range, p_Below)
 		local s_DeltaZ = s_Point.Z - s_Z
 		if s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ <= p_Range * p_Range
 			and s_Point.Y <= s_Y + FLOOR_HEIGHT and s_Point.Y >= s_Y - p_Below
-			and (s_Mesh.PartSize[s_Mesh.Part[l_Index]] or 0) >= MIN_PART then
+			and (s_Mesh.PartSize[s_Mesh.Part[l_Index]] or 0) >= MIN_PART and p_Accept(l_Index) then
 			return true
 		end
 	end

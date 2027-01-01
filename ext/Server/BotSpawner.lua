@@ -2048,7 +2048,8 @@ function BotSpawner:_GetSpawnPoint(p_TeamId, p_SquadId)
 				end
 			end
 
-			if not s_PlayerNearby then
+			-- Not in the water: some paths were recorded swimming.
+			if not s_PlayerNearby and not m_NavZones:IsDeep(s_SpawnPoint) then
 				s_ValidPointFound = true
 			end
 		end

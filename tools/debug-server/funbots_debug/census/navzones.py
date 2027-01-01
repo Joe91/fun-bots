@@ -856,7 +856,9 @@ LADDER_RUN = 0.5           # can't climb it on the mesh, the path stays (navpath
 
 def _blocked(nodes: _Nodes, path: int, point: int) -> bool:
     """Whether the census found the way from the waypoint to the next one blocked at every height (a door that is
-    closed, a wall that wasn't there when the path was recorded)."""
+    closed, a wall that wasn't there when the path was recorded), or whoever recorded it swam there."""
+    if any(nodes.swims(pos) for pos in nodes.paths[path]["points"][max(point - 1, 0):point + 1]):
+        return True
     following = nodes.paths[path].get("next") or []
     if not 0 < point <= len(following):
         return False

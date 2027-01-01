@@ -315,16 +315,22 @@ function NavRoutes:_Ensure()
 		return s_Node
 	end
 
-	local function _Connect(p_A, p_B, p_Cost, p_Path, p_Direction, p_Back)
+	-- p_Into, p_BackInto: that way leads into deep water (the road of the amphibious vehicles from the ship, MP_017 and
+	-- XP1_004: the bots without a seat swam for minutes). Nobody goes there, one that is in the water gets out.
+	local function _Connect(p_A, p_B, p_Cost, p_Path, p_Direction, p_Back, p_Into, p_BackInto)
 		local s_Edges = self._Nodes[p_A].Edges
 		for l_Index = 1, #s_Edges do
 			if s_Edges[l_Index].To == p_B and s_Edges[l_Index].Cost <= p_Cost then
 				return
 			end
 		end
-		s_Edges[#s_Edges + 1] = { To = p_B, Cost = p_Cost, Path = p_Path, Direction = p_Direction }
-		local s_BackEdges = self._Nodes[p_B].Edges
-		s_BackEdges[#s_BackEdges + 1] = { To = p_A, Cost = p_Cost, Path = p_Path, Direction = p_Back }
+		if not p_Into then
+			s_Edges[#s_Edges + 1] = { To = p_B, Cost = p_Cost, Path = p_Path, Direction = p_Direction }
+		end
+		if not p_BackInto then
+			local s_BackEdges = self._Nodes[p_B].Edges
+			s_BackEdges[#s_BackEdges + 1] = { To = p_A, Cost = p_Cost, Path = p_Path, Direction = p_Back }
+		end
 	end
 
 	-- The stretches between the nodes of each path, and around each waypoint the nodes before and after it.
@@ -336,42 +342,59 @@ function NavRoutes:_Ensure()
 			self._Around[l_PathIndex] = s_Around
 			local s_Last = nil
 			local s_Since = 0.0
+			-- Since the last node: whether the way from it, or the way back to it, leads into deep water.
+			local s_Into, s_BackInto = false, false
+			local s_WasDeep = false
 			for l_Index = 1, s_Count do
 				local l_Waypoint = l_Waypoints[l_Index]
+				local s_Deep = m_NavZones:IsDeep(l_Waypoint.Position)
 				if l_Index > 1 then
 					s_Since = s_Since + l_Waypoints[l_Index - 1].Position:Distance(l_Waypoint.Position) * s_Factor
+					if s_Deep and not s_WasDeep then
+						s_Into = true
+					elseif s_WasDeep and not s_Deep then
+						s_BackInto = true
+					end
 				end
+				s_WasDeep = s_Deep
 				if s_Key[l_Waypoint.ID] then
 					local s_Node = _NodeFor(l_Waypoint)
 					if s_Last ~= nil then
-						_Connect(s_Last, s_Node, s_Since, l_PathIndex, 'Next', 'Previous')
+						_Connect(s_Last, s_Node, s_Since, l_PathIndex, 'Next', 'Previous', s_Into, s_BackInto)
 					end
 					s_Last = s_Node
 					s_Since = 0.0
+					s_Into, s_BackInto = false, false
 				end
-				s_Around.Before[l_Index] = s_Last
+				s_Around.Before[l_Index] = not s_BackInto and s_Last or nil
 				s_Around.BeforeCost[l_Index] = s_Since
 			end
 			s_Last = nil
 			s_Since = 0.0
+			s_Into, s_WasDeep = false, false
 			for l_Index = s_Count, 1, -1 do
 				local l_Waypoint = l_Waypoints[l_Index]
+				local s_Deep = m_NavZones:IsDeep(l_Waypoint.Position)
 				if l_Index < s_Count then
 					s_Since = s_Since + l_Waypoints[l_Index + 1].Position:Distance(l_Waypoint.Position) * s_Factor
+					s_Into = s_Into or (s_WasDeep and not s_Deep)
 				end
+				s_WasDeep = s_Deep
 				if s_Key[l_Waypoint.ID] then
 					s_Last = self._NodeOf[l_Waypoint.ID]
 					s_Since = 0.0
+					s_Into = false
 				end
-				s_Around.After[l_Index] = s_Last
+				s_Around.After[l_Index] = not s_Into and s_Last or nil
 				s_Around.AfterCost[l_Index] = s_Since
 			end
 			-- A closed loop: from the last waypoint on to the first.
 			local s_First = l_Waypoints[1]
 			if m_NodeCollection:Loops(l_PathIndex) then
 				local s_Gap = l_Waypoints[s_Count].Position:Distance(s_First.Position)
+				local s_LastDeep, s_FirstDeep = m_NavZones:IsDeep(l_Waypoints[s_Count].Position), m_NavZones:IsDeep(s_First.Position)
 				_Connect(self._NodeOf[l_Waypoints[s_Count].ID], self._NodeOf[s_First.ID], s_Gap * s_Factor, l_PathIndex,
-					'Next', 'Previous')
+					'Next', 'Previous', s_FirstDeep and not s_LastDeep, s_LastDeep and not s_FirstDeep)
 			end
 		end
 	end
@@ -387,7 +410,9 @@ function NavRoutes:_Ensure()
 				local s_Distance = l_Waypoint.Position:Distance(s_Target.Position)
 				if s_Distance <= LINK_MAX then
 					s_LinkCount = s_LinkCount + 1
-					_Connect(l_Node, s_Other, s_Distance + LINK_COST, nil, nil, nil)
+					local s_FromDeep, s_ToDeep = m_NavZones:IsDeep(l_Waypoint.Position), m_NavZones:IsDeep(s_Target.Position)
+					_Connect(l_Node, s_Other, s_Distance + LINK_COST, nil, nil, nil, s_ToDeep and not s_FromDeep,
+						s_FromDeep and not s_ToDeep)
 				end
 			end
 		end
@@ -402,9 +427,12 @@ function NavRoutes:_Ensure()
 			local s_Entry = self._Nodes[s_Node]
 			s_Entry.Junction = l_Junction
 			s_Entry.JunctionCost = l_Junction.Waypoint.Position:Distance(s_Mesh.Points[l_Junction.Point].Position)
-			local s_List = self._JunctionNodes[l_Junction.Point] or {}
-			s_List[#s_List + 1] = s_Node
-			self._JunctionNodes[l_Junction.Point] = s_List
+			-- From a waypoint in deep water onto the mesh, not the other way.
+			if not m_NavZones:IsDeep(l_Junction.Waypoint.Position) then
+				local s_List = self._JunctionNodes[l_Junction.Point] or {}
+				s_List[#s_List + 1] = s_Node
+				self._JunctionNodes[l_Junction.Point] = s_List
+			end
 			s_Junctions = s_Junctions + 1
 		end
 	end

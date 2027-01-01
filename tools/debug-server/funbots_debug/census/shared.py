@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import navzones as nz
+from .report import SEA
 
 VERSION = 3
 FOLDER = "shared"
@@ -181,6 +182,8 @@ def unpack(base: dict, section: dict) -> dict:
                 network["points"][index][5] |= nz.IN_ZONE
     if section.get("rooms"):
         data["rooms"] = section["rooms"]
+    if base.get("water") is not None:
+        data["water"] = base["water"]
     data["base"] = section["base"]
     return data
 
@@ -530,6 +533,8 @@ class Shared:
         data["widths"] = nz._widths(self.grid, self.clearance, data["points"], data["edges"])
         data["vehicle"] = network(self.vehicle, False)
         data["id"] = make_id(data)
+        if self.level in SEA:
+            data["water"] = SEA[self.level]
         return data
 
     def _closed_gaps(self) -> dict[tuple[int, int], list[tuple]]:

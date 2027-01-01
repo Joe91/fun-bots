@@ -3492,16 +3492,26 @@ function GameDirector:IsStranded(p_Position, p_TeamId, p_Point)
 	if s_Point == nil then
 		return false
 	end
+	return not self:_AnyObjective(p_TeamId, function(p_Name)
+		return g_NavRoutes:Reaches(s_Point, p_Name)
+	end)
+end
+
+---Whether the team has an objective to go to (no base, no vehicle) the function is true for.
+---@param p_TeamId TeamId|integer
+---@param p_Reaches fun(p_Name: string): boolean
+---@return boolean
+function GameDirector:_AnyObjective(p_TeamId, p_Reaches)
 	for l_Index = 1, #self.m_AllObjectives do
 		local l_Objective = self.m_AllObjectives[l_Index]
 		if not l_Objective.subObjective and not l_Objective.isBase and not l_Objective.isEnterVehiclePath
 			and l_Objective.active and not l_Objective.destroyed
 			and (l_Objective.team ~= p_TeamId or Config.DefendObjectives)
-			and g_NavRoutes:Reaches(s_Point, l_Objective.name) then
-			return false
+			and p_Reaches(l_Objective.name) then
+			return true
 		end
 	end
-	return true
+	return false
 end
 
 -- A spawn of the game with no point of the mesh this close and no path either leads nowhere (the hangar of a carrier).
@@ -3527,7 +3537,14 @@ function GameDirector:LeadsNowhere(p_Position, p_TeamId)
 		return false
 	end
 	local s_Node = self:FindClosestPath(p_Position, false, true, nil)
-	return s_Node == nil or s_Node.Position:Distance(p_Position) > DEAD_END_PATH_RANGE
+	if s_Node == nil or s_Node.Position:Distance(p_Position) > DEAD_END_PATH_RANGE then
+		return true
+	end
+	-- Only the road of the amphibious vehicles into the water: no way on foot.
+	return g_NavRoutes ~= nil and (Globals.IsConquest or Globals.IsRush) and g_NavRoutes:IsRoutePath(s_Node.PathIndex)
+		and not self:_AnyObjective(p_TeamId, function(p_Name)
+			return g_NavRoutes:Direction(s_Node, p_Name) ~= nil
+		end)
 end
 
 ---A spawn the bot would get nowhere from on foot: stranded (IsStranded), or neither the mesh nor a path close by (the
@@ -3543,8 +3560,11 @@ function GameDirector:IsDeadEndSpawn(p_Position, p_TeamId, p_SquadId)
 	end
 	-- The spawn of the game can be high above where the soldiers appear (XP4_FD conquest: the HQ of RU 14 m above the
 	-- square, they appear on the ground up to 45 m around it): the mesh below it leads on. Else the team waited at the
-	-- start of every round (DEAD_END_WAIT_TIME, 180 s) with 6 of its 20 bots. Not the hangar of a carrier: no mesh near.
-	if m_NavZones:HasPointBelow(p_Position, DEAD_END_MESH_RANGE, DEAD_END_BELOW) then
+	-- start of every round (DEAD_END_WAIT_TIME, 180 s) with 6 of its 20 bots. Not the hangar of a carrier: no mesh near,
+	-- nor an island: no way leads on from the mesh there (XP1_004 conquest assault, they swam 300 m).
+	if m_NavZones:HasPointBelow(p_Position, DEAD_END_MESH_RANGE, DEAD_END_BELOW, function(p_Point)
+			return not self:IsStranded(p_Position, p_TeamId, p_Point)
+		end) then
 		return false
 	end
 	local s_Mates = PlayerManager:GetPlayersBySquad(p_TeamId, p_SquadId)

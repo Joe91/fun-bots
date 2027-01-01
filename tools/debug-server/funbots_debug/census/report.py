@@ -24,6 +24,9 @@ FLOAT_WARN = 0.6          # Ground this far below the waypoint.
 FLOAT_ERROR = 1.5         # Registry.BOT.TARGET_HEIGHT_DISTANCE_WAYPOINT: the waypoint is never reached.
 STEEP_NORMAL_Y = 0.7      # Ground steeper than about 45°.
 SWIM_DEPTH = 1.3          # Water deeper than this: the soldier swims.
+# The height of the sea, on the levels where soldiers could swim. The census doesn't see the water around a swimmer (its
+# ray starts below the surface): MP_017 TDM had a connection of 105 m through the harbour. NavZones:IsDeep.
+SEA = {"MP_017": 67.0, "MP_018": 88.5, "XP1_004": 96.0}
 CEILING_CROUCH = 1.7      # Less headroom: crouch.
 CEILING_PRONE = 1.1       # Less headroom: prone.
 CLEARANCE_MAX = 4.0
@@ -161,6 +164,10 @@ class _Nodes:
         self.foot = {path for path, entry in self.paths.items() if not entry.get("vehicles") and path not in self.air}
         self.vehicle = {path for path, entry in self.paths.items() if entry.get("vehicles")
                         or any("vehicle" in str(name).lower() for name in entry.get("objectives") or [])}
+        self.sea = SEA.get(str(census.get("level") or "").rsplit("/", 1)[-1])
+
+    def swims(self, pos) -> bool:
+        return self.sea is not None and pos[1] < self.sea - SWIM_DEPTH
 
     def positions(self, paths: Iterable[int]) -> list[tuple[int, int, list[float]]]:
         return [(path, point, pos) for path in paths
