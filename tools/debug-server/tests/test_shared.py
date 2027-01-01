@@ -237,5 +237,17 @@ class ObstacleTest(unittest.TestCase):
         self.assertFalse(shared.hits_obstacle(way, [[5, 0.1, 1.0], [5, 3.0, 0.0]]))
 
 
+
+class HopTest(unittest.TestCase):
+    def test_jump_at_a_wall_that_led_nowhere(self):
+        # Up to the wall, two jumps on the spot, back and on around it.
+        way = [[0, 0, 0], [1, 0, 0], [2, 0, 0], [2.1, 0.7, 0], [2, 0, 0.1], [2.2, 0.6, 0], [1.9, 0, 0.1], [1, 0, 1], [1, 0, 3]]
+        self.assertEqual(navzones._cut_hops(way, {3, 5}), ([way[0], way[1], way[2], way[7], way[8]], set()))
+
+    def test_jump_over_a_thin_wall_stays(self):
+        way = [[0, 0, 0], [1, 0, 0], [1.2, 1, 0], [1.5, 0, 0], [3, 0, 0]]
+        self.assertEqual(navzones._cut_hops(way, {1}), (way, {1}))
+
+
 if __name__ == "__main__":
     unittest.main()

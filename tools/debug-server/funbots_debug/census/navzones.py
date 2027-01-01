@@ -1163,6 +1163,36 @@ def _thin(positions: list[list[float]], keep: set[int]) -> list[int]:
     return sorted(result)
 
 
+HOP_BACK = 0.6       # A soldier who is this close (m) to where it was before a jump ...
+HOP_LENGTH = 12.0    # ... after at most this many metres didn't get over: it jumped at a wall and turned back.
+
+
+def _cut_hops(stretch: list, jumps: set[int]) -> tuple[list, set[int]]:
+    """A stretch of a recorded path without the jumps that led nowhere: XP3_Desert at (-309, 61, 62), somebody tried twice
+    to get up a wall. The bots copied that, up to 12 of them stood there. A jump over a thin wall ends close by as well,
+    but the soldier got there straight."""
+    for jump in sorted(jumps):
+        best = None
+        for first in range(max(0, jump - 3), jump + 1):
+            length = flat = 0.0
+            for last in range(first + 1, len(stretch)):
+                p, q = stretch[last - 1], stretch[last]
+                length += math.dist(p, q)
+                flat += math.hypot(q[0] - p[0], q[2] - p[2])
+                if length > HOP_LENGTH:
+                    break
+                a = stretch[first]
+                if last > jump and math.dist(a, q) < HOP_BACK and flat > 2 * math.hypot(q[0] - a[0], q[2] - a[2]) + 0.3 \
+                        and (best is None or last - first > best[1] - best[0]):
+                    best = (first, last)
+        if best is not None:
+            first, last = best
+            rest = {index if index <= first else index - (last - first) for index in jumps
+                    if index < first or index >= last}
+            return _cut_hops(stretch[:first + 1] + stretch[last + 1:], {i for i in rest if i != first})
+    return stretch, jumps
+
+
 def _recorded_edges(grid: _Area, points: list[Surface], edges: list,
                     walked: list[tuple[int, int, list[float], Surface | None]], nodes: _Nodes,
                     stops: dict[int, list[tuple[int, int]]]) -> list:
@@ -1186,6 +1216,7 @@ def _recorded_edges(grid: _Area, points: list[Surface], edges: list,
             # A jump at the last waypoint belongs to the stretch that starts there, else the bots jump twice.
             jumps = {index for index in range(len(stretch) - (last != entries[-1][0]))
                      if _jumps(nodes, path, first + index)}
+            stretch, jumps = _cut_hops(stretch, jumps)
             # The ends are the points themselves (another path's, up to ANCHOR_MERGE away), a jump there stays a corner.
             way = [list(grid.pos(points[a]))] + stretch + [list(grid.pos(points[b]))]
             kept = _thin(way, {index + 1 for index in jumps})[1:-1]
