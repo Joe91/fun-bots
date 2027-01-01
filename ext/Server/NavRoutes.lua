@@ -1380,12 +1380,15 @@ function NavRoutes:_BestExit(p_Point, p_Field, p_Reach, p_Seed, p_Team, p_Avoid,
 		local s_Entry = self._Nodes[l_Node]
 		local s_Path = s_Entry.Waypoint.PathIndex
 		local s_Out = math.huge
+		-- Only a path that leads closer to the target than the mesh does there: with the real way on crowded, a stub back
+		-- onto the same part of the mesh seemed shorter (MP_013 rush, second stage: down the slope, up again and down).
+		local s_Junction = p_Field.Mesh[s_Entry.Junction.Point]
 		-- Not an exit the bot took a short while ago (a loop), nor back to where it came onto the mesh.
 		local s_Usable = l_Node ~= p_Avoid and not (p_Used ~= nil and p_Used[s_Entry.Junction])
 		for l_Index = 1, s_Usable and #s_Entry.Edges or 0 do
 			local l_Edge = s_Entry.Edges[l_Index]
 			local s_Rest = p_Field.Node[l_Edge.To]
-			if s_Rest ~= nil and l_Edge.To ~= p_Avoid then
+			if s_Rest ~= nil and l_Edge.To ~= p_Avoid and (p_Target == nil or _Downhill(s_Rest, s_Junction)) then
 				s_Out = math.min(s_Out, _Spreaded(l_Edge.Cost, p_Seed, l_Edge.Path or -l_Edge.To) + (l_Edge.Penalty or 0.0) + s_Rest)
 			end
 		end

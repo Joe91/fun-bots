@@ -59,6 +59,7 @@ This is the changelog for release **V3.7.0**. Don't forget to [join us on Discor
 ### Bug fixes
 * Bots no longer stand around in one place on XP5_002 Team Deathmatch and Gun Master
 * Bots on foot no longer swim through the sea on MP_017 and XP1_004
+* Bots no longer run up and down the slope in the second stage of MP_013 Rush
 * Bots of other classes no longer carry the weapons and gadgets of an engineer
 * Teams stayed too small when bots were spawned by hand on XP1_004 (#389)
 * Drivers and pilots no longer freeze from invalid aim values (#391, thanks to OrfeasZ)
