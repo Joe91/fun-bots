@@ -125,6 +125,7 @@ local GRID_MAX_RINGS = 16
 ---@field ByWaypoint table<string, NavZoneJunction> waypoint-ID -> junction, set by _LinkJunctions
 ---@field Mesh NavZone the mesh the zone is on
 ---@field OnStairs table<integer, boolean>|nil the points asked for so far (IsOnStairs)
+---@field Doorways table<integer, boolean>|nil the points asked for so far (IsDoorway)
 ---@field Recorded boolean|nil the mesh of a deathmatch: it has points right on the recorded paths
 ---@field Grid NavZoneGrid the points by cells (Closest)
 
@@ -2269,6 +2270,13 @@ local LANE_STEP_MAX = 2.0
 -- Who waits on stairs with less room than this (metres) is in the way, at their ends with less than this (IsOnStairs).
 local STAIRS_ROOM = 3.0
 local STAIRS_END_ROOM = 1.5
+-- A doorway has at most this much room, and who stands there (this wide, metres) parts the mesh within DOORWAY_RANGE around
+-- it, with at least DOORWAY_SIDE points on each side (IsDoorway).
+local DOORWAY_ROOM = 1.2
+local DOORWAY_BODY = 0.7
+local DOORWAY_RANGE = 10.0
+local DOORWAY_HEIGHT = 2.0
+local DOORWAY_SIDE = 2
 -- Straight ways: over at most this many points at once, moved this share of the room next to them at most.
 local STRAIGHT_POINTS = 14
 local STRAIGHT_SHARE = 0.8
@@ -2670,6 +2678,93 @@ function NavZones:IsOnStairs(p_Zone, p_Point)
 		s_Known[p_Point] = s_Here.Clearance < STAIRS_ROOM and s_Up and s_Down
 			or s_Here.Clearance < STAIRS_END_ROOM and (s_Up or s_Down)
 	end
+	return s_Known[p_Point]
+end
+
+---Whether a connection leads past a point closer than DOORWAY_BODY.
+---@param p_Point NavZonePoint
+---@param p_From Vec3
+---@param p_Edge { Corners: Vec3[] }
+---@param p_To Vec3
+---@return boolean
+local function _LeadsPast(p_Point, p_From, p_Edge, p_To)
+	local s_From = p_From
+	for l_Index = 1, #p_Edge.Corners + 1 do
+		local l_To = p_Edge.Corners[l_Index] or p_To
+		local s_DeltaX, s_DeltaZ = l_To.x - s_From.x, l_To.z - s_From.z
+		local s_LengthSq = s_DeltaX * s_DeltaX + s_DeltaZ * s_DeltaZ
+		local s_Share = s_LengthSq > 0.0
+			and math.max(0.0, math.min(1.0, ((p_Point.X - s_From.x) * s_DeltaX + (p_Point.Z - s_From.z) * s_DeltaZ) / s_LengthSq)) or 0.0
+		if (s_From.x + s_Share * s_DeltaX - p_Point.X) ^ 2 + (s_From.z + s_Share * s_DeltaZ - p_Point.Z) ^ 2 < DOORWAY_BODY ^ 2 then
+			return true
+		end
+		s_From = l_To
+	end
+	return false
+end
+
+---Whether who stands at a point blocks a doorway or another narrow place: the others have no way past within DOORWAY_RANGE.
+---@param p_Zone NavZone
+---@param p_Point integer
+---@return boolean
+function NavZones:IsDoorway(p_Zone, p_Point)
+	local s_Known = p_Zone.Mesh.Doorways
+	if s_Known == nil then
+		s_Known = {}
+		p_Zone.Mesh.Doorways = s_Known
+	end
+	if s_Known[p_Point] ~= nil then
+		return s_Known[p_Point]
+	end
+	local s_Points, s_Neighbours = p_Zone.Points, p_Zone.Neighbours
+	local s_Here = s_Points[p_Point]
+	s_Known[p_Point] = false
+	if s_Here.Clearance > DOORWAY_ROOM then
+		return false
+	end
+	-- The points around it.
+	local s_Around, s_Open = { p_Point }, { [p_Point] = true }
+	local s_Index = 1
+	while s_Index <= #s_Around do
+		local s_Edges = s_Neighbours[s_Around[s_Index]]
+		for l_Edge = 1, #s_Edges do
+			local l_Next = s_Edges[l_Edge].To
+			local l_Point = s_Points[l_Next]
+			if not s_Open[l_Next] and not s_Edges[l_Edge].Removed and math.abs(l_Point.Y - s_Here.Y) < DOORWAY_HEIGHT
+				and (l_Point.X - s_Here.X) ^ 2 + (l_Point.Z - s_Here.Z) ^ 2 < DOORWAY_RANGE ^ 2 then
+				s_Open[l_Next] = true
+				s_Around[#s_Around + 1] = l_Next
+			end
+		end
+		s_Index = s_Index + 1
+	end
+	-- The parts they fall into without the ways past it.
+	local s_Sides = 0
+	s_Open[p_Point] = nil
+	for l_Start = 2, #s_Around do
+		if s_Open[s_Around[l_Start]] then
+			local s_Part = { s_Around[l_Start] }
+			s_Open[s_Around[l_Start]] = nil
+			s_Index = 1
+			while s_Index <= #s_Part do
+				local s_From = s_Part[s_Index]
+				local s_Edges = s_Neighbours[s_From]
+				for l_Edge = 1, #s_Edges do
+					local l_Next = s_Edges[l_Edge].To
+					if s_Open[l_Next] and not s_Edges[l_Edge].Removed
+						and not _LeadsPast(s_Here, s_Points[s_From].Position, s_Edges[l_Edge], s_Points[l_Next].Position) then
+						s_Open[l_Next] = nil
+						s_Part[#s_Part + 1] = l_Next
+					end
+				end
+				s_Index = s_Index + 1
+			end
+			if #s_Part >= DOORWAY_SIDE then
+				s_Sides = s_Sides + 1
+			end
+		end
+	end
+	s_Known[p_Point] = s_Sides >= 2
 	return s_Known[p_Point]
 end
 

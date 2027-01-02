@@ -70,7 +70,7 @@ local ZONE_DEFEND_COST_PER_COVER = 10.0 -- Rush defenders: metres over the mesh 
 local ZONE_MATE_COST = 3.0       -- as much as one side of cover; each teammate with a goal within ZONE_MATE_RANGE metres
 local ZONE_MATE_RANGE = 3.0      -- (horizontal, ZONE_MATE_HEIGHT up or down) of a point costs this much cover, twice in
 local ZONE_MATE_HEIGHT = 2.0     -- narrow places (ZONE_NARROW): who waits there is in the way of the others.
-local ZONE_STAIRS_COST = 6.0     -- On stairs as much as two teammates next to it: they have to get past there.
+local ZONE_PASSAGE_COST = 6.0    -- On stairs and in doorways as much as two teammates next to it: they have to get past there.
 local ZONE_SUBOBJECTIVE_CYCLE = 1.0 -- Seconds between two checks whether the bot shall arm / disarm the MCOM.
 local ZONE_WAIT_VEHICLE = { 3.0, 8.0 } -- Seconds a vehicle stands at each point.
 local ZONE_WAIT_VEHICLE_HOLD = { 12.0, 30.0 } -- The same at a flag of its own team: tanks turned round there 6 to 8 times a minute.
@@ -993,13 +993,14 @@ function Bot:_ZoneMatesCost()
 	end
 end
 
----What a point costs a soldier that wants to wait there: the teammates (Bot:_ZoneMatesCost), and stairs.
+---What a point costs a soldier that wants to wait there: the teammates (Bot:_ZoneMatesCost), stairs and doorways.
 ---@param p_Zone NavZone
 ---@return fun(p_Point: integer): number
 function Bot:_ZoneWaitCost(p_Zone)
 	local s_MatesCost = self:_ZoneMatesCost()
 	return function(p_Point)
-		return s_MatesCost(p_Zone.Points[p_Point]) + (m_NavZones:IsOnStairs(p_Zone, p_Point) and ZONE_STAIRS_COST or 0.0)
+		local s_Passage = m_NavZones:IsOnStairs(p_Zone, p_Point) or m_NavZones:IsDoorway(p_Zone, p_Point)
+		return s_MatesCost(p_Zone.Points[p_Point]) + (s_Passage and ZONE_PASSAGE_COST or 0.0)
 	end
 end
 

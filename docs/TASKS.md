@@ -58,6 +58,8 @@ history of this file (until 2026-12-30).
       none in 57 (12-30). Known issue, nothing the mod does was found to cause it
 - [ ] Engine crash 0x63c80e on 30 Hz servers, within a minute after the map change (XP3_Alborz Conquest, XP4_FD Scavenger). In dev6 as
       well. All crashes together: about 1 to 2 of 100 map changes
+- [ ] Team Deathmatch in tests without a real player: engine crash about 3 minutes into 3 of 94 rounds (call chain 0x6c1023). Since
+      October, v3.6.0 too. In normal operation no bots play there without a real player; with one it wasn't seen, but hardly tested
 - [ ] MP_012 Conquest Small: the server froze once, 94 s after the start, without a crash report. Not seen again in 16 rounds
 - [ ] `mod.db` out of the normal commits (R1): stays in for now, `tools/build_mod_db.py` is ready. 100 MB is the limit of GitHub
 

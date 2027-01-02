@@ -61,7 +61,7 @@ This is the changelog for release **V3.7.0**. Don't forget to [join us on Discor
 * Bots no longer stand around in one place on XP5_002 Team Deathmatch and Gun Master
 * Bots on foot no longer swim through the sea on MP_017 and XP1_004
 * Bots no longer run up and down the slope in the second stage of MP_013 Rush
-* Bots no longer wait on stairs, where the others have to get past
+* Bots no longer wait on stairs and in doorways, where the others have to get past
 * Bots jump over a low wall from both sides, not only from the one the path was recorded from
 * Rush: after a fight nearly all defenders left alive went to the destroyed MCOM instead of the last one
 * Bots of other classes no longer carry the weapons and gadgets of an engineer
