@@ -3,12 +3,11 @@
 What is being worked on. Details of older open items: [REVIEW_FINDINGS.md](REVIEW_FINDINGS.md). How it was measured is in the git
 history of this file (until 2026-12-30).
 
-## Where we are (2026-12-31)
+## Where we are (2027-01-02)
 
-- `V3.7.0-RC1` is out (master, VUMM beta). Until 3.7.0 only fixes. Nothing is half done in the code.
+- `V3.7.0-RC1` is out (master, VUMM beta). Until 3.7.0 only fixes. Since RC1: wide meshes with ways over barriers, fewer jams and no
+  long searches for ways on the big maps. Next: a playtest, then RC2.
 - All 29 maps have one mesh for all their modes (`navzones/shared`), built by the tools alone.
-- Report on dev5, "bots freeze all the time in Rush": not reproduced with 64 bots on 12 Rush maps, nor with a real client. Found on the
-  way: attackers waited on their ship (MP_017), too small teams (#389), long searches for ways on the big maps.
 
 ## Before the release
 
@@ -22,8 +21,7 @@ history of this file (until 2026-12-30).
 
 ## To do: soldiers and meshes
 
-- [ ] Wide mesh for all modes of all maps: outline, one scan, ways over barriers, walks (see the README of the debug-server). Done:
-      all but XP3_Alborz. A map goes in when its rounds are at least as good as on the mesh before
+- [x] Wide mesh for all modes of all 29 maps: outline, one scan, ways over barriers, walks (see the README of the debug-server)
 - [ ] Crowds: groups of 4 to 8 that meet on stairs, in doors and on narrow ways. XP5_004 Rush MCOM 4 (-918, 150, -906), MP_013 Squad
       Rush second stage (14, 618, -132), up to 29 of 32, and (19, 219, 85), XP1_003 Squad Rush (294, 90, -108), MP_011 Squad Rush
       (54, 12, 132), MP_003 Team Deathmatch door (-374, 258, -323), MP_012 Squad Rush door (-74, 126, -131),

@@ -12,8 +12,8 @@ This is the changelog for release **V3.7.0**. Don't forget to [join us on Discor
 ### New features / improvements
 
 **Soldiers**
-* One navigation mesh per map, shared by all game modes. It covers the whole arena on all maps
-  but XP3_Alborz, and bots climb over barriers
+* One navigation mesh per map, shared by all game modes. It covers the whole arena, and bots climb over
+  barriers
 * Bots spread out: each walks its own lane, avoids the way a teammate just took, and attacks also come from the flank
 * Far fewer bots get stuck. Bots walked the meshes of all 29 maps, and the places where they failed were removed
 * Bots walk up narrow stairs instead of running past or falling off them
