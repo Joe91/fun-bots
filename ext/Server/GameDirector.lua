@@ -3537,8 +3537,11 @@ end
 -- A spawn of the game with no point of the mesh this close and no path either leads nowhere (the hangar of a carrier).
 local DEAD_END_MESH_RANGE = 30.0
 local DEAD_END_PATH_RANGE = 50.0
--- A spawn this many metres above the mesh around it leads on there (IsDeadEndSpawn).
-local DEAD_END_BELOW = 20.0
+-- A spawn up to this many metres above the mesh this far around it leads on there (IsDeadEndSpawn). Tried from this many
+-- points of each part of the mesh.
+local DEAD_END_BELOW = 35.0
+local DEAD_END_BELOW_RANGE = 70.0
+local DEAD_END_BELOW_POINTS = 3
 
 ---No way leads on from here on foot: stranded (IsStranded), or neither the mesh nor a path close by (the hangar of the
 ---carrier of XP1_004 conquest assault, the closest path 400 m away over the water; IsStranded needs a point of the mesh).
@@ -3580,10 +3583,15 @@ function GameDirector:IsDeadEndSpawn(p_Position, p_TeamId, p_SquadId)
 	end
 	-- The spawn of the game can be high above where the soldiers appear (XP4_FD conquest: the HQ of RU 14 m above the
 	-- square, they appear on the ground up to 45 m around it): the mesh below it leads on. Else the team waited at the
-	-- start of every round (DEAD_END_WAIT_TIME, 180 s) with 6 of its 20 bots. Not the hangar of a carrier: no mesh near,
-	-- nor an island: no way leads on from the mesh there (XP1_004 conquest assault, they swam 300 m).
-	if m_NavZones:HasPointBelow(p_Position, DEAD_END_MESH_RANGE, DEAD_END_BELOW, function(p_Point)
-			return not self:IsStranded(p_Position, p_TeamId, p_Point)
+	-- start of every round (DEAD_END_WAIT_TIME, 180 s) with 6 of its 20 bots. XP3_Desert conquest large: the HQs 24 and
+	-- 29 m above the ground, they appear 50 m beside them, 28 of 64 bots waited for 90 s. Not the hangar of a carrier: no
+	-- mesh near, nor an island: no way leads on from the mesh there (XP1_004 conquest assault, they swam 300 m).
+	local s_Part = m_NavZones:GetMesh().Part
+	local s_Tried = {}
+	if m_NavZones:HasPointBelow(p_Position, DEAD_END_BELOW_RANGE, DEAD_END_BELOW, function(p_Point)
+			local s_Count = s_Tried[s_Part[p_Point]] or 0
+			s_Tried[s_Part[p_Point]] = s_Count + 1
+			return s_Count < DEAD_END_BELOW_POINTS and not self:IsStranded(p_Position, p_TeamId, p_Point)
 		end) then
 		return false
 	end
