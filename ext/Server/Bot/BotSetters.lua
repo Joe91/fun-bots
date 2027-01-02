@@ -81,11 +81,13 @@ function Bot:SetObjectiveIfPossible(p_Objective, p_ObjectiveMode)
 		local s_Point = m_NodeCollection:Get(self._CurrentWayPoint, self._PathIndex)
 
 		if s_Point ~= nil then
-			local s_Direction, s_BestWaypoint = m_NodeCollection:ObjectiveDirection(s_Point, p_Objective, g_BotStates:IsInVehicleState(self.m_ActiveState),
-				self:_DrivingDirection(s_Point))
-			if s_BestWaypoint then
+			local s_Direction, s_BestWaypoint, s_Later = m_NodeCollection:ObjectiveDirection(s_Point, p_Objective,
+				g_BotStates:IsInVehicleState(self.m_ActiveState), self:_DrivingDirection(s_Point), true)
+			-- The way is still searched: it goes there for now, and drops it if there is none (UpdateNormalMovement).
+			if s_BestWaypoint or s_Later then
 				self._Objective = p_Objective
 				self._ObjectiveMode = p_ObjectiveMode
+				self._HeadLater = s_Later == true
 				if s_Direction then
 					self._InvertPathDirection = (s_Direction == 'Previous')
 				end
@@ -115,16 +117,30 @@ function Bot:SetObjective(p_Objective, p_ObjectiveMode)
 		end
 		self._Objective = p_Objective or ''
 		self._ObjectiveMode = p_ObjectiveMode or BotObjectiveModes.Default
-		local s_Point = m_NodeCollection:Get(self._CurrentWayPoint, self._PathIndex)
-
-		if s_Point ~= nil then
-			local s_Direction = m_NodeCollection:ObjectiveDirection(s_Point, self._Objective, g_BotStates:IsInVehicleState(self.m_ActiveState),
-				self:_DrivingDirection(s_Point))
-			if s_Direction then
-				self._InvertPathDirection = (s_Direction == 'Previous')
-			end
-		end
+		self:_HeadForObjective()
 	end
+end
+
+---Turns the bot on its path to where its objective is. On foot it goes on as it did until the way is found (_HeadLater,
+---UpdateNormalMovement asks again): the search took 160 ms at once on XP3_Desert. On the mesh the direction on the last
+---path doesn't matter, _LeaveZone asks for it.
+---@return boolean false if no way leads there from its path
+function Bot:_HeadForObjective()
+	self._HeadLater = false
+	if self.m_Zone ~= nil and not self.m_Zone.Vehicle then
+		return true
+	end
+	local s_Point = m_NodeCollection:Get(self._CurrentWayPoint, self._PathIndex)
+	if s_Point == nil then
+		return true
+	end
+	local s_Direction, s_BestWaypoint, s_Later = m_NodeCollection:ObjectiveDirection(s_Point, self._Objective,
+		g_BotStates:IsInVehicleState(self.m_ActiveState), self:_DrivingDirection(s_Point), true)
+	if s_Direction then
+		self._InvertPathDirection = (s_Direction == 'Previous')
+	end
+	self._HeadLater = s_Later == true
+	return s_BestWaypoint ~= nil or self._HeadLater
 end
 
 ---@param p_Input EntryInputActionEnum|integer

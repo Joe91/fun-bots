@@ -1633,8 +1633,10 @@ end
 ---@param p_Objective string
 ---@param p_Seed? number
 ---@param p_Team? TeamId|integer the bot's: away from where its team was killed lately (Danger)
+---@param p_Later? boolean never searches at once: nil and true as long as the field isn't measured
 ---@return string|nil
-function NavRoutes:Direction(p_Waypoint, p_Objective, p_Seed, p_Team)
+---@return boolean|nil
+function NavRoutes:Direction(p_Waypoint, p_Objective, p_Seed, p_Team, p_Later)
 	self:_Ensure()
 	local s_Around = p_Waypoint ~= nil and self._Around[p_Waypoint.PathIndex] or nil
 	local s_Target = s_Around ~= nil and self:Target(p_Objective) or nil
@@ -1642,6 +1644,9 @@ function NavRoutes:Direction(p_Waypoint, p_Objective, p_Seed, p_Team)
 		return nil
 	end
 	---@cast s_Around -nil
+	if p_Later and not self:_Prepared(self._Fields, s_Target, self._SolveField) then
+		return nil, true
+	end
 	local s_Field = self:_Field(s_Target, p_Team, self:Danger(p_Seed, p_Team))
 	local s_Index = p_Waypoint.PointIndex
 	local s_Node = self._NodeOf[p_Waypoint.ID]

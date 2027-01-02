@@ -2096,7 +2096,8 @@ end
 -- Returns <Direction>, <BestWaypoint>
 -- <Direction> will be either 'Next' or 'Previous' or nil.
 ---@param p_Heading { x: number, z: number }|nil vehicles: the direction it drives (VehicleStep)
-function NodeCollection:ObjectiveDirection(p_Waypoint, p_Objective, p_InVehicle, p_Heading)
+---@param p_Later boolean|nil on foot: nil, nil and true as long as the answer needs a search (NavRoutes:Direction)
+function NodeCollection:ObjectiveDirection(p_Waypoint, p_Objective, p_InVehicle, p_Heading, p_Later)
 	if p_Objective == '' then
 		return nil, nil
 	end
@@ -2104,9 +2105,11 @@ function NodeCollection:ObjectiveDirection(p_Waypoint, p_Objective, p_InVehicle,
 	if not p_InVehicle then
 		-- On a navigation path: the way of the route over the mesh (NavRoutes, loaded after this file).
 		if g_NavRoutes ~= nil then
-			local s_NavDirection = g_NavRoutes:Direction(p_Waypoint, p_Objective)
+			local s_NavDirection, s_Searches = g_NavRoutes:Direction(p_Waypoint, p_Objective, nil, nil, p_Later)
 			if s_NavDirection ~= nil then
 				return s_NavDirection, p_Waypoint
+			elseif s_Searches then
+				return nil, nil, true
 			end
 		end
 		-- On the path of the objective (the way to a vehicle, to arm an MCOM, to place a beacon): to its action-node.

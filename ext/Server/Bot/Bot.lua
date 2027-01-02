@@ -227,6 +227,7 @@ function Bot:__init(p_Player)
 	self._LastActionId = -1
 	self._StuckRerouteCount = 0
 	self._InvertPathDirection = false
+	self._HeadLater = false
 	self._ExitVehicleActive = false
 	self._ObstacleRetryCounter = 0
 	self._Objective = ''

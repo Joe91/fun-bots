@@ -572,6 +572,7 @@ end
 ---@param p_Vehicle? boolean the vehicle-network, as driver
 ---@param p_Junction? NavZoneJunction entered here: first the way from its waypoint to the network
 function Bot:_EnterZone(p_Zone, p_Point, p_Vehicle, p_Junction)
+	self._HeadLater = false
 	---@type BotZoneState
 	self.m_Zone = {
 		Zone = p_Zone,

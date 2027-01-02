@@ -1259,6 +1259,10 @@ function Bot:UpdateNormalMovement(p_DeltaTime)
 			return
 		end
 
+		if self._HeadLater and not self:_HeadForObjective() and g_GameDirector:IsVehicleEnterPath(self._Objective) then
+			self:SetObjective('')
+		end
+
 		local s_ActivePointIndex, s_InvertPathDirection = self:_GetWayIndex(0)
 		self._CurrentWayPoint = s_ActivePointIndex
 		self._InvertPathDirection = s_InvertPathDirection
