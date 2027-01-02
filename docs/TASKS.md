@@ -24,7 +24,7 @@ history of this file (until 2026-12-30).
 
 - [ ] Wide mesh for all modes of all maps: outline, one scan, ways over barriers, walks (see the README of the debug-server). Done:
       MP_001, MP_003, MP_007, MP_011, MP_012, MP_013, MP_017, MP_018, MP_Subway, XP1_001 - XP1_004, XP3_Shield, XP3_Valley, XP4_FD,
-      XP4_Parl, XP4_Quake, XP4_Rubble, XP5_001, XP5_004. A map goes in when its rounds are at least as good as on the mesh before
+      XP4_Parl, XP4_Quake, XP4_Rubble, XP5_001, XP5_002, XP5_004. A map goes in when its rounds are at least as good as on the mesh before
 - [ ] Crowds: groups of 4 to 8 that meet on stairs, in doors and on narrow ways. XP5_004 Rush MCOM 4 (-918, 150, -906), MP_013 Squad
       Rush second stage (14, 618, -132), up to 29 of 32, and (19, 219, 85), XP1_003 Squad Rush (294, 90, -108), MP_011 Squad Rush
       (54, 12, 132), MP_003 Team Deathmatch door (-374, 258, -323), MP_012 Squad Rush door (-74, 126, -131),

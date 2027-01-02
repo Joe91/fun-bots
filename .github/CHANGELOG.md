@@ -13,7 +13,7 @@ This is the changelog for release **V3.7.0**. Don't forget to [join us on Discor
 
 **Soldiers**
 * One navigation mesh per map, shared by all game modes. Deathmatch covers the whole arena. On MP_001, MP_003, MP_007,
-  MP_011, MP_012, MP_013, MP_017, MP_018, MP_Subway, XP1_001 - XP1_004, XP3_Shield, XP3_Valley, XP5_001, XP5_004 and all XP4 maps the
+  MP_011, MP_012, MP_013, MP_017, MP_018, MP_Subway, XP1_001 - XP1_004, XP3_Shield, XP3_Valley, XP5_001, XP5_002, XP5_004 and all XP4 maps the
   other modes do as well, and bots climb over barriers
 * Bots spread out: each walks its own lane, avoids the way a teammate just took, and attacks also come from the flank
 * Far fewer bots get stuck. Bots walked the meshes of all 29 maps, and the places where they failed were removed
