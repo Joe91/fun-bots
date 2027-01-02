@@ -354,10 +354,11 @@
      [-303.0, 155, -849.0, -308.0, 155, -854.5],
      [-116.5, 142.7, -689.5, -113.5, 140.58, -691.5],
      [246.5, 147, -735.5, 249.5, 145.69, -731.5],
-     [-116.5, 142.7, -689.5, -113.0, 140, -694.0]
+     [-116.5, 142.7, -689.5, -113.0, 140, -694.0],
+     [314.0, 142.3, -652.5, 318.5, 142.25, -656.0]
     ]
    },
-   "why": "census learn, 2026-12-24: 11 rounds. census learn, 2026-12-24: 25 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 263 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 32 rounds.",
+   "why": "census learn, 2026-12-24: 11 rounds. census learn, 2026-12-24: 25 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 263 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 32 rounds. Walking test on ConquestSmall0, 2 times.",
    "remove": {
     "blockedEdges": [
      [221.0, 143.8, -672.0, 216.0, 144.96, -674.0],
@@ -2597,7 +2598,11 @@
      [-129.5, 162.03, -932.0, -134.5, 160.44, -934.0],
      [-165.5, 158.99, -946.0, -170.5, 158.06, -946.5],
      [364.5, 159.92, -768.5, 370.5, 157.77, -768.0],
-     [-119.5, 185.41, -1079.0, -114.0, 183.73, -1082.0]
+     [-119.5, 185.41, -1079.0, -114.0, 183.73, -1082.0],
+     [-52.0, 173.86, -1111.5, -48.0, 175.82, -1113.0],
+     [482.0, 155, -794.5, 481.0, 155, -791.5],
+     [561.5, 155, -786.0, 567.0, 155, -785.5],
+     [482.0, 155, -794.5, 479.0, 155.05, -800.0]
     ],
     "oneWay": [
      [-65.0, 154.99, -854.5, -69.0, 154.49, -857.5],
@@ -2641,10 +2646,12 @@
      [443.5, 155.81, -806.0, 437.0, 153.82, -803.5],
      [423.5, 156.49, -815.0, 416.0, 154.93, -817.5],
      [262.0, 156.1, -905.0, 268.5, 153.5, -904.5],
-     [239.0, 142.58, -631.5, 239.0, 140.5, -627.5]
+     [239.0, 142.58, -631.5, 239.0, 140.5, -627.5],
+     [314.0, 142.3, -652.5, 318.5, 142.25, -656.0],
+     [562.0, 155, -776.0, 557.5, 155, -773.5]
     ]
    },
-   "why": "census learn, 2026-12-24: 5 rounds. census learn, 2026-12-24: 3 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 263 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 32 rounds.",
+   "why": "census learn, 2026-12-24: 5 rounds. census learn, 2026-12-24: 3 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 263 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 32 rounds. Walking test on ConquestSmall0, 2 times. Walking test on SquadRush0, 2 times.",
    "remove": {
     "blockedEdges": [
      [452.0, 155.03, -799.5, 443.0, 155.91, -801.0],
@@ -6223,7 +6230,8 @@
      [454.5, 155, -805.0, 450.0, 154.91, -807.5],
      [-91.5, 140, -717.0, -86.0, 140, -715.0],
      [-303.0, 155, -849.0, -308.0, 155, -854.5],
-     [239.0, 142.58, -631.5, 239.0, 140.5, -627.5]
+     [239.0, 142.58, -631.5, 239.0, 140.5, -627.5],
+     [314.0, 142.3, -652.5, 318.5, 142.25, -656.0]
     ],
     "blockedEdges": [
      [234.5, 139.58, -631.5, 239.0, 140.5, -627.5],
@@ -6250,7 +6258,10 @@
      [-405.5, 194.99, -1229.0, -409.0, 194.19, -1224.0],
      [517.0, 168.58, -888.0, 518.0, 165.52, -882.0],
      [-165.5, 158.99, -946.0, -170.5, 158.06, -946.5],
-     [-119.5, 185.41, -1079.0, -114.0, 183.73, -1082.0]
+     [-119.5, 185.41, -1079.0, -114.0, 183.73, -1082.0],
+     [-52.0, 173.86, -1111.5, -48.0, 175.82, -1113.0],
+     [482.0, 155, -794.5, 481.0, 155, -791.5],
+     [482.0, 155, -794.5, 479.0, 155.05, -800.0]
     ]
    },
    "remove": {
@@ -6395,7 +6406,7 @@
      [229.0, 143.78, -659.5, 232.5, 143.88, -666.0]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 263 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 32 rounds."
+   "why": "census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 263 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 32 rounds. Walking test on ConquestSmall0, 2 times. Walking test on SquadRush0, 2 times."
   },
   "XP5_003_ConquestSmall0": {
    "remove": {
@@ -6408,7 +6419,7 @@
      [112.0, 153.36, -897.5, 113.0, 153.38, -896.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 7 rounds. census learn --free, 2026-12-26: 7 rounds. census learn --level, 2026-12-26: 263 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 32 rounds.",
+   "why": "census learn --free, 2026-12-25: 7 rounds. census learn --free, 2026-12-26: 7 rounds. census learn --level, 2026-12-26: 263 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 32 rounds. Walking test on ConquestSmall0, 2 times. Walking test on SquadRush0, 2 times.",
    "add": {
     "blockedEdges": [
      [234.5, 139.58, -631.5, 239.0, 140.5, -627.5],
@@ -6419,7 +6430,11 @@
      [515.0, 161.42, -868.5, 507.5, 162.24, -869.5],
      [489.0, 155, -782.0, 489.0, 155, -777.0],
      [-48.5, 171.32, -1057.0, -45.5, 171.32, -1061.0],
-     [297.5, 164.13, -997.5, 307.0, 164.25, -997.0]
+     [297.5, 164.13, -997.5, 307.0, 164.25, -997.0],
+     [162.0, 150.78, -870.0, 162.0, 151.25, -861.5],
+     [-241.0, 157.96, -835.5, -244.5, 156.83, -832.0],
+     [-52.0, 173.86, -1111.5, -48.0, 175.82, -1113.0],
+     [482.0, 155, -794.5, 481.0, 155, -791.5]
     ],
     "oneWay": [
      [-47.5, 171.32, -1075.0, -50.0, 171.32, -1082.0],
@@ -6433,7 +6448,9 @@
      [494.5, 155, -777.0, 489.0, 155, -782.0],
      [454.5, 155, -805.0, 450.0, 154.91, -807.5],
      [-91.5, 140, -717.0, -86.0, 140, -715.0],
-     [239.0, 142.58, -631.5, 239.0, 140.5, -627.5]
+     [239.0, 142.58, -631.5, 239.0, 140.5, -627.5],
+     [22.5, 161.74, -1033.5, 21.5, 162.44, -1039.0],
+     [314.0, 142.3, -652.5, 318.5, 142.25, -656.0]
     ]
    }
   },
@@ -6444,12 +6461,16 @@
      [494.5, 155, -777.0, 489.0, 155, -777.0],
      [494.5, 155, -777.0, 489.0, 155, -782.0],
      [533.0, 163.61, -869.5, 530.5, 159.33, -863.5],
-     [515.0, 164.16, -878.0, 515.0, 161.42, -868.5]
+     [515.0, 164.16, -878.0, 515.0, 161.42, -868.5],
+     [562.0, 155, -776.0, 557.5, 155, -773.5]
     ],
     "blockedEdges": [
      [515.0, 161.42, -868.5, 507.5, 162.24, -869.5],
      [489.0, 155, -782.0, 489.0, 155, -777.0],
-     [517.0, 168.58, -888.0, 518.0, 165.52, -882.0]
+     [517.0, 168.58, -888.0, 518.0, 165.52, -882.0],
+     [482.0, 155, -794.5, 481.0, 155, -791.5],
+     [561.5, 155, -786.0, 567.0, 155, -785.5],
+     [482.0, 155, -794.5, 479.0, 155.05, -800.0]
     ]
    },
    "remove": {
@@ -6472,7 +6493,7 @@
      [517.5, 159.19, -744.5, 513.5, 159.17, -747.5]
     ]
    },
-   "why": "census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 263 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times."
+   "why": "census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-25: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --free, 2026-12-26: 30 rounds. census learn --level, 2026-12-26: 263 rounds. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on SquadRush0, 2 times."
   },
   "XP5_001_ConquestLarge0": {
    "add": {
@@ -14364,16 +14385,20 @@
    "add": {
     "blockedEdges": [
      [472.0, 155, -779.5, 477.5, 155, -786.0],
-     [489.0, 155, -782.0, 489.0, 155, -777.0]
+     [489.0, 155, -782.0, 489.0, 155, -777.0],
+     [482.0, 155, -794.5, 481.0, 155, -791.5],
+     [561.5, 155, -786.0, 567.0, 155, -785.5],
+     [482.0, 155, -794.5, 479.0, 155.05, -800.0]
     ],
     "oneWay": [
      [494.5, 155, -777.0, 489.0, 155, -777.0],
      [498.0, 155.11, -774.5, 496.0, 155, -780.0],
      [494.5, 155, -777.0, 489.0, 155, -782.0],
-     [454.5, 155, -805.0, 450.0, 154.91, -807.5]
+     [454.5, 155, -805.0, 450.0, 154.91, -807.5],
+     [562.0, 155, -776.0, 557.5, 155, -773.5]
     ]
    },
-   "why": "census learn --level, 2026-12-26: 263 rounds. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times."
+   "why": "census learn --level, 2026-12-26: 263 rounds. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on SquadRush0, 2 times."
   },
   "XP5_003_SquadDeathMatch0": {
    "add": {
@@ -14384,10 +14409,11 @@
      [-303.0, 155, -849.0, -308.0, 155, -854.5]
     ],
     "blockedEdges": [
-     [-296.0, 155, -872.5, -293.5, 155, -864.5]
+     [-296.0, 155, -872.5, -293.5, 155, -864.5],
+     [-241.0, 157.96, -835.5, -244.5, 156.83, -832.0]
     ]
    },
-   "why": "census learn --level, 2026-12-26: 263 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 32 rounds."
+   "why": "census learn --level, 2026-12-26: 263 rounds. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. census learn --level, 2026-12-30: 32 rounds. Walking test on ConquestSmall0, 2 times."
   },
   "XP5_003_TeamDeathMatch0": {
    "add": {
@@ -20093,14 +20119,153 @@
      [488.7, 155.0, -778.3],
      [301.3, 164.1, -995.5],
      [301.6, 164.1, -995.2],
-     [489.6, 155.0, -776.8]
+     [489.6, 155.0, -776.8],
+     [-53.0, 171.3, -1099.2],
+     [-52.7, 171.3, -1099.1],
+     [-52.8, 171.3, -1096.1],
+     [-53.1, 171.3, -1096.2],
+     [-49.3, 171.3, -1096.1],
+     [-49.6, 171.3, -1096.1],
+     [-51.5, 171.3, -1096.1],
+     [-51.5, 171.3, -1099.1],
+     [163.8, 148.3, -937.5],
+     [164.3, 148.3, -937.7],
+     [164.1, 148.3, -937.2],
+     [163.9, 148.3, -937.8],
+     [164.1, 148.4, -938.1],
+     [164.4, 148.4, -938.0],
+     [166.8, 150.9, -871.1],
+     [163.0, 152.7, -865.5],
+     [163.3, 152.7, -865.5],
+     [162.7, 152.7, -865.5],
+     [291.3, 168.2, -1037.7],
+     [291.6, 168.2, -1037.7],
+     [291.0, 168.2, -1037.8],
+     [291.5, 167.8, -1037.8],
+     [291.6, 167.8, -1037.5],
+     [303.2, 164.1, -994.0],
+     [302.9, 164.1, -994.2],
+     [303.5, 164.1, -994.1],
+     [303.2, 164.1, -997.8],
+     [304.6, 164.1, -996.7],
+     [304.3, 164.1, -996.9],
+     [479.4, 149.9, -434.3],
+     [479.4, 149.9, -434.0],
+     [479.5, 149.9, -434.6],
+     [472.7, 149.9, -458.1],
+     [472.4, 149.9, -458.2],
+     [479.3, 149.9, -433.6],
+     [479.5, 149.9, -457.5],
+     [479.5, 149.9, -458.1],
+     [-106.3, 140, -718.7],
+     [-106.7, 140, -718.8],
+     [-106.6, 140, -718.2],
+     [225.6, 145.7, -736.8],
+     [225.3, 145.7, -736.7],
+     [225.9, 145.7, -736.9],
+     [229.4, 143.8, -665.9],
+     [229.8, 143.8, -666.2],
+     [227.7, 143.8, -667.9],
+     [315.1, 142.2, -653.4],
+     [314.3, 142.2, -653.7],
+     [314.0, 142.2, -653.8],
+     [314.8, 142.2, -653.5],
+     [-222.1, 153.1, -817.0],
+     [-221.8, 153.1, -817.1],
+     [-222.4, 153.1, -816.9],
+     [-220.3, 153.1, -817.6],
+     [-220.0, 153.1, -817.7],
+     [-220.6, 153.1, -817.5],
+     [-219.7, 153.1, -817.8],
+     [-319.7, 155.0, -864.7],
+     [-319.7, 155.0, -866.3],
+     [-220.8, 153.1, -814.2],
+     [-221.2, 153.1, -814.1],
+     [-220.5, 153.1, -814.4],
+     [-219.3, 153.1, -814.7],
+     [-219.7, 153.1, -814.6],
+     [-219.0, 153.1, -814.8],
+     [-218.6, 153.1, -815.0],
+     [-195.1, 155, -904.2],
+     [-194.8, 155, -904.3],
+     [-195.0, 155, -903.9],
+     [-194.9, 155, -904.8],
+     [-195.0, 155, -905.1],
+     [-184.8, 154.9, -913.2],
+     [-184.5, 154.9, -913.1],
+     [-185.1, 154.9, -913.4],
+     [473.9, 155.0, -781.3],
+     [473.7, 155.0, -781.6],
+     [473.6, 155.0, -781.9],
+     [476.4, 155.0, -783.0],
+     [476.2, 155.0, -783.3],
+     [567.7, 155.0, -787.1],
+     [568.0, 155.0, -787.2],
+     [567.4, 155.0, -787.1],
+     [479.1, 155.7, -824.1],
+     [478.8, 155.7, -824.0],
+     [479.4, 155.7, -824.4],
+     [483.1, 155.0, -796.5],
+     [482.8, 155.0, -796.3],
+     [483.2, 155.0, -796.8],
+     [480.8, 155, -795.0],
+     [560.2, 154.9, -787.2],
+     [560.6, 154.9, -787.2],
+     [559.8, 154.9, -787.2],
+     [551.3, 155.0, -794.2],
+     [551.2, 155.0, -794.5],
+     [560.1, 155, -774.1],
+     [559.7, 155, -774.1],
+     [559.3, 155, -784.6],
+     [559.3, 155, -785.0],
+     [559.3, 155, -784.3],
+     [560.1, 155.0, -783.7],
+     [559.8, 155.0, -783.7],
+     [560.5, 155.0, -783.7],
+     [562.1, 154.9, -787.2],
+     [562.5, 154.9, -787.2],
+     [561.8, 154.9, -787.2],
+     [565.9, 155, -787.1],
+     [566.3, 155, -787.1],
+     [566.6, 155.0, -787.1],
+     [562.2, 155, -783.7],
+     [561.9, 155, -783.7],
+     [563.9, 155, -783.7],
+     [564.2, 155, -783.5],
+     [563.6, 155, -783.6],
+     [566.1, 155.0, -783.7],
+     [565.8, 155.0, -783.5],
+     [567.9, 155.0, -783.7],
+     [473.6, 155.0, -816.7],
+     [473.6, 155.0, -816.4],
+     [473.3, 155.0, -816.4],
+     [472.8, 155.0, -818.3],
+     [472.8, 155.0, -818.6],
+     [473.1, 155.0, -818.6],
+     [472.5, 155.0, -818.3],
+     [472.4, 155.0, -817.9],
+     [474.1, 155.1, -819.7],
+     [473.8, 155.1, -819.7],
+     [473.6, 155.0, -819.4],
+     [477.4, 155.0, -795.5],
+     [477.5, 155.0, -795.8],
+     [477.2, 155.0, -794.2],
+     [477.2, 155.0, -794.6],
+     [477.2, 155.0, -793.8],
+     [480.0, 155.7, -823.1],
+     [479.6, 155.7, -823.1],
+     [475.1, 155, -817.8],
+     [474.8, 155, -817.6],
+     [549.6, 155.0, -793.8],
+     [549.3, 155.0, -793.9],
+     [549.7, 155.0, -793.5]
     ],
     "frames": [
      [-221.7, 155.0, -862.6],
      [-221.6, 155.0, -862.3]
     ]
    },
-   "why": "Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times."
+   "why": "Walking test on CaptureTheFlag0, 3 times. Walking test on RushLarge0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on CaptureTheFlag0, 3 times. Walking test on ConquestLarge0, 3 times. Walking test on ConquestSmall0, 2 times. Walking test on SquadRush0, 2 times."
   },
   "XP3_Desert": {
    "add": {
