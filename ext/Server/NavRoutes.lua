@@ -856,7 +856,7 @@ end
 ---something to do in a zone (an MCOM) the field to the zone is good enough.
 ---@param p_Target NavTarget
 ---@param p_Objective string
----@return { Mesh: table<integer, number> }|nil
+---@return { Mesh: table<integer, number>, Node: table<integer, number> }|nil
 function NavRoutes:_ReadyField(p_Target, p_Objective)
 	if self:_Prepared(self._Fields, p_Target, self._SolveField) then
 		return self:_Field(p_Target)
@@ -1532,6 +1532,7 @@ end
 ---(Bot:_BackOntoLeftPart)
 ---@param p_Team? TeamId|integer the bot's: away from where its team was killed lately (Danger)
 ---@return { Node: integer, Enter: NavZoneJunction|nil, Switch: Waypoint|nil, Direction: string|nil }|nil
+---@return boolean|nil true as long as the field isn't measured (in the background: at once it took 166 ms on XP3_Desert)
 function NavRoutes:Step(p_Waypoint, p_Objective, p_Seed, p_Came, p_NoEnter, p_Avoid, p_Team)
 	self:_Ensure()
 	local s_Node = p_Waypoint ~= nil and self._NodeOf[p_Waypoint.ID] or nil
@@ -1540,7 +1541,12 @@ function NavRoutes:Step(p_Waypoint, p_Objective, p_Seed, p_Came, p_NoEnter, p_Av
 		return nil
 	end
 	---@cast s_Node -nil
-	local s_Field = self:_Field(s_Target, p_Team, self:Danger(p_Seed, p_Team))
+	local s_Field = self:_ReadyField(s_Target, p_Objective)
+	if s_Field == nil then
+		return nil, true
+	elseif self:_Prepared(self._Fields, s_Target, self._SolveField) then
+		s_Field = self:_Field(s_Target, p_Team, self:Danger(p_Seed, p_Team))
+	end
 	local s_Entry = self._Nodes[s_Node]
 
 	local s_Best = nil

@@ -225,9 +225,11 @@ function Bot:_CheckForZoneEntry(p_Point)
 		else
 			s_Avoid = self:_BackOntoLeftPart(s_Waypoint)
 		end
-		local s_Step = m_NavRoutes:Step(s_Waypoint, self._Objective, self.m_RouteSeed, self._NavCame, s_NoEnter, s_Avoid,
+		local s_Step, s_Later = m_NavRoutes:Step(s_Waypoint, self._Objective, self.m_RouteSeed, self._NavCame, s_NoEnter, s_Avoid,
 			self.m_Player.teamId)
 		if s_Step == nil then
+			-- Not measured yet: on along the path until then.
+			self._HeadLater = self._HeadLater or s_Later == true
 			return false
 		end
 		self._NavCame = s_Step.Node
