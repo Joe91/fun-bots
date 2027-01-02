@@ -2278,7 +2278,7 @@ end
 
 ---Capture the flag, at the points of the mesh next to a flag: onto it. The game picks the flag of the others up for
 ---the soldier that touches it, scores for the one that brings it to its own flag at its stand, and takes its own flag
----home from where it lies. Its own flag at home the bot guards from where it is; the one that carries the other flag
+---home 80 s after it was dropped. Its own flag the bot guards from where it is; the one that carries the other flag
 ---walks onto the stand of its own (p_Action.AtStand) and waits there until its flag is back.
 ---@param p_DeltaTime number
 ---@param p_Action table
@@ -2299,9 +2299,9 @@ function Bot:_ZoneFlag(p_DeltaTime, p_Action)
 		return self.m_Zone ~= nil
 	end
 	local s_OwnFlag = s_Flag.Team == self.m_Player.teamId
-	-- Its own flag at home: it guards it. At the stand of the others while a mate takes their flag to the own base
-	-- (GameDirector:_FlagForward): it waits there, the flag comes back.
-	local s_Guards = s_OwnFlag and not p_Action.AtStand and s_Flag.State == 'home'
+	-- Its own flag at home or on the ground (touching it does nothing): it guards it. At the stand of the others while a
+	-- mate takes their flag to the own base (GameDirector:_FlagForward): it waits there, the flag comes back.
+	local s_Guards = s_OwnFlag and not p_Action.AtStand and s_Flag.State ~= 'carried'
 		or not s_OwnFlag and p_Action.AtStand
 	if s_Guards then
 		s_State.Waiting = true

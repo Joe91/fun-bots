@@ -774,6 +774,7 @@ local FLAG_CARRIER_RANGE = 3.0  -- The soldier of the other team this close to t
 local FLAG_STAND_RANGE = 1.5    -- A carrier this close to its own stand (own flag at home) scores ...
 local FLAG_SCORE_TIME = 3.0     -- ... within this time, else it doesn't carry the flag (taken for the carrier wrongly).
 local FLAG_ESCORT_SHARE = 0.25  -- Both flags are away: this share of the team stays with its carrier (_FlagAssigns).
+local FLAG_GUARD_SHARE = 0.25   -- This share of the team guards its own flag while it lies on the ground (_FlagAssigns).
 local FLAG_ESCORT_END = 40.0    -- The carrier this close to its own stand needs nobody with it any more (_FlagForward).
 local FLAG_STANDOFF_RANGE = 25.0 -- Both carriers this close to their stands, nobody can score: after this many seconds
 local FLAG_STANDOFF_TIME = 45.0  -- their mates leave them alone and all go for their own flag.
@@ -931,6 +932,7 @@ end
 ---team has the flag of the others: a few go with it, the others get their own flag back, else the carrier can't score
 ---(both teams stood around the carriers at their stands until the end of the round).
 ---Both carriers wait at their stands (XP5_004: for six minutes, five mates around each): nobody stays with them.
+---Its own flag lies on the ground: it is back after 80 s, touching it does nothing. A few guard it, 15 stood around it.
 ---@param p_Team TeamId|integer
 ---@param p_Bots integer bots of the team
 ---@return integer|nil escort nil: as usual
@@ -938,6 +940,10 @@ end
 function GameDirector:_FlagAssigns(p_Team, p_Bots)
 	local s_Own = self.m_Flags[p_Team]
 	local s_Other = self.m_Flags[p_Team == TeamId.Team1 and TeamId.Team2 or TeamId.Team1]
+	if s_Own ~= nil and s_Own.State == 'dropped' then
+		local s_Guards = math.max(1, math.floor(p_Bots * FLAG_GUARD_SHARE))
+		return math.max(1, p_Bots - s_Guards), s_Guards
+	end
 	if s_Own == nil or s_Other == nil or s_Own.State == 'home' or s_Other.State ~= 'carried' then
 		return nil, nil
 	end
@@ -948,8 +954,8 @@ function GameDirector:_FlagAssigns(p_Team, p_Bots)
 	return s_Escort, math.max(1, p_Bots - s_Escort)
 end
 
----A bot of the team carries the flag of the others, its own flag is at home: a few go with it until it is close to its
----stand, the others on to the other base, the flag is back there once it scores. Before, all of them went after it and
+---A bot of the team carries the flag of the others, its own flag is at home or on its way back there (it lies on the
+---ground): a few go with it until it is close to its stand, the others on to the other base, the flag is back there once it scores. Before, all of them went after it and
 ---stood around the stand: the carrier didn't get onto it for minutes and nobody attacked (XP5_002).
 ---@param p_Team TeamId|integer
 ---@param p_Bots Bot[]
@@ -961,7 +967,7 @@ function GameDirector:_FlagForward(p_Team, p_Bots)
 	if s_Own == nil or s_Other == nil then
 		return s_Result
 	end
-	if s_Own.State ~= 'home' or s_Other.State ~= 'carried' then
+	if s_Own.State == 'carried' or s_Other.State ~= 'carried' then
 		for l_Index = 1, #p_Bots do
 			if p_Bots[l_Index]:GetObjective() == s_Other.StandName then
 				s_Result[p_Bots[l_Index]] = s_Other.Name

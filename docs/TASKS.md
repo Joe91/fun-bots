@@ -30,8 +30,6 @@ history of this file (until 2026-12-30).
       (54, 12, 132), MP_003 Team Deathmatch door (-374, 258, -323), MP_012 Squad Rush door (-74, 126, -131),
       MP_018 Squad Rush (-440, 96, 186), XP5_001 Squad Rush (-114, 120, 90), MP_017 Team
       Deathmatch stairs (-350, 68, 316): up to 14 bots, they spawn in the dead end below
-- [ ] Capture the Flag: up to 15 bots stand around their own flag while it lies on the ground (80 s, touching it does nothing).
-      A few are enough (`GameDirector:_FlagAssigns`)
 - [ ] MP_013 Rush, second stage: the small entrance (8, 627, -240) still jams in some rounds, they climb over it in two steps
 - [ ] MP_001 Rush, not urgent: with a real client among the attackers the first stage held in 5 of 5 rounds (dev6 too), with bots only it
       falls in about 7 of 10. With one bot more for the attackers it fell in 2 of 3. Too few rounds to tell why
